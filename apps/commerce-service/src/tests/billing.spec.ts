@@ -6,10 +6,10 @@ import { OrgCommandRefusedError } from '@aramo/org-connections';
 import { BillingProviderUnavailableError, BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EsignBillingController, billingHttpError } from '../app/billing/esign-billing.controller.js';
-import { EsignBillingReconcileWorker } from '../app/billing/esign-billing-reconcile.worker.js';
-import { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
-import type { SenderContextService } from '../app/sender/sender-context.service.js';
+import { EsignBillingController, billingHttpError } from '../app/sign-billing/esign-billing.controller.js';
+import { EsignBillingReconcileWorker } from '../app/sign-billing/esign-billing-reconcile.worker.js';
+import { EsignOwnerActivationService } from '../app/sign-billing/esign-owner-activation.service.js';
+import type { BillingTenantContext } from '../app/sign-billing/billing-tenant-context.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
@@ -50,7 +50,7 @@ function setup(over: Partial<Record<string, unknown>> = {}) {
     assertCanAuthor: vi.fn(async () => undefined),
     assertBusiness: vi.fn(async () => undefined),
     assertCanAuthorTenant: vi.fn(async () => ({ id: 't-1', kind: 'BUSINESS', status: 'ACTIVE' })),
-  } as unknown as SenderContextService;
+  } as unknown as BillingTenantContext;
   const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'owner@astre.test' })) } as never;
   const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom(undefined, identity) as never);
   return { controller, lifecycle, owners, ctx };

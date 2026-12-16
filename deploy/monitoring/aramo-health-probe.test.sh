@@ -149,7 +149,9 @@ case "\$1" in
   inspect) echo "id-\${!#} running healthy 0" ;;
   logs)
     c="\${!#}"
-    if [ "\$c" = "aramo-prod-sign" ]; then cat "$TMP/sign-fixture"; else cat "$TMP/nginx.log"; fi ;;
+    if [ "\$c" = "aramo-prod-sign" ]; then cat "$TMP/sign-fixture";
+    elif [ "\$c" = "aramo-prod-commerce" ] && [ -f "$TMP/commerce-fixture" ]; then cat "$TMP/commerce-fixture";
+    else cat "$TMP/nginx.log"; fi ;;
   *) exit 0 ;;
 esac
 STUB
@@ -198,6 +200,13 @@ check "status file: no FAIL" "$(cut -f2 "$TMP/state/last-status.tsv" | grep -c F
 # Phase 3 (LOCKED) — +1 row: the org-service container (aramo-prod-org).
 # Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — +1 row: the documents-service container (aramo-prod-documents).
 check "status file: rows" "$(wc -l <"$TMP/state/last-status.tsv" | tr -d ' ')" "22"
+
+# COMMERCE-OWNER-1 S4a — a billing webhook failure logged by commerce-service raises sign:webhooks.
+: >"$TMP/aws-calls"
+printf '[Nest] 1  - 12/16/2026, 10:00:00 AM    WARN [EsignBillingController] sign_webhook.failed source=stripe_billing error=PrismaClientKnownRequestError\n' >"$TMP/commerce-fixture"
+run_probe
+check "run 4: commerce billing webhook alert" "$(cut -f1 "$TMP/state/failing.tsv" | tr '\n' ' ')" "sign:webhooks "
+rm -f "$TMP/commerce-fixture"
 
 echo "aramo-health-probe.test.sh — ${pass} passed, ${fail} failed"
 [ "$fail" -eq 0 ]

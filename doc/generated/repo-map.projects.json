@@ -5831,6 +5831,49 @@
       { "project": "commerce-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/billing.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/india-billing-routing.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/m-a12-store-billing.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-billing-terms.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-business-per-seat.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-personal-paid-billing.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/company/src/tests/company-search-paged.spec.ts",
         "project": "company",
         "status": "excluded"
@@ -6523,19 +6566,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -6571,19 +6602,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/list-model-1-agreements.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/m-a12-store-billing.controller.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -6655,18 +6674,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-billing-terms.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-business-per-seat.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-client-c1-actions.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -6716,12 +6723,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-permission-contract.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -7289,6 +7290,7 @@
       },
       { "project": "calendar", "status": "production" },
       { "project": "client-selection", "status": "production" },
+      { "project": "commerce-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
         "from": "libs/company/src/tests/address-lookup.controller.spec.ts",
@@ -7859,6 +7861,12 @@
       { "project": "client-selection", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ats-plan-eligibility.adapter.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -8124,12 +8132,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sms-consent-1.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/storage-quota.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -9669,13 +9671,37 @@
       { "project": "commerce-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/billing.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/m-a12-store-billing.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/plan-access-contract.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-personal-paid-billing.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
       },
@@ -11551,19 +11577,7 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -11600,12 +11614,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/esign-sender.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/m-a12-store-billing.controller.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -11744,12 +11752,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-permission-contract.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -15082,6 +15084,13 @@
       { "project": "auth-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-billing-permission.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -16177,6 +16186,13 @@
       { "project": "auth-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-renewal-notice.worker.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      { "project": "commerce-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "libs/identity/src/tests/domain-verification-delegation.spec.ts",
         "project": "identity",
         "status": "excluded"
@@ -16284,12 +16300,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-privacy-requests.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-renewal-notice.worker.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -16597,6 +16607,36 @@
         "status": "excluded"
       },
       { "project": "auth-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/billing.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/helpers/org-directory-from.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/india-billing-routing.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/organization-billing-profile.adapter.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
       { "project": "commerce-service", "status": "production" },
       { "project": "common", "status": "production" },
       {
@@ -16901,12 +16941,6 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-legacy-render-erasure-lock.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -16944,18 +16978,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/helpers/org-directory-from.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/organization-billing-profile.adapter.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19333,7 +19355,67 @@
       { "project": "ats-service", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/billing.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-c1-billing-commands.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/ccp-c7-self-service.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/india-billing-razorpay-webhook.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/india-billing-routing.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/m-a12-store-billing.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-billing-terms.controller.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-business-per-seat.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-personal-paid-billing.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/sign-renewal-notice.worker.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
       },
@@ -19588,49 +19670,13 @@
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
       {
         "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-sign-commercial-org-directory.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-razorpay-webhook.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/india-billing-routing.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/m-a12-store-billing.controller.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19643,18 +19689,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-api.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-billing-terms.controller.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-business-per-seat.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19673,18 +19707,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-mobile-contracts.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-personal-paid-billing.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-renewal-notice.worker.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

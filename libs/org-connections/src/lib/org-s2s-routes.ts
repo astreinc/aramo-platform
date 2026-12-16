@@ -141,6 +141,11 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //   D-7(b) S4b part 2     sign-in/link-attach-policy: auth (proven account linking's organization facts);
 //                         users/verified-by-email: sign ONLY (PO ruling 2026-12-15, the verified-email lookup
 //                         of guest saved marks and signer reuse values)
+//   COMMERCE-OWNER-1 S4a  commerce (the Sign billing flows moved from sign-service, R-6): authorization (the
+//                         billing routes' JwtAuthGuard), users by id, tenants by id, memberships, tenant roster
+//                         (in-app purchase), seats (moved: commerce ONLY), roles/replace (the subscribing-owner
+//                         activation; moved from sign, policy ORG_ROLES_REPLACE_CALLER_POLICY_V1.commerce),
+//                         tenants/billing-region/lock (moved: commerce ONLY)
 //   (retired)             tenants/capabilities — COMMERCE-OWNER-1 F-7 moved the Sign API / MCP token plan check
 //                         to commerce-service (GET /internal/commerce/tenants/capabilities)
 //   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): commercial role-change
@@ -160,21 +165,21 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats', 'auth', 'sign'],
   [ORG_TENANT_BRANDING_PATH]: ['ats', 'sign', 'documents'],
   [ATS_AUDIT_FINANCIALS_PATH]: ['org'],
-  [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign'],
-  [ORG_USER_BY_ID_PATH]: ['ats', 'sign'],
+  [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign', 'commerce'],
+  [ORG_USER_BY_ID_PATH]: ['ats', 'sign', 'commerce'],
   [ORG_USERS_BATCH_PATH]: ['ats', 'sign'],
   [ORG_USER_BY_EMAIL_PATH]: ['sign'],
-  [ORG_TENANT_BY_ID_PATH]: ['ats', 'sign'],
+  [ORG_TENANT_BY_ID_PATH]: ['ats', 'sign', 'commerce'],
   [ORG_TENANT_BY_SLUG_PATH]: ['ats'],
-  [ORG_MEMBERSHIP_PATH]: ['ats', 'sign', 'documents'],
-  [ORG_TENANT_USERS_PATH]: ['ats', 'sign'],
-  [ORG_TENANT_SEATS_PATH]: ['sign'],
+  [ORG_MEMBERSHIP_PATH]: ['ats', 'sign', 'documents', 'commerce'],
+  [ORG_TENANT_USERS_PATH]: ['ats', 'sign', 'commerce'],
+  [ORG_TENANT_SEATS_PATH]: ['commerce'],
   [ORG_TENANT_IDP_POLICY_PATH]: ['sign'],
   [ORG_VISIBILITY_PATH]: ['ats'],
   [ORG_TEAMS_PATH]: ['ats'],
   [ORG_ME_PATH]: ['ats'],
   [ORG_ACCOUNT_HOLDERS_PATH]: ['platform'],
-  [ORG_ROLES_REPLACE_PATH]: ['sign', 'platform'],
+  [ORG_ROLES_REPLACE_PATH]: ['commerce', 'platform'],
   [ORG_SIGN_CUSTOM_ROLES_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH]: ['sign'],
@@ -182,7 +187,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_CUSTOM_ROLE_DELETE_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH]: ['sign'],
-  [ORG_TENANT_BILLING_REGION_LOCK_PATH]: ['sign'],
+  [ORG_TENANT_BILLING_REGION_LOCK_PATH]: ['commerce'],
   [ORG_SIGN_IN_USER_BY_ID_PATH]: ['auth'],
   [ORG_SIGN_IN_USER_BY_EMAIL_PATH]: ['auth'],
   [ORG_SIGN_IN_TENANTS_PATH]: ['auth'],

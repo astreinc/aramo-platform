@@ -59,7 +59,7 @@ import {
   type OrgUserDisplayNameReader,
 } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
-import { BILLING_COUNTRY_PORT, ORGANIZATION_BILLING_PROFILE_PORT, PLAN_ELIGIBILITY_PORT, RegistryUpcomingLegalChangeSource, SubscriptionModule, TENANT_MEMBERSHIP_PORT, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
+import { RegistryUpcomingLegalChangeSource, SubscriptionModule, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 // D-7(b) (LOCKED) R-7 — sign-service imports nothing of @aramo/identity: the identity schema is org-service's. The
@@ -113,18 +113,8 @@ import { SenderEnvelopeService } from './sender/sender-envelope.service.js';
 import { AgreementsService } from './sender/agreements.service.js';
 import { WORD_CONVERSION_PORT } from './word-conversion/word-conversion.port.js';
 import { wordConverterFromEnv } from './word-conversion/libreoffice-word-converter.adapter.js';
-import { EsignBillingController } from './billing/esign-billing.controller.js';
-import { EsignBillingReconcileWorker } from './billing/esign-billing-reconcile.worker.js';
-import { EsignBillingCommandWorker } from './billing/esign-billing-command.worker.js';
 import { SignMeteringUsageRecorder } from './billing/sign-metering-usage-recorder.js';
-import { SignUsageReportWorker } from './billing/sign-usage-report.worker.js';
-import { SignRenewalNoticeRecipients, SignRenewalNoticeWorker } from './billing/sign-renewal-notice.worker.js';
-import { EsignOwnerActivationService } from './billing/esign-owner-activation.service.js';
 import { AramoSignStorageGate } from './billing/aramo-sign-storage.gate.js';
-import { AtsPlanEligibilityAdapter } from './billing/ats-plan-eligibility.adapter.js';
-import { OrganizationBillingProfileAdapter } from './billing/organization-billing-profile.adapter.js';
-import { BillingCountryAdapter } from './billing/billing-country.adapter.js';
-import { TenantMembershipAdapter } from './billing/tenant-membership.adapter.js';
 import { IntegrationAdminController } from './integrations/integration-admin.controller.js';
 import { RecipientInboxController } from './inbox/recipient-inbox.controller.js';
 import { RecipientInboxService } from './inbox/recipient-inbox.service.js';
@@ -273,21 +263,10 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     CommerceSubscriptionsModule,
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
-    // Multi-Provider directive §B — the plan/subscription allowance authority.
-    // A1 — Business Professional eligibility reads the live ATS entitlement.
-    SubscriptionModule.forRoot({
-      imports: [CommercePlanAccessModule],
-      // Sign Signup A1 §2.6 — checkout reads the (US) organization billing profile.
-      providers: [
-        { provide: PLAN_ELIGIBILITY_PORT, useClass: AtsPlanEligibilityAdapter },
-        { provide: ORGANIZATION_BILLING_PROFILE_PORT, useClass: OrganizationBillingProfileAdapter },
-        // India Billing Regions + Razorpay (directive v1.0 §4.4, Q6) — the account's routing country
-        // (Personal: declared residence; Business: the organization's registered country).
-        { provide: BILLING_COUNTRY_PORT, useClass: BillingCountryAdapter },
-        // M-A12 A1-2 — in-app purchase needs exactly one active member (the purchaser).
-        { provide: TENANT_MEMBERSHIP_PORT, useClass: TenantMembershipAdapter },
-      ],
-    }),
+    // COMMERCE-OWNER-1 (LOCKED) S4a — the billing flows (checkout, store, webhooks, workers) and the billing ports
+    // they read (plan eligibility, organization billing profile, billing country, tenant membership) moved to
+    // commerce-service (R-6). The bare module stays until S6 unwires it (DV-S1-1).
+    SubscriptionModule.forRoot({ imports: [CommercePlanAccessModule] }),
     // PX-V1 §8 (D-2) — the authenticated sender zone (v1/sign/sender/*). The
     // shared JwtAuthGuard resolves effective scopes SERVER-SIDE through org-service's
     // authorization endpoint (D-7(b) R-1; the entitlement read runs there too);
@@ -421,12 +400,12 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
       ],
     }),
   ],
-  // Aramo Sign launch — self-service billing (v1/sign/billing), the governed
-  // subscribing-owner activation and the provider reconciliation sweep.
+  // COMMERCE-OWNER-1 (LOCKED) S4a — self-service billing (v1/sign/billing), the governed subscribing-owner
+  // activation and the provider reconciliation sweep moved to commerce-service (R-6).
   // Sign Unified Product S-4 — the Sign token endpoint, the Sign API and the
   // workspace's installation administration.
   // DOC-TEMPLATE-LIB-1 T-5 — the sender's template routes (Documents API over the signed channel).
-  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, EsignBillingController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignPersonalRiskInternalController],
+  controllers: [EsignProviderController, EsignSignerController, EsignSenderController, EsignSenderTemplatesController, EsignSenderTemplateStudioController, EsignSenderReportsController, SignOAuthController, SignOAuthAuthorizeController, SignConnectedAppsController, SignAgentCopyController, SignApiController, SignMcpController, SignOAuthMetadataController, IntegrationAdminController, RecipientInboxController, SignFoldersController, SignReportController, SignLegalController, SignAccountController, SavedSignatureController, SignMeSigningStatsController, SignMeNotificationsController, SignAppleRevokeController, SignPrivacyRequestController, SignPrivacyPublicController, SignTalentErasureController, SignRetentionController, SignBrandingController, SignBrandingPublicController, SignCustomRolesController, SignSenderMessagingController, SignRecipientVerificationController, SignWhatsAppWebhookController, SignSmsInboundWebhookController, SignIdentityVerificationController, SignPaymentsSenderController, SignPaymentsPublicController, EsignSenderRegulatedController, EsignSignerQesController, SenderPhoneStepUpController, SignCloudStorageController, SignSharePointController, SignSmsCertificationController, SignUserSmsConsentController, SignPersonalRiskInternalController],
   providers: [
     // D-7(b) (LOCKED) R-7 — the database-free adapters (were IdentityCoreModule's): the Personal send gate's
     // geo lookup, the privacy execution's Cognito retirement, the Personal risk step-up's SMS code.
@@ -437,8 +416,6 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     // SIGN-FREE-PARITY-1 S4 — the automatic reminder sweep (needs the provider's dispatch). Off by default.
     EsignAutoReminderWorker,
     AramoSignAllowanceGate,
-    // India Billing Regions + Razorpay §4.4 — the routing country, also read by the billing controller.
-    BillingCountryAdapter,
     SenderContextService,
     SenderEnvelopeService,
     // LIST-MODEL-1 LM-1 — the Agreements list.
@@ -460,15 +437,8 @@ import { StripeConnectPaymentProvider } from './payments/stripe-connect-payment.
     SignSharePointFilingWorker,
     // M-A13 R-4 — Word to PDF conversion (dark unless SIGN_WORD_CONVERSION_ENABLED=1 + SIGN_WORD_CONVERTER_URL).
     { provide: WORD_CONVERSION_PORT, useFactory: () => wordConverterFromEnv(process.env) },
-    EsignOwnerActivationService,
-    EsignBillingReconcileWorker,
-    // CCP-C1 — Stripe command outbox + webhook inbox worker (SIGN_BILLING_COMMANDS_ENABLED=1; off by default).
-    EsignBillingCommandWorker,
-    // Sign Feature Parity D-2 (A1) — metered usage reporting (SIGN_USAGE_BILLING_ENABLED=1; off by default).
-    SignUsageReportWorker,
-    // Remaining-Work A3 — the Aramo renewal notice (SIGN_RENEWAL_NOTICES_ENABLED=1; off by default).
-    SignRenewalNoticeRecipients,
-    SignRenewalNoticeWorker,
+    // COMMERCE-OWNER-1 (LOCKED) S4a — the subscribing-owner activation and the 4 billing workers (reconcile,
+    // CCP-C1 command outbox + webhook inbox, metered usage report, renewal notice) moved to commerce-service (R-6).
     AramoSignStorageGate,
     SignTokenService,
     SignApiGuard,

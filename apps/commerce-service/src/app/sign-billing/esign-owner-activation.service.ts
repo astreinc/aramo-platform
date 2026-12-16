@@ -35,7 +35,7 @@ export class EsignOwnerActivationService {
 
   constructor(
     // D-7(b) R-3 — the membership, the user and the role keys come from org-service's read contracts.
-    // R-4 — the role write is org-service's roles/replace command (caller sign: may add tenant_owner to a
+    // R-4 — the role write is org-service's roles/replace command (caller commerce since COMMERCE-OWNER-1 S4a, was sign: may add tenant_owner to a
     // holder of tenant_owner/tenant_admin, system owner authority; org bumps the authorization version and
     // records the audit rows).
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,

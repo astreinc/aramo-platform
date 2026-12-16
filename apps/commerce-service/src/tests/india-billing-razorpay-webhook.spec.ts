@@ -10,9 +10,9 @@ import {
 } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EsignBillingController } from '../app/billing/esign-billing.controller.js';
-import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
-import type { SenderContextService } from '../app/sender/sender-context.service.js';
+import { EsignBillingController } from '../app/sign-billing/esign-billing.controller.js';
+import type { EsignOwnerActivationService } from '../app/sign-billing/esign-owner-activation.service.js';
+import type { BillingTenantContext } from '../app/sign-billing/billing-tenant-context.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
@@ -45,7 +45,7 @@ describe('India Billing — POST /v1/sign/billing/webhook/razorpay', () => {
     const lifecycle = { handleEvent: vi.fn() } as unknown as SubscriptionLifecycleService;
     const owners = { activate: vi.fn(async () => 'GRANTED') } as unknown as EsignOwnerActivationService;
     const inbox = { receive: vi.fn(receive) } as unknown as BillingWebhookInboxService;
-    const controller = new EsignBillingController(lifecycle, stripe, owners, {} as SenderContextService, orgDirectoryFrom(undefined, {}) as never, undefined, inbox, undefined, undefined, undefined, undefined, reg);
+    const controller = new EsignBillingController(lifecycle, stripe, owners, {} as BillingTenantContext, orgDirectoryFrom(undefined, {}) as never, inbox, undefined, undefined, undefined, undefined, reg);
     return { controller, lifecycle, owners, inbox };
   }
 
@@ -58,7 +58,7 @@ describe('India Billing — POST /v1/sign/billing/webhook/razorpay', () => {
       expect(h.inbox.receive).not.toHaveBeenCalled();
     }
     process.env['SIGN_RAZORPAY_BILLING_ENABLED'] = '1';
-    const unbound = new EsignBillingController({} as never, new StripeBillingProvider(), {} as never, {} as SenderContextService, orgDirectoryFrom(undefined, {}) as never);
+    const unbound = new EsignBillingController({} as never, new StripeBillingProvider(), {} as never, {} as BillingTenantContext, orgDirectoryFrom(undefined, {}) as never);
     await expect(unbound.razorpayWebhook(req(body), sign(body), 'evt_1', 'r')).rejects.toMatchObject({ statusCode: 404 });
   });
 

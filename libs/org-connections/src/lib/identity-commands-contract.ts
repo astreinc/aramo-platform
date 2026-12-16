@@ -89,14 +89,15 @@ export interface OrgRolesReplaceCallerPolicyV1 {
 
 /**
  * Who may change which roles through roles/replace (version 1). A caller with no entry is refused.
- * D-7(b) S3a: Sign's subscribing-owner activation. D-7(b) S3b: platform-admin's same-tenant operator invite
+ * D-7(b) S3a: Sign's subscribing-owner activation (commerce-service since COMMERCE-OWNER-1 S4a). D-7(b) S3b: platform-admin's same-tenant operator invite
  * (tenant pool only — a platform-pool member is refused before; platform-tier keys stay refused by the
  * in-service assignability gate): any tenant role, the platform owner authority, the seat check, the
  * membership as on record (the operator console reconciled inactive members too). The CCP role change is NOT
  * a roles/replace caller: PO ruling H2 made it its own command (commercial/role-change/apply).
  */
 export const ORG_ROLES_REPLACE_CALLER_POLICY_V1: Readonly<Partial<Record<OrgS2sProductCaller, OrgRolesReplaceCallerPolicyV1>>> = {
-  sign: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
+  // COMMERCE-OWNER-1 S4a — the subscribing-owner activation moved with the Sign billing flows (R-6): same policy.
+  commerce: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
   platform: { may_add: [ORG_ROLES_REPLACE_ANY_KEY], may_remove: [ORG_ROLES_REPLACE_ANY_KEY], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
 };
 
@@ -209,7 +210,8 @@ export interface OrgBillingRegionLockCallerPolicyV1 {
 
 /** Who may hold a tenant to which billing region (version 1). A caller with no entry is refused. */
 export const ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1: Readonly<Partial<Record<OrgS2sProductCaller, OrgBillingRegionLockCallerPolicyV1>>> = {
-  sign: { regions: ['US', 'IN'] },
+  // COMMERCE-OWNER-1 S4a — the Sign checkout's organization billing profile moved to commerce-service (R-6).
+  commerce: { regions: ['US', 'IN'] },
 };
 
 export interface OrgBillingRegionLockRequestV1 {

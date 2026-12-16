@@ -103,6 +103,14 @@ export const REQUIRED_PASSTHROUGH: Record<string, string[]> = {
     'COMMERCE_S2S_KEY_DOCUMENTS',
     'COMMERCE_S2S_KEY_PLATFORM',
     'ORG_S2S_KEY_COMMERCE',
+    // COMMERCE-OWNER-1 (LOCKED) S4a — the Sign billing routes and workers moved here (R-6): the Sign session's
+    // token audience and key (every billing route is 401 without them), the mailer (no default ⇒ fails loud at
+    // module binding) and its SES credentials (the renewal notice; same as sign-service).
+    'AUTH_AUDIENCE',
+    'AUTH_PUBLIC_KEY',
+    'MAILER_PROVIDER',
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
   ],
   'sign-service': [
     // Documents Amendment A3-3 (D-4) — sign-service refuses to boot without the Sign bucket.

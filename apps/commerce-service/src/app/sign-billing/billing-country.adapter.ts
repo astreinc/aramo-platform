@@ -4,7 +4,7 @@ import type { BillingCountryPort } from '@aramo/subscription';
 
 // Aramo India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.4, ruling Q6 — the routing country
 // of an account, read from org-service (the subscription library never imports identity; this adapter is
-// bound in sign-service to BILLING_COUNTRY_PORT). D-7(b) R-3 — both answers are tenants/by-id's
+// bound in commerce-service to BILLING_COUNTRY_PORT since COMMERCE-OWNER-1 S4a). D-7(b) R-3 — both answers are tenants/by-id's
 // `billing_country` (org-service owns the signup and tenant rows):
 //   PERSONAL — the declared residence of the tenant's latest PROVISIONED Personal signup;
 //   BUSINESS — the organization's registered country (Tenant.country_code).

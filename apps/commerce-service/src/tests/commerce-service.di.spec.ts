@@ -3,17 +3,37 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EntitlementGuard, TENANT_CAPABILITIES_READER } from '@aramo/commerce-contracts';
 import { EntitlementRepository } from '@aramo/entitlement';
-import { AllowanceService, BillingWebhookInboxService, CommercialApplyService, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, OrgIdentityCommandsHttpClient, OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
+import {
+  AllowanceService,
+  BILLING_COUNTRY_PORT,
+  BillingWebhookInboxService,
+  CommercialApplyService,
+  ORGANIZATION_BILLING_PROFILE_PORT,
+  PLAN_ELIGIBILITY_PORT,
+  SubscriptionLifecycleService,
+  TENANT_MEMBERSHIP_PORT,
+} from '@aramo/subscription';
 
 import { AppModule } from '../app/app.module.js';
 import { PlanAccessInternalController } from '../app/plan-access/plan-access-internal.controller.js';
 import { CommerceS2sRequestGuard } from '../app/s2s/commerce-s2s-request.guard.js';
+import { AtsPlanEligibilityAdapter } from '../app/sign-billing/ats-plan-eligibility.adapter.js';
+import { BillingCountryAdapter } from '../app/sign-billing/billing-country.adapter.js';
+import { EsignBillingCommandWorker } from '../app/sign-billing/esign-billing-command.worker.js';
+import { EsignBillingController } from '../app/sign-billing/esign-billing.controller.js';
+import { EsignBillingReconcileWorker } from '../app/sign-billing/esign-billing-reconcile.worker.js';
+import { OrganizationBillingProfileAdapter } from '../app/sign-billing/organization-billing-profile.adapter.js';
+import { SignRenewalNoticeWorker } from '../app/sign-billing/sign-renewal-notice.worker.js';
+import { SignUsageReportWorker } from '../app/sign-billing/sign-usage-report.worker.js';
+import { TenantMembershipAdapter } from '../app/sign-billing/tenant-membership.adapter.js';
 import { SubscriptionReadsInternalController } from '../app/subscription-reads/subscription-reads-internal.controller.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S1 — the commerce-service composition root resolves: the plan-access
 // repository behind TENANT_CAPABILITIES_READER, the subscription runtime (SubscriptionModule.forRoot) and the
 // signed-request guard. Compiles the REAL AppModule (DI only — no createNestApplication, no init, no
-// $connect). S2 registers the plan-access controller, S3 the subscription reads; the other contracts of §3 land in S4–S5.
+// $connect). S2 registers the plan-access controller, S3 the subscription reads, S4a the Sign billing controller and
+// its 4 workers (R-6) with the billing ports and the org contracts signed as `commerce`.
 
 type Graph = { container: { getModules(): Map<unknown, unknown> } };
 
@@ -49,9 +69,22 @@ describe('commerce-service AppModule', () => {
     expect(moduleRef.get(CommerceS2sRequestGuard)).toBeInstanceOf(CommerceS2sRequestGuard);
   });
 
-  it('S3 registers exactly the plan-access and subscription-read controllers', () => {
-    expect(controllerCount(moduleRef as unknown as Graph)).toBe(2);
+  it('S4a registers exactly the plan-access, subscription-read and Sign billing controllers', () => {
+    expect(controllerCount(moduleRef as unknown as Graph)).toBe(3);
     expect(moduleRef.get(PlanAccessInternalController, { strict: false })).toBeInstanceOf(PlanAccessInternalController);
     expect(moduleRef.get(SubscriptionReadsInternalController, { strict: false })).toBeInstanceOf(SubscriptionReadsInternalController);
+    expect(moduleRef.get(EsignBillingController, { strict: false })).toBeInstanceOf(EsignBillingController);
+  });
+
+  it('S4a — the 4 Sign billing workers, the billing ports and the org contracts (caller commerce) resolve', () => {
+    for (const t of [EsignBillingReconcileWorker, EsignBillingCommandWorker, SignUsageReportWorker, SignRenewalNoticeWorker]) {
+      expect(moduleRef.get(t, { strict: false })).toBeInstanceOf(t);
+    }
+    expect(moduleRef.get(PLAN_ELIGIBILITY_PORT, { strict: false })).toBeInstanceOf(AtsPlanEligibilityAdapter);
+    expect(moduleRef.get(ORGANIZATION_BILLING_PROFILE_PORT, { strict: false })).toBeInstanceOf(OrganizationBillingProfileAdapter);
+    expect(moduleRef.get(BILLING_COUNTRY_PORT, { strict: false })).toBeInstanceOf(BillingCountryAdapter);
+    expect(moduleRef.get(TENANT_MEMBERSHIP_PORT, { strict: false })).toBeInstanceOf(TenantMembershipAdapter);
+    expect(moduleRef.get(ORG_IDENTITY_DIRECTORY, { strict: false })).toBeInstanceOf(OrgIdentityDirectoryHttpClient);
+    expect(moduleRef.get(ORG_IDENTITY_COMMANDS, { strict: false })).toBeInstanceOf(OrgIdentityCommandsHttpClient);
   });
 });

@@ -413,7 +413,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — the Sign API and its OAuth endpoints.
     ['/v1/sign/oauth/', 'aramo_sign'],
     ['/v1/sign/api/', 'aramo_sign'],
-    ['/v1/sign/billing/', 'aramo_sign'],
+    ['/v1/sign/billing/', 'aramo_commerce'], // COMMERCE-OWNER-1 S4a (R-6) — the billing routes and webhooks are commerce-service's
     // Aramo Sign 1.14 — the Stripe Connect webhook (session-less; signature-verified).
     ['/v1/sign/payments/webhook/', 'aramo_sign'],
     // Remaining-Work Directive §3 B1 — the Meta WhatsApp webhook and the Stripe Identity webhook;

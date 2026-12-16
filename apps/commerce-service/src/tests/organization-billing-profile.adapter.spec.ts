@@ -1,7 +1,7 @@
 import type { OrgIdentityCommands } from '@aramo/org-connections';
 import { describe, expect, it, vi } from 'vitest';
 
-import { OrganizationBillingProfileAdapter } from '../app/billing/organization-billing-profile.adapter.js';
+import { OrganizationBillingProfileAdapter } from '../app/sign-billing/organization-billing-profile.adapter.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 

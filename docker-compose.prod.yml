@@ -567,57 +567,17 @@ services:
       # outbox keeps recording events and the worker resumes from them when re-enabled.
       - SIGN_NOTIFICATION_WORKER_ENABLED
       - SIGN_NOTIFICATION_INTERVAL_MS
-      # Aramo Sign launch — self-service billing (Stripe). Unset key ⇒ billing is
-      # unavailable (503) and nothing is charged; live keys need separate
-      # authorization. STRIPE_PLAN_PRICES maps sellable plan keys to provider price
-      # ids; the reconcile sweep is opt-in.
-      - STRIPE_SECRET_KEY
-      # Stripe API Upgrade directive v1.0 §4 Q2 — exactly 1 releases live Stripe billing (commands,
-      # status reads, usage reports) with a live-mode key; unset ⇒ a live key stays held.
-      - SIGN_STRIPE_LIVE_BILLING_ENABLED
-      # CCP Refund Execution Release directive v1.0 §3.1 (Charter A2 RX-5) — refund gate 1, the operational
-      # switch; exactly 1 releases new refund execution, together with an ACTIVE approved refund policy
-      # (gate 2). Unset ⇒ refunds refused (REFUND_EXECUTION_NOT_RELEASED). Same value as platform-admin.
-      - CCP_REFUND_EXECUTION_ENABLED
-      - STRIPE_WEBHOOK_SECRET
-      - STRIPE_PLAN_PRICES
-      # India Billing Regions + Razorpay (directive v1.0 LOCKED §4.5, §6) — the Razorpay gateway. Dark:
-      # the webhook route is 404 unless SIGN_RAZORPAY_BILLING_ENABLED=1, and the gateway reports not
-      # configured unless all three secrets are set. Secrets enter only via the box .env (pipe).
-      - RAZORPAY_KEY_ID
-      - RAZORPAY_KEY_SECRET
-      - RAZORPAY_WEBHOOK_SECRET
-      - RAZORPAY_API_BASE
-      - SIGN_RAZORPAY_BILLING_ENABLED
-      - BILLING_PAST_DUE_GRACE_DAYS
-      - SIGN_BILLING_RECONCILE_ENABLED
-      - SIGN_BILLING_RECONCILE_INTERVAL_MS
-      # CCP-C1 — the Stripe command outbox + webhook inbox worker (opt-in; unset ⇒ off).
-      - SIGN_BILLING_COMMANDS_ENABLED
-      - SIGN_BILLING_COMMANDS_INTERVAL_MS
+      # COMMERCE-OWNER-1 (LOCKED) S4a (R-6) — the Stripe / Razorpay billing secrets, the CCP refund switch, the
+      # billing reconcile and CCP-C1 command workers moved to commerce-service with the billing flows.
       # Sign Feature Parity D-2 — metered usage billing (UsageRecorder + usage reporting worker).
       # Unset ⇒ off: every metered feature call is refused and nothing is reported.
       - SIGN_USAGE_BILLING_ENABLED
-      # Remaining-Work A3 — the Aramo renewal notice job (commitment-end email). Unset ⇒ off.
-      # SIGN_RENEWAL_NOTICE_DAYS: days before the commitment end (default 30, 1 to 90).
-      - SIGN_RENEWAL_NOTICES_ENABLED
-      - SIGN_RENEWAL_NOTICE_DAYS
       # FIELD-PARITY-1 P3 S-5 (ruling R-3) — sender-filled fields (PUT …/fields and template →
       # envelope). Dark: unset ⇒ off (a sender_filled field is refused, sender_filled_not_available).
       - SIGN_SENDER_FILLED_FIELDS_ENABLED
-      # Aramo Sign Mobile M-A12 W1-G — in-app store billing (App Store, Google Play). Dark unless
-      # SIGN_STORE_BILLING_ENABLED=1; a store whose values are unset is off (no defaults). Live store
-      # billing needs separate PO authorization. Secrets enter only via the box .env (pipe), never the repo.
-      - SIGN_STORE_BILLING_ENABLED
-      - SIGN_APPLE_IAP_ISSUER_ID
-      - SIGN_APPLE_IAP_KEY_ID
-      - SIGN_APPLE_IAP_PRIVATE_KEY_B64
+      # COMMERCE-OWNER-1 (LOCKED) S4a (R-6) — in-app store billing (App Store, Google Play) and the renewal
+      # notice moved to commerce-service. SIGN_APPLE_BUNDLE_ID stays here too: Sign in with Apple's iOS client_id.
       - SIGN_APPLE_BUNDLE_ID
-      - SIGN_APPLE_ENVIRONMENT
-      - SIGN_GOOGLE_PLAY_PACKAGE
-      - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
-      - SIGN_GOOGLE_PLAY_RTDN_AUDIENCE
-      - SIGN_GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT
       # Apple Go-Live R-8 / W6 — Sign in with Apple token revocation on account deletion (best effort).
       # Unset ⇒ "apple revoke unavailable" (no Apple call). iOS reuses SIGN_APPLE_BUNDLE_ID above as its client_id.
       - SIGN_APPLE_SIWA_TEAM_ID
@@ -637,15 +597,9 @@ services:
       # the signer disclosure version (default v1; v2 = the legal-pending draft),
       # the post-termination export window (unset until the retention policy is
       # approved) and the Enterprise "Contact sales" link.
+      # (COMMERCE-OWNER-1 S4a — the export window, the "Contact sales" link, Business Professional eligibility
+      # and the Stripe portal configuration moved to commerce-service with the billing flows.)
       - SIGN_DISCLOSURE_VERSION
-      - SIGN_POST_TERMINATION_EXPORT_DAYS
-      - SIGN_SALES_CONTACT_URL
-      # A1 review — Business Professional eligibility stays OFF until the PO
-      # confirms the qualifying rule (ATS_ENTITLEMENT = live ats + ACTIVE tenant);
-      # commitment plans use only an explicit Stripe portal configuration whose
-      # cancellation settings match the approved terms (unset ⇒ portal refused).
-      - SIGN_PROFESSIONAL_ELIGIBILITY
-      - STRIPE_PORTAL_CONFIGURATION
       # The aramo-sign-s2s-v1 key of the documents-service template routes. Documents Amendment
       # A3-4 — the legacy single webhook target to the ATS (SIGN_WEBHOOK_TARGET_URL) is retired:
       # the ATS receives Sign events through its own public-v1 webhook subscription.
@@ -744,9 +698,7 @@ services:
       # `1`; unset keeps today's routing of the step-up to manual review. Switch on only after
       # the US 10DLC / India DLT registrations and a separate PO authorization.
       - SIGN_SENDER_PHONE_STEP_UP
-      # Sign Catalog v2 §4.3 (P-4) — the Personal paid (Standard) checkout. Dark unless
-      # exactly `1`: no upgrade offer, no purchasable Personal plan, checkout refused 403.
-      - SIGN_PERSONAL_PAID_CHECKOUT_ENABLED
+      # (COMMERCE-OWNER-1 S4a — SIGN_PERSONAL_PAID_CHECKOUT_ENABLED moved to commerce-service with the checkout.)
       - SIGN_SMS_PROVIDER
       # Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.7 / §1.8 / §1.9 (Amendment
       # A1) — SMS / WhatsApp signer delivery and SMS one-time codes. DARK: the features are
@@ -1339,6 +1291,73 @@ services:
       # aramo-org-s2s-v2 with its own key ORG_S2S_KEY_COMMERCE (same value as org-service's). REQUIRED.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_COMMERCE
+      # S4a (R-6) — the Sign billing routes (/v1/sign/billing/*, nginx upstream aramo_commerce) take the Sign
+      # session: the access-token audience and public key, as sign-service.
+      - AUTH_AUDIENCE
+      - AUTH_PUBLIC_KEY
+      # S4a (PO ruling RQ-3) — the renewal notice sends through the standing SES mailer path (same values as
+      # sign-service: without the SES credentials the SDK falls back to the instance role, which may not send).
+      - MAILER_PROVIDER
+      - SES_FROM_ADDRESS
+      - AWS_REGION
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      # S4a — the one Aramo Sign origin for the billing return URLs and the renewal-notice link (same values as
+      # sign-service; ARAMO_SIGN_BASE_URL wins, the two older names are fallbacks).
+      - ARAMO_SIGN_BASE_URL
+      - SIGN_WEB_BASE_URL
+      - SIGN_SENDER_WEB_BASE_URL
+      # S4a — Personal Free / Personal paid: the signup mode (same value as sign-service and org-service) and the
+      # Personal paid (Standard) checkout. Dark unless exactly `1`: no upgrade offer, checkout refused 403.
+      - SIGN_PERSONAL_SIGNUP_MODE
+      - SIGN_PERSONAL_PAID_CHECKOUT_ENABLED
+      # S4a (R-6) — self-service billing (Stripe), moved from sign-service. Unset key ⇒ billing is unavailable
+      # (503) and nothing is charged; live keys need separate authorization. STRIPE_PLAN_PRICES maps sellable
+      # plan keys to provider price ids. Stripe API Upgrade §4 Q2 — exactly 1 releases live Stripe billing
+      # with a live-mode key. CCP Refund Execution §3.1 — refund gate 1 (same value as platform-admin).
+      - STRIPE_SECRET_KEY
+      - SIGN_STRIPE_LIVE_BILLING_ENABLED
+      - CCP_REFUND_EXECUTION_ENABLED
+      - STRIPE_WEBHOOK_SECRET
+      - STRIPE_PLAN_PRICES
+      # A1 review — Business Professional eligibility (OFF until the PO confirms the rule) and the explicit
+      # Stripe portal configuration for commitment plans (unset ⇒ portal refused); Commercial Plans A1 —
+      # the post-termination export window and the Enterprise "Contact sales" link.
+      - SIGN_PROFESSIONAL_ELIGIBILITY
+      - STRIPE_PORTAL_CONFIGURATION
+      - SIGN_POST_TERMINATION_EXPORT_DAYS
+      - SIGN_SALES_CONTACT_URL
+      # India Billing Regions + Razorpay (§4.5, §6) — the Razorpay gateway. Dark: the webhook is 404 unless
+      # SIGN_RAZORPAY_BILLING_ENABLED=1. Secrets enter only via the box .env (pipe).
+      - RAZORPAY_KEY_ID
+      - RAZORPAY_KEY_SECRET
+      - RAZORPAY_WEBHOOK_SECRET
+      - RAZORPAY_API_BASE
+      - SIGN_RAZORPAY_BILLING_ENABLED
+      - BILLING_PAST_DUE_GRACE_DAYS
+      # S4a (R-6) — the 4 Sign billing workers moved from sign-service: provider reconcile (opt-in), CCP-C1
+      # command outbox + webhook inbox (opt-in), metered usage reporting (SIGN_USAGE_BILLING_ENABLED, same
+      # value as sign-service, whose usage recorder reads it) and the renewal notice (opt-in; days 1 to 90).
+      - SIGN_BILLING_RECONCILE_ENABLED
+      - SIGN_BILLING_RECONCILE_INTERVAL_MS
+      - SIGN_BILLING_COMMANDS_ENABLED
+      - SIGN_BILLING_COMMANDS_INTERVAL_MS
+      - SIGN_USAGE_BILLING_ENABLED
+      - SIGN_RENEWAL_NOTICES_ENABLED
+      - SIGN_RENEWAL_NOTICE_DAYS
+      # S4a (R-6) — in-app store billing (App Store, Google Play), moved from sign-service. Dark unless
+      # SIGN_STORE_BILLING_ENABLED=1; live store billing needs separate PO authorization. Secrets enter only via
+      # the box .env (pipe). SIGN_APPLE_BUNDLE_ID: same value as sign-service (Sign in with Apple's client_id).
+      - SIGN_STORE_BILLING_ENABLED
+      - SIGN_APPLE_IAP_ISSUER_ID
+      - SIGN_APPLE_IAP_KEY_ID
+      - SIGN_APPLE_IAP_PRIVATE_KEY_B64
+      - SIGN_APPLE_BUNDLE_ID
+      - SIGN_APPLE_ENVIRONMENT
+      - SIGN_GOOGLE_PLAY_PACKAGE
+      - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
+      - SIGN_GOOGLE_PLAY_RTDN_AUDIENCE
+      - SIGN_GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT
     depends_on:
       postgres:
         condition: service_healthy

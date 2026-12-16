@@ -124,15 +124,15 @@ describe('the command body checks and the caller policy', () => {
     expect(orgSignCustomRoleRequestProblem('delete', { ...base, custom_role_id: 'c', user_id: USER })).toBe('user_id');
   });
 
-  it('version 1: sign may add tenant_owner to an organization authority holder, nothing else; platform (S3b, the operator invite reconcile) any role with the platform authority and the seat check', () => {
+  it('version 1: commerce (the subscribing-owner activation, moved from sign by COMMERCE-OWNER-1 S4a) may add tenant_owner to an organization authority holder, nothing else; platform (S3b, the operator invite reconcile) any role with the platform authority and the seat check', () => {
     expect(ORG_ROLES_REPLACE_CALLER_POLICY_V1).toEqual({
-      sign: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
+      commerce: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
       platform: { may_add: ['*'], may_remove: ['*'], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
     });
-    expect(Object.keys(ORG_ROLES_REPLACE_CALLER_POLICY_V1).sort()).toEqual(['platform', 'sign']);
+    expect(Object.keys(ORG_ROLES_REPLACE_CALLER_POLICY_V1).sort()).toEqual(['commerce', 'platform']);
   });
 
-  it('billing-region lock: exactly { tenant_id, region, request_id }, an upper-case alpha-2 region; version 1 lets sign hold a tenant to US or IN only', () => {
+  it('billing-region lock: exactly { tenant_id, region, request_id }, an upper-case alpha-2 region; version 1 lets commerce (moved from sign by COMMERCE-OWNER-1 S4a) hold a tenant to US or IN only', () => {
     const ok = { tenant_id: TENANT, region: 'IN', request_id: 'r' };
     expect(orgBillingRegionLockRequestProblem(ok)).toBeNull();
     expect(orgBillingRegionLockRequestProblem({ ...ok, region: 'us' })).toBe('region');
@@ -140,6 +140,6 @@ describe('the command body checks and the caller policy', () => {
     expect(orgBillingRegionLockRequestProblem({ ...ok, tenant_id: 'x' })).toBe('tenant_id');
     expect(orgBillingRegionLockRequestProblem({ ...ok, extra: 1 })).toBe('extra');
     expect(orgBillingRegionLockRequestProblem({ tenant_id: TENANT, region: 'US' })).toBe('request_id');
-    expect(ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1).toEqual({ sign: { regions: ['US', 'IN'] } });
+    expect(ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1).toEqual({ commerce: { regions: ['US', 'IN'] } });
   });
 });

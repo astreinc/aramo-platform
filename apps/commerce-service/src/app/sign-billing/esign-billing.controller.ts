@@ -25,18 +25,18 @@ import { EntitlementGuard,
   signComingSoon, type BillingRegionView, type WebBillingProviderKey } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
-import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
 import { BILLING_GATEWAY_REGISTRY, BILLING_PROVIDER_PORT, type BillingGatewayRegistry, BillingRegionService, type BillingSegment, type RegionSellRefusal, BillingWebhookInboxService, type BillingProviderPort, BillingProviderUnavailableError, BillingRefusedError, BillingWebhookSignatureError, ESIGN_ENVELOPE_ALLOWANCE, MeteredUsageService, SeatBillingService, SeatChangeRefusedError, SelfServiceBillingService, SelfServiceRefusedError, validSeatCount, isBillingTerm, type CatalogTermView, type SelfServiceRefusal, SubscriptionLifecycleService, TENANT_ACTIVATION_PENDING_MESSAGE, checkoutTermsDocument, FreePersonalPlanKey, type WebhookResult, StoreBillingRefusedError, StoreBillingService, StoreVerificationError, type StoreCaller, type StorePlatform } from '@aramo/subscription';
 import { Inject } from '@nestjs/common';
 import type { Request } from 'express';
 
-import { activeRoleKeysOf } from '../org-directory/sign-org-directory.js';
-import { PersonalSendGate } from '../personal/personal-send.gate.js';
-import { type SignWebhookSource, logWebhookFailed, logWebhookRejected } from '../webhook-log.js';
-import { ESIGN_READ_SCOPE, SenderContextService } from '../sender/sender-context.service.js';
-
 import { BillingCountryAdapter } from './billing-country.adapter.js';
+import { type BillingTenant, BillingTenantContext, activeRoleKeysOf } from './billing-tenant-context.js';
+import { type BillingWebhookSource, logWebhookFailed, logWebhookRejected } from './billing-webhook-log.js';
 import { EsignOwnerActivationService } from './esign-owner-activation.service.js';
+import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from './sign-links.js';
+
+/** sign-service's `sign:envelope:read` (the Sign read scope the account read accepts besides billing authority). */
+const ESIGN_READ_SCOPE = 'sign:envelope:read';
 
 // Aramo Sign launch — self-service billing on esign.aramo.ai (v1/sign/billing).
 //
@@ -349,12 +349,12 @@ export class EsignBillingController {
     private readonly lifecycle: SubscriptionLifecycleService,
     @Inject(BILLING_PROVIDER_PORT) private readonly billing: BillingProviderPort,
     private readonly owners: EsignOwnerActivationService,
-    private readonly ctx: SenderContextService,
+    // COMMERCE-OWNER-1 S4a — the tenant facts (kind, status, Personal authoring, the lazy FREE plan) that
+    // sign-service's SenderContextService and PersonalSendGate answered (BillingTenantContext).
+    private readonly ctx: BillingTenantContext,
     // D-7(b) R-3 — the caller's role keys and email, and the Sign seats in use, come from org-service's
     // read contracts (memberships, users/by-id, tenants/seats).
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
-    // Personal Free v1.1 §4 — opens the FREE subscription lazily on account read.
-    @Optional() private readonly personal?: PersonalSendGate,
     // CCP-C1 — the webhook inbox (SubscriptionModule provides it; unbound only in unit specs).
     @Optional() private readonly inbox?: BillingWebhookInboxService,
     // CCP-C7 — tenant self-service (SubscriptionModule provides it; unbound only in unit specs).
@@ -369,7 +369,7 @@ export class EsignBillingController {
     // it; unbound only in unit specs, where the Razorpay webhook is then 404).
     @Optional() @Inject(BILLING_GATEWAY_REGISTRY) private readonly gateways?: BillingGatewayRegistry,
     // India Billing Regions + Razorpay (directive v1.0 §4.4, §4.9) — the region store and the routing
-    // country (both bound in sign-service; unbound only in unit specs ⇒ the legacy US-only rules).
+    // country (both bound in commerce-service; unbound only in unit specs ⇒ the legacy US-only rules).
     @Optional() private readonly regions?: BillingRegionService,
     @Optional() private readonly countries?: BillingCountryAdapter,
   ) {}
@@ -436,7 +436,7 @@ export class EsignBillingController {
   }
 
   /** M-A12 — the store caller (tenant kind, billing authority, Personal authoring) from the auth context. */
-  private async storeCaller(auth: AuthContextType, requestId: string): Promise<StoreCaller & { tenant: Awaited<ReturnType<SenderContextService['tenantOf']>> }> {
+  private async storeCaller(auth: AuthContextType, requestId: string): Promise<StoreCaller & { tenant: BillingTenant }> {
     const tenant = await this.ctx.tenantOf(auth.tenant_id, requestId);
     return {
       tenant,
@@ -456,7 +456,7 @@ export class EsignBillingController {
     const kind = tenant.kind;
     // Personal Free v1.1 §4 — a bound PERSONAL tenant's FREE subscription (mode not off).
     const personalOpen = kind === 'PERSONAL' && this.ctx.personalAuthoringOpen(tenant);
-    if (personalOpen) await this.personal?.ensureFreeSubscription(tenant);
+    if (personalOpen) await this.ctx.ensureFreeSubscription(tenant);
     const view = await this.lifecycle.account(auth.tenant_id, SIGN_PRODUCT_KEY, ESIGN_ENVELOPE_ALLOWANCE);
     // Heal path: the subscribing owner whose role grant did not land at the
     // webhook (e.g. a transient identity failure) receives it on their next read.
@@ -515,7 +515,7 @@ export class EsignBillingController {
     // FREE subscription opens only when no other subscription is open).
     try {
       const tenant = await this.ctx.tenantOf(result.tenant_id, requestId);
-      if (tenant.kind === 'PERSONAL' && this.ctx.personalAuthoringOpen(tenant)) await this.personal?.ensureFreeSubscription(tenant);
+      if (tenant.kind === 'PERSONAL' && this.ctx.personalAuthoringOpen(tenant)) await this.ctx.ensureFreeSubscription(tenant);
     } catch (e) {
       this.log.warn(`free fallback check failed for ${result.tenant_id}: ${e instanceof Error ? e.name : 'error'}`);
     }
@@ -790,7 +790,7 @@ export class EsignBillingController {
    * redelivers). The state applied is re-fetched from the store (the inbox → lifecycle).
    */
   private async storeWebhook(
-    channel: SignWebhookSource,
+    channel: BillingWebhookSource,
     requestId: string,
     fn: (svc: StoreBillingService) => Promise<WebhookResult>,
   ): Promise<{ received: true; outcome: WebhookResult['outcome'] }> {

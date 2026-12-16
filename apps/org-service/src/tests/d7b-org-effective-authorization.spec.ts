@@ -28,10 +28,11 @@ const SECRET = 'org-s2s-authorization-test-secret';
 const TENANT = '01900000-0000-7000-8000-0000000000d1';
 const PRINCIPAL = '01900000-0000-7000-8000-0000000000d2';
 const SITE = '01900000-0000-7000-8000-0000000000d3';
-const CALLERS = ['ats', 'auth', 'documents', 'platform', 'sign'] as const;
+// COMMERCE-OWNER-1 S4a — commerce-service resolves the Sign billing routes' sessions here too.
+const CALLERS = ['ats', 'auth', 'documents', 'platform', 'sign', 'commerce'] as const;
 
 beforeEach(() => {
-  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN']) process.env[k] = SECRET;
+  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_COMMERCE']) process.env[k] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -156,7 +157,7 @@ describe('the authorization route is signed with aramo-org-s2s-v2', () => {
   const build = (caller: OrgS2sProductCaller, secret = SECRET) =>
     asRequest(buildOrgEffectiveAuthorizationRequest({ baseUrl: 'http://org-service:3005', request: REQ, caller, secret, nowSec: now() }));
 
-  it('the route lists exactly ats, auth, documents, platform and sign; each is accepted', () => {
+  it('the route lists exactly ats, auth, documents, platform, sign and commerce; each is accepted', () => {
     expect(orgS2sRouteCallers(ORG_EFFECTIVE_AUTHORIZATION_PATH)).toEqual([...CALLERS]);
     for (const caller of CALLERS) {
       const r = build(caller);

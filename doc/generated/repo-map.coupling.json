@@ -9551,10 +9551,21 @@
       "to": "deploy/db-roles/aramo-domain-roles.sql"
     },
     {
+      "from": "apps/commerce-service/src/app/sign-billing/billing-webhook-log.ts",
+      "status": "production",
+      "to": "deploy/monitoring/aramo-health-probe.sh"
+    },
+    {
       "excludedBy": "src/commerce-negative-control/**",
       "from": "apps/commerce-service/src/commerce-negative-control/commerce-imports-ats.fixture.ts",
       "status": "excluded",
       "to": "apps/commerce-service/tsconfig.app.json"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/commerce-service/src/tests/ccp-c1-billing-commands.spec.ts",
+      "status": "excluded",
+      "to": "doc/ccp/slices/CCP-C1-acceptance.md"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -10996,12 +11007,6 @@
     },
     {
       "excludedBy": "src/tests/**/*",
-      "from": "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts",
-      "status": "excluded",
-      "to": "doc/ccp/slices/CCP-C1-acceptance.md"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
       "from": "apps/sign-service/src/tests/cloud-google-picker-a4.spec.ts",
       "status": "excluded",
       "to": "apps/sign-web/index.html"
@@ -11053,6 +11058,12 @@
       "from": "apps/sign-service/src/tests/sign-negative-control.spec.ts",
       "status": "excluded",
       "to": "apps/sign-service/tsconfig.app.json"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/sign-service/src/tests/sign-permission-contract.spec.ts",
+      "status": "excluded",
+      "to": "apps/commerce-service/src/tests/sign-billing-permission.spec.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -11575,6 +11586,11 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/commerce-service/src/app/sign-billing/esign-billing.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/commerce-service/src/app/subscription-reads/subscription-reads-internal.controller.ts"
     },
     {
@@ -11826,11 +11842,6 @@
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/account/sign-account.controller.ts"
-    },
-    {
-      "from": "ci/config/api-surface-manifest.json",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
     },
     {
       "from": "ci/config/api-surface-manifest.json",
@@ -12497,12 +12508,12 @@
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
       "status": "unscoped",
-      "to": "apps/platform-admin/src/app/platform/finance-amount-access.ts"
+      "to": "apps/commerce-service/src/app/sign-billing/esign-billing.controller.ts"
     },
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
+      "to": "apps/platform-admin/src/app/platform/finance-amount-access.ts"
     },
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
@@ -15238,16 +15249,6 @@
     {
       "from": "doc/ccp/slices/CCP-A4-pre-execution.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-reconcile.worker.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A4-pre-execution.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A4-pre-execution.md",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/integrations/sign-api.service.ts"
     },
     {
@@ -15484,16 +15485,6 @@
       "from": "doc/ccp/slices/CCP-A6-acceptance.md",
       "status": "unscoped",
       "to": "apps/platform-admin/src/tests/ccp-a6-commercial-apply-routes.integration.spec.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A6-acceptance.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A6-acceptance.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/tests/billing.spec.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A6-acceptance.md",
@@ -17303,16 +17294,6 @@
     {
       "from": "doc/ccp/slices/CCP-C1-acceptance.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-command.worker.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-acceptance.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/tests/ccp-c1-billing-commands.spec.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-acceptance.md",
-      "status": "unscoped",
       "to": "ci/config/api-surface-manifest.json"
     },
     {
@@ -17404,16 +17385,6 @@
       "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
       "status": "unscoped",
       "to": "apps/platform-admin/src/app/platform/platform.module.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-reconcile.worker.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
@@ -18023,11 +17994,6 @@
     {
       "from": "doc/ccp/slices/CCP-C5-acceptance.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/tests/billing.spec.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C5-acceptance.md",
-      "status": "unscoped",
       "to": "doc/ccp/decisions.md"
     },
     {
@@ -18084,11 +18050,6 @@
       "from": "doc/ccp/slices/CCP-C5-acceptance.md",
       "status": "unscoped",
       "to": "scripts/verify-vocabulary.sh"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C5-pre-execution.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C5-pre-execution.md",
@@ -18283,16 +18244,6 @@
     {
       "from": "doc/ccp/slices/CCP-C7-acceptance.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-acceptance.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/tests/ccp-c7-self-service.spec.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-acceptance.md",
-      "status": "unscoped",
       "to": "apps/sign-web/src/workspace/api.ts"
     },
     {
@@ -18359,11 +18310,6 @@
       "from": "doc/ccp/slices/CCP-C7-acceptance.md",
       "status": "unscoped",
       "to": "scripts/verify-vocabulary.sh"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
@@ -21690,11 +21636,6 @@
     {
       "from": "doc/recon/as-built/D03-backend-api-surface.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D03-backend-api-surface.md",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/esign-http.controller.ts"
     },
     {
@@ -23100,16 +23041,6 @@
     {
       "from": "doc/recon/as-built/D10-documents-esignature.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-reconcile.worker.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D10-documents-esignature.md",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/document-templates-http.adapter.ts"
     },
     {
@@ -24241,16 +24172,6 @@
       "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/app.module.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-reconcile.worker.ts"
-    },
-    {
-      "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
     },
     {
       "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
@@ -25980,16 +25901,6 @@
     {
       "from": "doc/recon/gaps/G1-gap-register.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-reconcile.worker.ts"
-    },
-    {
-      "from": "doc/recon/gaps/G1-gap-register.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/recon/gaps/G1-gap-register.md",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/esign-delivery.worker.ts"
     },
     {
@@ -27091,11 +27002,6 @@
     {
       "from": "doc/recon/gaps/_fragments/D10-documents-esignature.gaps.md",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D10-documents-esignature.gaps.md",
-      "status": "unscoped",
       "to": "apps/sign-service/src/app/esign-delivery.worker.ts"
     },
     {
@@ -27447,11 +27353,6 @@
       "from": "doc/recon/gaps/_fragments/D13-frontend-architecture-screens.gaps.md",
       "status": "unscoped",
       "to": "scripts/verify-vocabulary.sh"
-    },
-    {
-      "from": "doc/recon/gaps/_fragments/D14-cross-cutting-platform-integrations.gaps.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing-reconcile.worker.ts"
     },
     {
       "from": "doc/recon/gaps/_fragments/D14-cross-cutting-platform-integrations.gaps.md",
@@ -28317,11 +28218,6 @@
       "from": "doc/runbooks/sign/feature-activation-guide.md",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/app.module.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/billing/esign-billing.controller.ts"
     },
     {
       "from": "doc/runbooks/sign/feature-activation-guide.md",

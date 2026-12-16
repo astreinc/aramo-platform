@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { MAILER_PORT, type MailerPort, loadMailerConfig } from '@aramo/mailer';
-import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from '@aramo/sign';
 import {
   RenewalNoticeRepository,
   RenewalNoticeService,
@@ -11,7 +10,8 @@ import {
   type RenewalNoticeRunCounts,
 } from '@aramo/subscription';
 
-import { tenantOwnerEmail } from '../org-directory/sign-org-directory.js';
+import { tenantOwnerEmail } from './billing-tenant-context.js';
+import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from './sign-links.js';
 
 // Aramo Sign Remaining-Work Consolidated Directive v1.0 (LOCKED, 32e5e3e1) A3 — the Aramo renewal
 // notice job: once an hour, an email to the subscribing owner of each open self-service Sign
@@ -21,7 +21,7 @@ import { tenantOwnerEmail } from '../org-directory/sign-org-directory.js';
 // end (subscription."RenewalNoticeDelivery"); see libs/subscription renewal-notice.ts.
 //
 // OFF BY DEFAULT: scheduled only when SIGN_RENEWAL_NOTICES_ENABLED=1 (separate PO authorization;
-// the wording goes to counsel first). The same plain interval pattern as the other sign-service
+// the wording goes to counsel first). The same plain interval pattern as the other (former) sign-service
 // workers; a `busy` latch stops a slow run from overlapping itself, and the evidence table's unique
 // claim keeps two processes from sending the same notice. A failing run logs and waits for the next.
 

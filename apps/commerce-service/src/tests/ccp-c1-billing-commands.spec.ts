@@ -3,10 +3,10 @@ import { createHmac } from 'node:crypto';
 import { BillingProviderUnavailableError, StripeBillingProvider, type BillingCommandService, type BillingWebhookInboxService, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EsignBillingCommandWorker, billingCommandWorkerInterval } from '../app/billing/esign-billing-command.worker.js';
-import { EsignBillingController } from '../app/billing/esign-billing.controller.js';
-import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
-import type { SenderContextService } from '../app/sender/sender-context.service.js';
+import { EsignBillingCommandWorker, billingCommandWorkerInterval } from '../app/sign-billing/esign-billing-command.worker.js';
+import { EsignBillingController } from '../app/sign-billing/esign-billing.controller.js';
+import type { EsignOwnerActivationService } from '../app/sign-billing/esign-owner-activation.service.js';
+import type { BillingTenantContext } from '../app/sign-billing/billing-tenant-context.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
@@ -36,7 +36,7 @@ describe('CCP-C1 webhook route → inbox', () => {
     const lifecycle = { handleEvent: vi.fn() } as unknown as SubscriptionLifecycleService;
     const owners = { activate: vi.fn(async () => 'GRANTED') } as unknown as EsignOwnerActivationService;
     const inbox = { receive: vi.fn(receive) } as unknown as BillingWebhookInboxService;
-    const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, {} as SenderContextService, orgDirectoryFrom(undefined, {}) as never, undefined, inbox);
+    const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, {} as BillingTenantContext, orgDirectoryFrom(undefined, {}) as never, inbox);
     return { controller, lifecycle, owners, inbox };
   }
 

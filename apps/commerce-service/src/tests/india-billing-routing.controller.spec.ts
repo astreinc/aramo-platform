@@ -3,12 +3,11 @@ import type { OrgIdentityCommands } from '@aramo/org-connections';
 import { BillingRefusedError, BillingRegionService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BillingCountryAdapter } from '../app/billing/billing-country.adapter.js';
-import { EsignBillingController, billingHttpError } from '../app/billing/esign-billing.controller.js';
-import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
-import { OrganizationBillingProfileAdapter } from '../app/billing/organization-billing-profile.adapter.js';
-import type { PersonalSendGate } from '../app/personal/personal-send.gate.js';
-import type { SenderContextService } from '../app/sender/sender-context.service.js';
+import { BillingCountryAdapter } from '../app/sign-billing/billing-country.adapter.js';
+import { EsignBillingController, billingHttpError } from '../app/sign-billing/esign-billing.controller.js';
+import type { EsignOwnerActivationService } from '../app/sign-billing/esign-owner-activation.service.js';
+import { OrganizationBillingProfileAdapter } from '../app/sign-billing/organization-billing-profile.adapter.js';
+import type { BillingTenantContext } from '../app/sign-billing/billing-tenant-context.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
@@ -70,8 +69,10 @@ function setup(o: { kind: 'PERSONAL' | 'BUSINESS'; country: string | null; regio
     tenantOf: vi.fn(async () => tenant),
     personalAuthoringOpen: vi.fn(() => o.kind === 'PERSONAL'),
     assertCanAuthorTenant: vi.fn(async () => tenant),
-  } as unknown as SenderContextService;
-  const personal = { ensureFreeSubscription: vi.fn(async () => undefined) } as unknown as PersonalSendGate;
+    // COMMERCE-OWNER-1 S4a — the lazy FREE plan is BillingTenantContext's (was PersonalSendGate's).
+    ensureFreeSubscription: (t: unknown) => personal.ensureFreeSubscription(t as never),
+  } as unknown as BillingTenantContext;
+  const personal = { ensureFreeSubscription: vi.fn(async (_t?: unknown) => undefined) };
   const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as never;
   const owners = { activate: vi.fn(async () => 'ALREADY') } as unknown as EsignOwnerActivationService;
   const signups = { declaredResidenceOf: vi.fn(async () => o.country) } as never;
@@ -92,7 +93,7 @@ function setup(o: { kind: 'PERSONAL' | 'BUSINESS'; country: string | null; regio
   const countries = { countryOf: vi.fn(async () => ({ tenant_kind: o.kind, country: o.country })) } as unknown as BillingCountryAdapter;
   const controller = new EsignBillingController(
     // D-7(b) R-3 — the declared residence is org-service's tenants/by-id billing_country.
-    lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, [identity, signups]) as never, personal, undefined, undefined, undefined, store as never, undefined, undefined,
+    lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, [identity, signups]) as never, undefined, undefined, undefined, store as never, undefined, undefined,
     regionStore(o.regions), countries,
   );
   return { controller, lifecycle };

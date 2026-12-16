@@ -20,7 +20,7 @@ import { BillingRegionService, type OrganizationBillingProfile, type Organizatio
 //
 // D-7(b) (LOCKED) — Sign reads and writes none of the identity schema: the profile and the domain-claim authority
 // are org-service's tenants/by-id answer (R-3; `domain_authoritative`, typed divergence SU-DV-2), and the region
-// hold is org-service's tenants/billing-region/lock command (R-4, caller sign, per-caller region policy).
+// hold is org-service's tenants/billing-region/lock command (R-4, caller commerce since COMMERCE-OWNER-1 S4a, per-caller region policy).
 @Injectable()
 export class OrganizationBillingProfileAdapter implements OrganizationBillingProfilePort {
   private readonly log = new Logger(OrganizationBillingProfileAdapter.name);

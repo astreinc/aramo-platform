@@ -65,11 +65,11 @@ describe('R-3 — reads', () => {
 describe('R-4 — commands', () => {
   it('roles/replace writes, bumps the version and audits; an unknown membership is refused', async () => {
     const org = world();
-    const r = await org.commands('sign').replaceRoles({ tenant_id: T, user_id: U, role_keys: ['tenant_owner'], actor: { actor_type: 'user', actor_id: U }, request_id: 'r1' });
+    const r = await org.commands('commerce').replaceRoles({ tenant_id: T, user_id: U, role_keys: ['tenant_owner'], actor: { actor_type: 'user', actor_id: U }, request_id: 'r1' });
     expect(r.changed).toBe(true);
     expect(org.authzVersion(T, U)).toBe(2);
     expect(org.auditOf('identity.membership.roles_replaced')).toHaveLength(1);
-    await expect(org.commands('sign').replaceRoles({ tenant_id: T, user_id: V, role_keys: [], actor: { actor_type: 'system', actor_id: null }, request_id: 'r2' })).rejects.toBeInstanceOf(AramoError);
+    await expect(org.commands('commerce').replaceRoles({ tenant_id: T, user_id: V, role_keys: [], actor: { actor_type: 'system', actor_id: null }, request_id: 'r2' })).rejects.toBeInstanceOf(AramoError);
   });
 
   it('platform provisioning, lifecycle and console reads agree', async () => {

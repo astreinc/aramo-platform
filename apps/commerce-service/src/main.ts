@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import express from 'express';
+import cookieParser from 'cookie-parser';
 import { resolveReleaseRevision } from '@aramo/common';
 import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
@@ -21,10 +21,15 @@ async function bootstrap(): Promise<void> {
   // from S4). Required from S1 so the key is provisioned with the service.
   assertOrgS2sKeys('commerce-service');
   const port = process.env['PORT'] ?? 3007;
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+  // S4a (R-6) — rawBody keeps the exact bytes of each request so the billing webhooks (Stripe, Razorpay,
+  // App Store, Google Play) verify the provider signature over what was actually sent (as sign-service did).
+  // The default JSON / urlencoded parsers stay (the signed /internal/commerce/ bodies are bound by body_sha256
+  // over the parsed JSON).
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   applyTrustProxy(app);
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  // S4a — the billing routes take the Sign session: JwtAuthGuard reads the HttpOnly `sign` session cookie when
+  // no Authorization header is sent (unsigned cookies only, as in sign-service).
+  app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -34,6 +39,8 @@ async function bootstrap(): Promise<void> {
   );
   // GLH-2-A — an unstamped governed image never serves (fail-closed before the socket opens).
   const releaseRevision = resolveReleaseRevision();
+  // S4a — the billing workers stop cleanly (onApplicationShutdown) on SIGTERM / SIGINT.
+  app.enableShutdownHooks();
   Logger.log(`aramo commerce-service starting — release revision ${releaseRevision}`, 'Bootstrap');
   await app.listen(port);
 }

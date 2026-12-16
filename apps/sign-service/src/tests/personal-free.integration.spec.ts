@@ -17,7 +17,6 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
-import { EsignBillingController } from '../app/billing/esign-billing.controller.js';
 import { PersonalLegalStatusService } from '../app/legal/personal-legal-status.service.js';
 import { ReportBudget, SignReportService } from '../app/personal/sign-report.service.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
@@ -62,7 +61,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let app: NestExpressApplication;
   let envelopes: SenderEnvelopeService;
   let ctx: SenderContextService;
-  let billing: EsignBillingController;
   let risk: PersonalRiskService;
   let reports: AbuseReportService;
   const saved: Record<string, string | undefined> = {};
@@ -205,7 +203,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await app.init();
     envelopes = module.get(SenderEnvelopeService);
     ctx = module.get(SenderContextService);
-    billing = module.get(EsignBillingController);
     risk = module.get(PersonalRiskService);
     reports = module.get(AbuseReportService);
   }, 240_000);
@@ -236,11 +233,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const refusal = { statusCode: 403, code: 'INSUFFICIENT_PERMISSIONS', message: 'Sending from a personal account is not enabled', context: { details: { reason: 'personal_sending_not_enabled' } } };
     await expect(envelopes.create(p.a, { subject: 'x' }, 'r')).rejects.toMatchObject(refusal);
     await expect(ctx.assertCanAuthor(p.a, 'r')).rejects.toMatchObject(refusal);
-    await expect(billing.checkout(p.a, 'r', { plan_key: 'aramo-sign-standard-business-v1' })).rejects.toMatchObject(refusal);
+    // COMMERCE-OWNER-1 S4a — the billing account view and checkout moved to commerce-service (R-6); S7 re-homes these
+    // assertions in a commerce-service integration spec (carry item S7-C1).
     const view = await ctx.context(p.a, 'r');
     expect(view).toMatchObject({ workspace: 'personal', can_send: false, personal_sending_enabled: false });
-    const account = await billing.account(p.a, 'r');
-    expect(account).toMatchObject({ subscription: null, allowance: { subscribed: false, state: 'NONE' }, self_service_eligible: false, can_manage_billing: false });
     const n = await db.query(`SELECT count(*)::int AS n FROM subscription."TenantSubscription" WHERE tenant_id = $1`, [p.id]);
     expect(n.rows[0].n).toBe(0);
     // 'off' spelled out behaves the same.
@@ -253,19 +249,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   it('FREE opens only for an ACTIVE PERSONAL tenant, with no billing linkage; checkout stays refused', async () => {
     const provisioned = await tenant('PERSONAL', 'PROVISIONED');
     await expect(envelopes.create(provisioned.a, { subject: 'x' }, 'r')).rejects.toMatchObject({ context: { details: { reason: 'personal_sending_not_enabled' } } });
-    expect((await billing.account(provisioned.a, 'r')).subscription).toBeNull();
+    // COMMERCE-OWNER-1 S4a — the billing account view and checkout moved to commerce-service (R-6); S7 re-homes these
+    // assertions in a commerce-service integration spec (carry item S7-C1).
 
     const p = await tenant('PERSONAL');
-    const account = await billing.account(p.a, 'r');
-    expect(account.subscription).toMatchObject({ plan_key: 'aramo-sign-free-personal-v1', source: 'FREE', status: 'ACTIVE', sending: true, billing_managed: false });
-    expect(account.allowance).toMatchObject({ subscribed: true, limit: 5, used: 0, remaining: 5, daily: { window: 'DAY', limit: 2, used: 0, remaining: 2, next_available_at: null } });
-    expect(account.storage).toMatchObject({ limit: 15728640 });
-    // Sign Catalog v2 §4.3 (P-4) — a bound PERSONAL owner self-serves (the paid Standard plan).
-    expect(account).toMatchObject({ tenant_kind: 'PERSONAL', self_service_eligible: true, can_manage_billing: true });
+    // Personal Free v1.1 §4 — the sender context opens the FREE subscription lazily.
+    await ctx.context(p.a, 'r');
     const row = await db.query(`SELECT billing_provider, billing_account_ref, billing_subscription_ref, activated_by FROM subscription."TenantSubscription" WHERE tenant_id = $1`, [p.id]);
     expect(row.rows).toEqual([{ billing_provider: null, billing_account_ref: null, billing_subscription_ref: null, activated_by: null }]);
-    // Sign Catalog v2 §4.3 — Personal paid checkout is dark by default (SIGN_PERSONAL_PAID_CHECKOUT_ENABLED unset).
-    await expect(billing.checkout(p.a, 'r', { plan_key: 'aramo-sign-standard-business-v1' })).rejects.toMatchObject({ context: { details: { reason: 'personal_paid_checkout_not_enabled' } } });
     expect((await ctx.context(p.a, 'r'))).toMatchObject({ can_send: true, personal_sending_enabled: true });
   });
 
@@ -341,8 +332,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await expect(send(p.a, third)).rejects.toMatchObject({ code: 'ESIGN_ALLOWANCE_EXHAUSTED', statusCode: 409, context: { details: { reason: 'DAILY_LIMIT_REACHED', window: 'DAY', limit: 2, used: 2 } } });
     const rows = await db.query(`SELECT state, count(*)::int AS n FROM subscription."AllowanceUsage" WHERE tenant_id = $1 GROUP BY state ORDER BY state`, [p.id]);
     expect(rows.rows).toEqual([{ state: 'CONSUMED', n: 2 }]);
-    const account = await billing.account(p.a, 'r');
-    expect(account.allowance).toMatchObject({ used: 2, remaining: 3, daily: { used: 2, remaining: 0 } });
+    // COMMERCE-OWNER-1 S4a — the billing account view and checkout moved to commerce-service (R-6); S7 re-homes these
+    // assertions in a commerce-service integration spec (carry item S7-C1).
   });
 
   // ── young-account checks ──────────────────────────────────────────────────────
@@ -538,9 +529,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await expect(module.get(SignReportService).submitFromInbox(user, binding, { reason: 'spam' }, 'r')).resolves.toEqual({ received: true });
     await expect(module.get(SignReportService).submitFromInbox(user, binding, { reason: 'spam' }, 'r')).rejects.toMatchObject({ statusCode: 409 });
     expect((await reports.listQueue({ outcome: 'OPEN' })).filter((r) => r.tenant_id === b.id)).toHaveLength(4);
-    const account = await billing.account(b.a, 'r');
-    expect(account.allowance).toMatchObject({ subscribed: true, limit: 100, used: 4 });
-    expect('daily' in account.allowance).toBe(false);
+    // COMMERCE-OWNER-1 S4a — the billing account view and checkout moved to commerce-service (R-6); S7 re-homes these
+    // assertions in a commerce-service integration spec (carry item S7-C1).
     expect(await db.query(`SELECT count(*)::int AS n FROM sign."TenantRiskState" WHERE tenant_id = $1`, [b.id]).then((r) => r.rows[0].n)).toBe(0);
   });
 });

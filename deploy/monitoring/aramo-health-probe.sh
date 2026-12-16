@@ -58,6 +58,9 @@ MON_CONTAINERS="${MON_CONTAINERS:-aramo-prod-nginx aramo-prod-ats-service aramo-
 MON_HEALTH_IGNORE="${MON_HEALTH_IGNORE-aramo-prod-talent-intake-worker}"
 MON_NGINX_CONTAINER="${MON_NGINX_CONTAINER:-aramo-prod-nginx}"
 MON_SIGN_CONTAINER="${MON_SIGN_CONTAINER:-aramo-prod-sign}"
+# COMMERCE-OWNER-1 (LOCKED) S4a (R-6) — the Sign billing webhooks (Stripe, Razorpay, App Store, Google Play)
+# are commerce-service's: their sign_webhook.* lines are read from this container too (sign:webhooks).
+MON_COMMERCE_CONTAINER="${MON_COMMERCE_CONTAINER:-aramo-prod-commerce}"
 MON_TENANT_HOST="${MON_TENANT_HOST:-astre.aramo.ai}"
 MON_SIGN_HOST="${MON_SIGN_HOST:-sign.aramo.ai}"
 MON_ADMIN_HOST="${MON_ADMIN_HOST:-admin.aramo.ai}"
@@ -105,7 +108,9 @@ MON_RE_SIGN_PRIVACY='privacy request [^ ]+ execution failed|privacy execution of
 # is written by sign-service only when the feature's provider is configured, so these stay at 0
 # while the features are dark).
 # webhooks: webhook-log.ts (sign_webhook.rejected / .failed: WhatsApp, inbound SMS, Stripe
-#      Identity, Stripe Connect, Stripe billing) + payments/sign-payment.service.ts. Only the
+#      Identity, Stripe Connect) + payments/sign-payment.service.ts, and commerce-service's
+#      sign-billing/billing-webhook-log.ts (Stripe / Razorpay / App Store / Google Play billing,
+#      COMMERCE-OWNER-1 S4a; the same line shape, read from MON_COMMERCE_CONTAINER). Only the
 #      reasons that mean a misconfigured secret, a replay or a wrong topic alert; a request with
 #      no signature at all (MISSING / MALFORMED / NO_SECRET) is internet noise and does not.
 MON_RE_SIGN_WEBHOOK='sign_webhook\.rejected source=[a-z_]+ reason=(BAD_SIGNATURE|STALE|WRONG_TOPIC|UNTRUSTED_CERT_URL|CERT_UNAVAILABLE)|sign_webhook\.failed |payment webhook [^ ]+ \([^)]*\) refused'
@@ -399,6 +404,14 @@ check_sign_logs() {
   n="$(mon_count_matches "$MON_RE_SIGN_PRIVACY" <"$logs")"
   if [ "$n" -gt 0 ]; then mon_result sign:privacy FAIL "$n matching log line(s)"; else mon_result sign:privacy OK "0 matching log lines"; fi
   METRIC_SIGN_WEBHOOK="$(mon_count_matches "$MON_RE_SIGN_WEBHOOK" <"$logs")"
+  # COMMERCE-OWNER-1 S4a — + the billing webhooks' lines in the commerce container (an unreadable log adds 0;
+  # the container itself is watched by check_containers).
+  local commerce_logs
+  commerce_logs="$(mktemp)"
+  if docker logs --since "$SINCE" "$MON_COMMERCE_CONTAINER" >"$commerce_logs" 2>&1; then
+    METRIC_SIGN_WEBHOOK=$((METRIC_SIGN_WEBHOOK + $(mon_count_matches "$MON_RE_SIGN_WEBHOOK" <"$commerce_logs")))
+  fi
+  rm -f "$commerce_logs"
   METRIC_SIGN_MESSAGING="$(mon_count_matches "$MON_RE_SIGN_MESSAGING" <"$logs")"
   METRIC_SIGN_TSA_SEAL="$(mon_count_matches "$MON_RE_SIGN_TSA_SEAL" <"$logs")"
   METRIC_SIGN_METERING="$(mon_count_matches "$MON_RE_SIGN_METERING" <"$logs")"

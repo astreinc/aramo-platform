@@ -3,10 +3,9 @@ import type { AuthContextType } from '@aramo/auth';
 import { BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { EsignBillingController, billingHttpError } from '../app/billing/esign-billing.controller.js';
-import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
-import type { PersonalSendGate } from '../app/personal/personal-send.gate.js';
-import type { SenderContextService } from '../app/sender/sender-context.service.js';
+import { EsignBillingController, billingHttpError } from '../app/sign-billing/esign-billing.controller.js';
+import type { EsignOwnerActivationService } from '../app/sign-billing/esign-owner-activation.service.js';
+import type { BillingTenantContext } from '../app/sign-billing/billing-tenant-context.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
@@ -70,12 +69,14 @@ function setup(o: { kind?: 'PERSONAL' | 'BUSINESS'; personalOpen?: boolean; plan
       }
       return tenant;
     }),
-  } as unknown as SenderContextService;
-  const personal = { ensureFreeSubscription: vi.fn(async () => undefined) } as unknown as PersonalSendGate;
+    // COMMERCE-OWNER-1 S4a — the lazy FREE plan is BillingTenantContext's (was PersonalSendGate's).
+    ensureFreeSubscription: (t: unknown) => personal.ensureFreeSubscription(t as never),
+  } as unknown as BillingTenantContext;
+  const personal = { ensureFreeSubscription: vi.fn(async (_t?: unknown) => undefined) };
   const identity = { findUserById: vi.fn(async () => ({ id: 'u-owner', email: 'me@example.test' })) } as never;
   const owners = { activate: vi.fn(async () => 'ALREADY') } as unknown as EsignOwnerActivationService;
   const signups = { declaredResidenceOf: vi.fn(async () => (o.residence === undefined ? 'US' : o.residence)) };
-  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, o.unbound === true ? identity : [identity, signups]) as never, personal);
+  const controller = new EsignBillingController(lifecycle, new StripeBillingProvider(), owners, ctx, orgDirectoryFrom({ findById: async () => tenant }, o.unbound === true ? identity : [identity, signups]) as never);
   return { controller, lifecycle, personal, signups };
 }
 

@@ -67,7 +67,7 @@ export const CLASSIFICATIONS: Record<string, Classification> = {
   'sign:member:manage': { cls: 'ACTIVE_RESERVED', reason: 'ORG-UX-1 §6: Sign member routes retired; retained (granted, no migration) as the Sign Settings members-card visibility flag in SenderContextService.context — role assignment is Organization-owned (PATCH /v1/tenant/users/:id/roles)' },
   'sign:envelope:read:all': { cls: 'SERVICE_ENFORCED', reason: 'visibility filter — no owner filter when held (SenderEnvelopeService.visibleOwner, apps/sign-service/src/app/sender/sender-envelope.service.ts)' },
   'sign:envelope:manage:all': { cls: 'SERVICE_ENFORCED', reason: 'ownership gate — mutating another member\'s envelope needs it (SenderEnvelopeService.assertMayChange, apps/sign-service/src/app/sender/sender-envelope.service.ts)' },
-  'sign:billing:manage': { cls: 'SERVICE_ENFORCED', reason: 'billing management authority, sign:billing:manage ONLY (tenant_owner; ROLES-1 PR-2 removed the tenant:admin:settings fallback) — canManageBilling, apps/sign-service/src/app/billing/esign-billing.controller.ts' },
+  'sign:billing:manage': { cls: 'SERVICE_ENFORCED', reason: 'billing management authority, sign:billing:manage ONLY (tenant_owner; ROLES-1 PR-2 removed the tenant:admin:settings fallback) — canManageBilling, apps/commerce-service/src/app/sign-billing/esign-billing.controller.ts (COMMERCE-OWNER-1 S4a)' },
   // DOC-TEMPLATE-LIB-1 T-5 — sign:template:use / :manage REMOVED (scope rows + grants
   // deleted; Sign uses document_template:read), so their classification entries are gone.
   'sign:report:read': { cls: 'ACTIVE_RESERVED', reason: 'Sign Unified Product directive §4.3.3 — dedicated Sign reports API not built; the dashboard summary follows envelope visibility' },

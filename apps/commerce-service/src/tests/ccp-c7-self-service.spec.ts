@@ -3,9 +3,9 @@ import type { AuthContextType } from '@aramo/auth';
 import { SelfServiceRefusedError, StripeBillingProvider, type SelfServiceBillingService, type SelfServiceRefusal, type SubscriptionLifecycleService } from '@aramo/subscription';
 import { describe, expect, it, vi } from 'vitest';
 
-import { EsignBillingController, selfServiceHttpError } from '../app/billing/esign-billing.controller.js';
-import type { EsignOwnerActivationService } from '../app/billing/esign-owner-activation.service.js';
-import type { SenderContextService } from '../app/sender/sender-context.service.js';
+import { EsignBillingController, selfServiceHttpError } from '../app/sign-billing/esign-billing.controller.js';
+import type { EsignOwnerActivationService } from '../app/sign-billing/esign-owner-activation.service.js';
+import type { BillingTenantContext } from '../app/sign-billing/billing-tenant-context.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 
@@ -44,17 +44,8 @@ function setup(o: { business?: boolean; personalOpen?: boolean } = {}) {
       }
       return { id: 't-1', kind: o.business === false ? 'PERSONAL' : 'BUSINESS', status: 'ACTIVE' };
     }),
-  } as unknown as SenderContextService;
-  const controller = new EsignBillingController(
-    {} as SubscriptionLifecycleService,
-    new StripeBillingProvider(),
-    {} as EsignOwnerActivationService,
-    ctx,
-    orgDirectoryFrom(undefined, {}) as never,
-    undefined,
-    undefined,
-    selfService,
-  );
+  } as unknown as BillingTenantContext;
+  const controller = new EsignBillingController({} as SubscriptionLifecycleService, new StripeBillingProvider(), {} as EsignOwnerActivationService, ctx, orgDirectoryFrom(undefined, {}) as never, undefined, selfService);
   return { controller, selfService };
 }
 
@@ -150,7 +141,7 @@ describe('CCP-C7 sign-service self-service billing', () => {
         assertBusiness: vi.fn(async () => undefined),
         tenantOf: vi.fn(async () => ({ kind: 'BUSINESS' })),
         assertCanAuthorTenant: vi.fn(async () => ({ kind: 'BUSINESS' })),
-      } as unknown as SenderContextService,
+      } as unknown as BillingTenantContext,
       orgDirectoryFrom(undefined, {}) as never,
     );
     expect(await outcome(controller.selfServiceCancel(auth(OWNER), 'r'))).toBe('ESIGN_BILLING_UNAVAILABLE:503:BILLING_UNAVAILABLE');

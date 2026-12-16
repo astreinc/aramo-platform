@@ -2,7 +2,7 @@ import type { MailerPort } from '@aramo/mailer';
 import type { RenewalNoticeRepository } from '@aramo/subscription';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SIGN_RENEWAL_NOTICE_INTERVAL_MS, SignRenewalNoticeRecipients, SignRenewalNoticeWorker, signRenewalNoticeInterval } from '../app/billing/sign-renewal-notice.worker.js';
+import { SIGN_RENEWAL_NOTICE_INTERVAL_MS, SignRenewalNoticeRecipients, SignRenewalNoticeWorker, signRenewalNoticeInterval } from '../app/sign-billing/sign-renewal-notice.worker.js';
 
 import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 

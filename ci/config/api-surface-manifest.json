@@ -118,7 +118,7 @@
     "apps/ats-service/src/esignature-providers/adobe-sign/adobe-sign-webhook.controller.ts": "XP",
     "apps/ats-service/src/webhooks/indeed-apply.controller.ts": "XP",
     "apps/sign-service/src/app/esign-http.controller.ts": "SS",
-    "apps/sign-service/src/app/billing/esign-billing.controller.ts": "AP",
+    "apps/commerce-service/src/app/sign-billing/esign-billing.controller.ts": "AP",
     "apps/sign-service/src/app/sender/esign-sender.controller.ts": "AP",
     "apps/sign-service/src/app/cloud-storage/cloud-storage.controller.ts": "AP",
     "apps/sign-service/src/app/sharepoint/sharepoint.controller.ts": "AP",

@@ -73,6 +73,7 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-s2-itest-key-documents',
   auth: 'd7b-s2-itest-key-auth',
   platform: 'd7b-s2-itest-key-platform',
+  commerce: 'd7b-s2-itest-key-commerce',
   org: 'd7b-s2-itest-org-to-ats-key',
 };
 
@@ -234,7 +235,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     expect(page1.next_cursor).not.toBeNull();
     const all = await listAllOrgTenantUsers(dir('ats'), TENANT);
     expect(all.map((i) => i.user_id)).toEqual([OWNER, MEMBER, DISABLED]);
-    await expect(dir('sign').seats({ tenant_id: TENANT, product: 'sign' })).resolves.toEqual({ tenant_id: TENANT, product: 'sign', used: 2 });
+    await expect(dir('commerce').seats({ tenant_id: TENANT, product: 'sign' })).resolves.toEqual({ tenant_id: TENANT, product: 'sign', used: 2 });
     await expect(dir('ats').visibility({ tenant_id: TENANT, principal_id: OWNER, max_depth: 3 })).resolves.toEqual({ tenant_id: TENANT, principal_id: OWNER, report_user_ids: [MEMBER], team_ids: [] });
     await expect(dir('ats').visibility({ tenant_id: TENANT, principal_id: MEMBER, max_depth: 3 })).resolves.toMatchObject({ report_user_ids: [], team_ids: [TEAM] });
     await expect(dir('ats').teams({ tenant_id: TENANT })).resolves.toEqual({ tenant_id: TENANT, teams: [{ team_id: TEAM, name: 'Pod', is_active: true, member_user_ids: [MEMBER] }] });
