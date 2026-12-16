@@ -163,6 +163,19 @@ describe('BillingPanel', () => {
     expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ plan_key: BUSINESS.key });
   });
 
+  // FORMS-1 R-9 — a form response is one envelope (F-D2): no plan card ever counts forms, even
+  // when the plan still carries a `sign.forms` allowance row (F-D6) and it is available.
+  it('FORMS-1 R-9 — no forms allowance line, even when sign.forms is available', async () => {
+    const formsOn = { ...BUSINESS, allowances: [unl('sign.envelopes'), { ...unl('sign.forms'), available: true }] };
+    catalogFor = () => ({ ...CATALOG, plans: [formsOn] });
+    vi.stubGlobal('fetch', stub([account()]));
+    render(<BillingPanel />);
+    const card = await screen.findByTestId(`billing-plan-${BUSINESS.key}`);
+    expect(card).toHaveTextContent('Unlimited E-Signs');
+    expect(card.textContent ?? '').not.toMatch(/Unlimited forms|\d+ forms per month/i);
+    catalogFor = () => CATALOG;
+  });
+
   it('COMING-SOON-1 R-5 — nothing pending: no "Coming soon" card', async () => {
     catalogFor = () => ({ ...CATALOG, coming_soon: [] });
     vi.stubGlobal('fetch', stub([account()]));

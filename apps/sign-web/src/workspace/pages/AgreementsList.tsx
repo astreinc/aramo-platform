@@ -531,6 +531,11 @@ export function AgreementsList({ folder, headActions }: { folder?: { id: string;
           <span className="sg-tag sg-tag--grey" style={{ marginLeft: 8 }} data-testid={`received-tag-${row.key}`}>
             Received
           </span>
+        ) : row.kind === 'sent' && row.item.via_form ? (
+          // FORMS-1 R-4 — an envelope a form's respondent started.
+          <span className="sg-tag sg-tag--blue" style={{ marginLeft: 8 }} data-testid={`via-form-${row.key}`}>
+            via form: {row.item.via_form.name}
+          </span>
         ) : row.kind === 'sent' && sourceLabel(row.item.source_application) !== null ? (
           <span className="sg-tag sg-tag--blue" style={{ marginLeft: 8 }}>
             {sourceLabel(row.item.source_application)}

@@ -142,6 +142,8 @@
     "apps/sign-service/src/app/mcp/mcp.controller.ts": "XP",
     "apps/sign-service/src/app/inbox/recipient-inbox.controller.ts": "AP",
     "apps/sign-service/src/app/personal/sign-report.controller.ts": "PZ",
+    "apps/sign-service/src/app/forms/esign-sender-forms.controller.ts": "AP",
+    "apps/sign-service/src/app/forms/sign-forms-public.controller.ts": "PZ",
     "apps/sign-service/src/app/legal/sign-legal.controller.ts": "AP",
     "apps/sign-service/src/app/account/sign-account.controller.ts": "AP",
     "apps/sign-service/src/app/me/signature/saved-signature.controller.ts": "AP",

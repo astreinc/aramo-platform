@@ -4,6 +4,7 @@ import { SIGNUP_HELD_COPY, SIGNUP_PHONE_COPY, SIGNUP_PHONE_REFUSAL_COPY } from '
 
 import { legalPath, MAXMIND_ATTRIBUTION, MAXMIND_URL, THIRD_PARTY_NOTICES_PATH } from '../legal/catalog';
 import { markSmsSignupOffer } from '../sms-signup-offer';
+import { Turnstile } from '../../turnstile';
 
 import {
   codeFailureMessage,
@@ -44,7 +45,6 @@ import {
   useCountdown,
   type StepGroupDef,
 } from './signup-ui';
-import { Turnstile } from './Turnstile';
 
 // Aramo Sign Personal (Free) — /signup/personal, session-less
 // (Aramo-Sign-Personal-Free-Launch-Directive-v1_1 §3):

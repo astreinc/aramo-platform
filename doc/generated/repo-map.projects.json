@@ -3043,6 +3043,7 @@
       "SignContactDuplicateError",
       "SignContactRepository",
       "SignFolderNameTakenError",
+      "SignFormRepository",
       "SignIdempotencyRepository",
       "SignIntegrationRepository",
       "SignMessagingRepository",
@@ -6597,6 +6598,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-cloud-storage.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -11113,6 +11120,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-legal-notices.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -14134,6 +14147,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/Forms.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/Inbox.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15186,6 +15205,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-custom-roles.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -17799,6 +17824,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-event-grant.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

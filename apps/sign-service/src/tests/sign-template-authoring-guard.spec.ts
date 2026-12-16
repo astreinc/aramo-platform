@@ -59,7 +59,10 @@ const FIELD_TEST_BATCH_1_ROUTES = ['GET v1/sign/sender/templates/studio/versions
 // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-3 — the same USE routes over the Sign API
 // (list the adopted templates; start a draft from one). Still no authoring.
 const PUBLIC_API_PHASE_1_ROUTES = ['GET v1/sign/api/templates', 'POST v1/sign/api/envelopes/from-template'];
-const ALLOWED = new Set([...USE_ROUTES, ...TEMPLATE_PRODUCT_1_ROUTES, ...M_A12_FAVORITE_ROUTES, ...TEMPLATE_SYNC_1_ROUTES, ...FIELD_TEST_BATCH_1_ROUTES, ...PUBLIC_API_PHASE_1_ROUTES]);
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-8 — the Forms picker READS the usable templates (with
+// whether each can become a form). A form points at a template; it never authors one.
+const FORMS_1_ROUTES = ['GET v1/sign/sender/forms/templates'];
+const ALLOWED = new Set([...USE_ROUTES, ...TEMPLATE_PRODUCT_1_ROUTES, ...M_A12_FAVORITE_ROUTES, ...TEMPLATE_SYNC_1_ROUTES, ...FIELD_TEST_BATCH_1_ROUTES, ...PUBLIC_API_PHASE_1_ROUTES, ...FORMS_1_ROUTES]);
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];

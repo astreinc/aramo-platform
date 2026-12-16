@@ -21,7 +21,13 @@ export type SigningNotificationKind =
   // SIGN-FREE-PARITY-1 S3 — the one-time code a signer enters before signing (email code).
   | 'SIGNER_EMAIL_CODE'
   // SIGN-CORRECT-1 — the person the sender removed or replaced no longer needs to sign.
-  | 'RECIPIENT_REMOVED';
+  | 'RECIPIENT_REMOVED'
+  // FORMS-1 R-3 — the code a form respondent enters BEFORE the envelope exists (envelope_subject
+  // carries the form's name).
+  | 'FORM_EMAIL_CODE'
+  // FORMS-1 R-4 / R-5 / R-6 — the publisher's notice that their form stopped accepting responses
+  // (audience SENDER; at most once a day per form; envelope_subject carries the form's name).
+  | 'FORM_PAUSED';
 
 // Who the notification is for: a signer (recipient) or the envelope's sender.
 export type SigningNotificationAudience = 'SIGNER' | 'SENDER';
@@ -65,6 +71,8 @@ export interface SigningNotification {
   // never in the subject, which mailers log) and how long it is valid.
   one_time_code?: string;
   code_ttl_minutes?: number;
+  // FORMS-1 — FORM_PAUSED: why the form paused.
+  form_pause_reason?: 'owner_unavailable' | 'template_changed' | 'allowance_exhausted';
 }
 
 export interface SigningNotificationResult {

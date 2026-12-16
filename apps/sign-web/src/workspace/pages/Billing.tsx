@@ -207,7 +207,8 @@ function PlanCard({
   const purchasable = chosen !== undefined ? chosen.purchasable : plan.purchasable;
   const lines = [
     allowanceLine(plan, 'sign.envelopes', 'E-Signs'),
-    allowanceLine(plan, 'sign.forms', 'forms'),
+    // FORMS-1 R-9 — no `sign.forms` allowance line: a form response is an envelope (F-D2), so
+    // forms have no count of their own; paid plans show "Forms" as a feature (server-labelled).
     capacityLine(plan, 'sign.templates', (n) => `${n} template${n === 1 ? '' : 's'}`, 'Unlimited templates'),
     capacityLine(plan, 'sign.storage_bytes', (n) => `${bytes(n)} storage`, 'Storage by agreement'),
     // Only entitlements that are built and operational are advertised.

@@ -11822,6 +11822,16 @@
     {
       "from": "ci/config/api-surface-manifest.json",
       "status": "unscoped",
+      "to": "apps/sign-service/src/app/forms/esign-sender-forms.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
+      "to": "apps/sign-service/src/app/forms/sign-forms-public.controller.ts"
+    },
+    {
+      "from": "ci/config/api-surface-manifest.json",
+      "status": "unscoped",
       "to": "apps/sign-service/src/app/inbox/recipient-inbox.controller.ts"
     },
     {
@@ -21998,11 +22008,6 @@
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
       "status": "unscoped",
       "to": "apps/sign-web/src/workspace/routes/SignupPage.tsx"
-    },
-    {
-      "from": "doc/recon/as-built/D04-security-identity-authz.md",
-      "status": "unscoped",
-      "to": "apps/sign-web/src/workspace/routes/Turnstile.tsx"
     },
     {
       "from": "doc/recon/as-built/D04-security-identity-authz.md",
@@ -35437,12 +35442,22 @@
     {
       "from": "pact/consumers/sign-web-consumer/src/signer-session.consumer.test.ts",
       "status": "unscoped",
+      "to": "apps/sign-web/src/guest/form-api.ts"
+    },
+    {
+      "from": "pact/consumers/sign-web-consumer/src/signer-session.consumer.test.ts",
+      "status": "unscoped",
       "to": "pact/provider/src/verify-sign.ts"
     },
     {
       "from": "pact/consumers/sign-workspace-consumer/src/sender-console.consumer.test.ts",
       "status": "unscoped",
       "to": "apps/sign-web/src/workspace/api.ts"
+    },
+    {
+      "from": "pact/consumers/sign-workspace-consumer/src/sender-console.consumer.test.ts",
+      "status": "unscoped",
+      "to": "apps/sign-web/src/workspace/forms-api.ts"
     },
     {
       "from": "pact/consumers/sign-workspace-consumer/src/sender-console.consumer.test.ts",

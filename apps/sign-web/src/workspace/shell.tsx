@@ -74,6 +74,8 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
   // list, and "Action required" is the quick view (the Home card "Needs your signature").
   // SIGN-FREE-PARITY-1 S7 — the user's own folders (both workspaces), then "New folder".
   const { folders } = useFolders();
+  // FORMS-1 R-8 — "Forms" next to Templates, only while the server says forms are available.
+  const formsItem: NavItem[] = ctx.features?.forms === true ? [{ to: `${base}/forms`, label: 'Forms', icon: 'tpl' }] : [];
   const folderGroup: { label: string; items: NavItem[] } = {
     label: 'Folders',
     items: [
@@ -97,6 +99,7 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
             // TEMPLATE-PRODUCT-1 §8.1 — Templates (the page itself shows Coming soon / the Free
             // plan's upgrade prompt; the server decides).
             { to: `${base}/templates`, label: 'Templates', icon: 'tpl' },
+            ...formsItem,
           ],
         },
         folderGroup,
@@ -110,6 +113,7 @@ export function ConsoleShell({ children, scopes }: { children: ReactNode; scopes
             { to: base, label: 'Dashboard', icon: 'home', end: true },
             ...agreementItems,
             { to: `${base}/templates`, label: 'Templates', icon: 'tpl' },
+            ...formsItem,
             { to: `${base}/documents`, label: 'Documents', icon: 'doc' },
             { to: `${base}/contacts`, label: 'Contacts', icon: 'contacts' },
           ],

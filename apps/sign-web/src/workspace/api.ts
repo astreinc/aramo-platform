@@ -84,6 +84,8 @@ export interface SenderContext {
   // the identity checks (government ID; KBA).
   features?: {
     templates?: boolean;
+    // FORMS-1 R-9 — published forms (sign.forms available, a paid plan with templates, may send).
+    forms?: boolean;
     in_person_signing?: boolean;
     payments?: boolean;
     reports?: boolean;
@@ -174,6 +176,8 @@ export interface EnvelopeRow {
   recipients: { id: string; name: string; email: string; status: RecipientStatus; recipient_kind?: string }[];
   // Sign Unified Product S-3 — 'aramo-sign' or the application that sent it (e.g. 'aramo-ats').
   source_application?: string;
+  // FORMS-1 R-4 — the form this envelope came from ("via form"); null / absent otherwise.
+  via_form?: { form_id: string; name: string } | null;
   // Retention and Purge — absent from an older server (read as no purge).
   purge?: PurgeInfo | null;
   // W2 (A3.5) — true when the only step anyone can take now is the signed-in sender's own

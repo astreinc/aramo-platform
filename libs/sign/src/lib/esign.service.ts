@@ -85,6 +85,7 @@ import { TrustedTimestampService, type TrustedTimestampView } from './trusted-ti
 import { assertIdentityVerificationCleared } from './identity-verification/identity-gate.js';
 import { formatSignDate, resolveSignerTimeZone } from './domain/sign-date.js';
 import { SIGNER_VALUES_REUSED_EVENT, type SignerValuesReusedPayload } from './domain/reuse-values.js';
+import { FORM_SESSION_ISSUED_EVENT, FORM_SESSION_TTL_MS } from './forms/form-rules.js';
 
 // Client Rule Consolidation C0-2 — the field type the server stamps at signing.
 const SIGN_DATE_FIELD = 'SIGN_DATE';
@@ -1309,6 +1310,34 @@ export class EsignService {
         actor_type: 'SERVICE',
         actor_ref: host_user_id,
         payload: { session_id: minted.session_id, signer_id, session_origin: 'HOSTED' },
+      });
+      return minted;
+    });
+  }
+
+  // ── FORMS-1 (Aramo-Sign-Forms-1-Directive-v1_0-LOCKED) R-3 — the respondent of a public form
+  // signs straight away. Called by sign-service only after the respondent proved their email with a
+  // one-time code and the envelope (respondent first) was sent with no invitation email to them.
+  // Under the envelope row lock (the shared session-issue rule): their other live sessions are
+  // revoked, one FORM session is minted (30 minutes, never past the envelope's expiry) and
+  // FORM_SESSION_ISSUED is appended (actor SIGNER: the respondent acted). The raw token is
+  // returned only to the respondent's browser. ──
+  async issueFormSession(tenant_id: string, envelope_id: string, signer_id: string, form_id: string, now: Date = new Date()): Promise<IssuedHostedSession> {
+    return this.prisma.$transaction(async (tx) => {
+      const { expiresAt } = await this.lockForSessionIssue(tx, tenant_id, envelope_id, signer_id, now, FORM_SESSION_TTL_MS);
+      await tx.signingSession.updateMany({
+        where: { tenant_id, envelope_id, signer_id, status: { in: [...LIVE_SESSION_STATUSES] } },
+        data: { status: 'REVOKED', revoked_at: now },
+      });
+      const minted = await this.mintSession(tx, { tenant_id, envelope_id, signer_id, expires_at: expiresAt, origin: 'FORM' });
+      await this.repo.appendEvent(tx, {
+        tenant_id,
+        envelope_id,
+        signer_id,
+        event_type: FORM_SESSION_ISSUED_EVENT,
+        actor_type: 'SIGNER',
+        actor_ref: signer_id,
+        payload: { session_id: minted.session_id, signer_id, session_origin: 'FORM', form_id },
       });
       return minted;
     });

@@ -23,7 +23,7 @@ async function startWorkspace(root: HTMLElement): Promise<void> {
   m.bootWorkspace(root);
 }
 
-async function startGuest(root: HTMLElement, mode: 'sign' | 'download' | 'copy'): Promise<void> {
+async function startGuest(root: HTMLElement, mode: 'sign' | 'download' | 'copy' | 'form'): Promise<void> {
   const m = await import('./guest/boot.js');
   m.bootGuest(root, mode);
 }
@@ -39,5 +39,5 @@ if (zone === 'workspace') {
 } else if (zone === 'cloud-picker') {
   void startCloudPicker(container);
 } else {
-  void startGuest(container, zone === 'guest-download' ? 'download' : zone === 'guest-copy' ? 'copy' : 'sign');
+  void startGuest(container, zone === 'guest-download' ? 'download' : zone === 'guest-copy' ? 'copy' : zone === 'guest-form' ? 'form' : 'sign');
 }

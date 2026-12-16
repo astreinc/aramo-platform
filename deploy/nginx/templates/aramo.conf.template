@@ -464,6 +464,10 @@ limit_req_zone $binary_remote_addr zone=sign_signup:10m rate=10r/m;
 # "Report this email" intake (one report per recipient per envelope; sign-service
 # also budgets per address).
 limit_req_zone $binary_remote_addr zone=sign_report:10m rate=10r/m;
+# Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-7 — the session-less public form steps (page, start,
+# verify). A respondent makes a handful of calls; sign-service also budgets per address, per form and
+# per email.
+limit_req_zone $binary_remote_addr zone=sign_form:10m rate=10r/m;
 # Domain-Enforcement P3 §5 — the session-less domain-verification delegate link
 # (one record read plus a few "Check" clicks per visit; apps/ats-service also budgets per
 # address and per token).
@@ -691,6 +695,16 @@ server {
     client_max_body_size 8k;
     proxy_pass http://aramo_sign;
   }
+  # Public — Sign Forms (Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-7): a form's page facts, the email
+  # code and the verified response. The form's link token is in the path (a bearer value): no access log
+  # lines for it beyond crit.
+  location /v1/sign/forms/public/ {
+    error_log /var/log/nginx/error.log crit;
+    access_log off;
+    limit_req zone=sign_form burst=10 nodelay;
+    client_max_body_size 8k;
+    proxy_pass http://aramo_sign;
+  }
   # Public — privacy requests from https://sign.aramo.ai/delete-account
   # (Aramo-Sign-Mobile-Amendment-M-A7 §3.3): start / verify / status, no session.
   # The one-time token travels in the POST body only. Same edge budget as reports.
@@ -815,6 +829,23 @@ server {
     try_files /index.html =404;
     add_header Cache-Control "no-store" always;
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()" always;
+  }
+
+  # Sign Forms (FORMS-1 R-8) — the public form page /f/<token>: the guest policy above, plus the robot
+  # check's origin (Cloudflare Turnstile, F-D4) for script and frame. Never cached (the path
+  # carries the form's link token).
+  location ^~ /f/ {
+    error_log /var/log/nginx/error.log crit;
+    access_log off;
+    root /srv/sign;
+    try_files /index.html =404;
+    add_header Cache-Control "no-store" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob: https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
