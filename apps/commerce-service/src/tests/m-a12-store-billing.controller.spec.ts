@@ -179,12 +179,13 @@ describe('M-A12 — a Stripe checkout while a store plan is open', () => {
 // COMING-SOON-1 (LOCKED d81df592) R-3 / K-D1 — the plans carry the server's "coming soon" list for the
 // caller's tenant kind; screens only display it.
 describe('COMING-SOON-1 — GET plans carries coming_soon', () => {
-  it('Business: the not-yet-launched entries, launched ones (Templates, Reports, Delegate signing) left off', async () => {
+  it('Business: the not-yet-launched entries, launched ones (Templates, Reports, Delegate signing, Forms) left off', async () => {
     const { controller } = setup();
     const out = (await controller.plans(auth(), 'r')) as { coming_soon: { key: string; label: string }[] };
     const labels = out.coming_soon.map((e) => e.label);
-    expect(labels).toContain('Forms');
+    expect(labels).toContain('AI summary & assistant');
     expect(labels).toContain('Custom roles');
+    expect(labels).not.toContain('Forms'); // FORMS-1 F-D7: AVAILABLE 2026-12-17
     expect(labels).not.toContain('Templates');
     expect(labels).not.toContain('Reports');
     expect(labels).not.toContain('Delegate signing');
@@ -195,7 +196,8 @@ describe('COMING-SOON-1 — GET plans carries coming_soon', () => {
     const { controller } = setup({ kind: 'PERSONAL' });
     const out = (await controller.plans(auth(), 'r')) as { coming_soon: { label: string }[] };
     const labels = out.coming_soon.map((e) => e.label);
-    expect(labels).toContain('Forms');
+    expect(labels).toContain('AI summary & assistant');
+    expect(labels).not.toContain('Forms');
     expect(labels).not.toContain('Custom roles');
   });
 });
