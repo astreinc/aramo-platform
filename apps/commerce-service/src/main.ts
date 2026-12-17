@@ -3,12 +3,12 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 import { resolveReleaseRevision } from '@aramo/common';
-import { COMMERCE_CCP_CATALOG_MAX_BODY, assertCommerceS2sKeys, commerceCcpPath } from '@aramo/commerce-contracts';
+import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
+import { mountCommerceCatalogBodyParser } from './app/ccp/catalog-body-parser.js';
 import { applyTrustProxy } from './trust-proxy.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / S1 — the commerce service (:3007), the only owner of the
@@ -31,10 +31,9 @@ async function bootstrap(): Promise<void> {
   // S4a — the billing routes take the Sign session: JwtAuthGuard reads the HttpOnly `sign` session cookie when
   // no Authorization header is sent (unsigned cookies only, as in sign-service).
   app.use(cookieParser());
-  // S4c (RQ-2) — the console's catalog family carries the Apple review screenshot (up to 8 MB, base64 in JSON): its own
-  // body cap, mounted before Nest's default parser (which skips an already-parsed body). Every other route keeps the
-  // default limit.
-  app.use(commerceCcpPath('catalog'), json({ limit: COMMERCE_CCP_CATALOG_MAX_BODY }));
+  // S4c (RQ-2) — the catalog family's own 8 MB body cap; every other route keeps Nest's default parser (see the helper:
+  // it must not be mounted as a bare express.json(), or Nest drops its global JSON parser).
+  mountCommerceCatalogBodyParser(app);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

@@ -7454,6 +7454,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-body-parsers.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -7893,6 +7899,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sender-templates.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-api.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -19885,12 +19897,6 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/ccp-a4-ats-sign-consumption.integration.spec.ts",
-        "project": "sign-service",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/tests/**/*",
-        "from": "apps/sign-service/src/tests/sign-api.integration.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

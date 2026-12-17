@@ -75,6 +75,7 @@ docker run -d --name "$CONTAINER" \
   --add-host sign-service:127.0.0.1 \
   --add-host org-service:127.0.0.1 \
   --add-host documents-service:127.0.0.1 \
+  --add-host commerce-service:127.0.0.1 \
   -v "$CERTDIR:/etc/letsencrypt:ro" \
   "$IMAGE" /bin/sh -c "$NGINX_CMD" >/dev/null 2>&1 \
   || fail "docker run failed to start the container"
@@ -109,14 +110,14 @@ if docker exec "$CONTAINER" grep -q '${NGINX_[A-Z]' /etc/nginx/conf.d/aramo.conf
   fail 'conf.d/aramo.conf still contains an unrendered ${NGINX_<VAR>} literal (E19)'
 fi
 echo "  ✓ conf.d/aramo.conf rendered, non-empty, no unrendered \${NGINX_<VAR>} literal"
-# FRONTDOOR-RESOLVE-1 — the rendered config re-resolves its six upstream groups (Phase 3 adds aramo_org,
-# documents R-1 aramo_documents) through
+# FRONTDOOR-RESOLVE-1 — the rendered config re-resolves its seven upstream groups (Phase 3 adds aramo_org,
+# documents R-1 aramo_documents, COMMERCE-OWNER-1 S1 aramo_commerce) through
 # Docker DNS; nginx booted above with no reachable 127.0.0.11 on this plain `docker run`
 # (the --add-host entries are /etc/hosts only), which proves a `resolve` server may start
 # unresolved instead of failing the boot.
-[ "$(docker exec "$CONTAINER" grep -c ' resolve;' /etc/nginx/conf.d/aramo.conf 2>/dev/null)" = "6" ] \
-  || fail "conf.d/aramo.conf must carry exactly 6 re-resolving upstream servers (FRONTDOOR-RESOLVE-1)"
-echo "  ✓ 6 upstream groups re-resolve through Docker DNS; nginx boots with them unresolved"
+[ "$(docker exec "$CONTAINER" grep -c ' resolve;' /etc/nginx/conf.d/aramo.conf 2>/dev/null)" = "7" ] \
+  || fail "conf.d/aramo.conf must carry exactly 7 re-resolving upstream servers (FRONTDOOR-RESOLVE-1)"
+echo "  ✓ 7 upstream groups re-resolve through Docker DNS; nginx boots with them unresolved"
 
 # --- One curl -k HTTPS handshake against the tenant server block --------------
 https_code="$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:${HTTPS_PORT}/" 2>/dev/null || true)"

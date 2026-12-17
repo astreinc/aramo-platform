@@ -14,7 +14,7 @@ import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument } from 'pdf-lib';
 import { Client } from 'pg';
 import request from 'supertest';
-import { SubscriptionLifecycleService } from '@aramo/subscription';
+import { COMMERCE_ACCOUNTS, type CommerceAccounts } from '@aramo/commerce-contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
@@ -142,14 +142,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign API — end 
       // Public API Phase 1 (R-7) — this organization's plan includes the API; every other key is read for real.
       .overrideProvider(SIGN_PLAN_FEATURE_READER)
       .useFactory({
-        factory: (lifecycle: SubscriptionLifecycleService) => {
+        factory: (lifecycle: CommerceAccounts) => {
           const real = new SubscriptionPlanFeatureReader(lifecycle);
           return {
             planFeatureEnabled: (t: string, k: string) => (k === 'sign.api' || k === 'sign.webhooks' ? Promise.resolve(true) : real.planFeatureEnabled(t, k)),
             planFeatureSetting: (t: string, k: string) => real.planFeatureSetting(t, k),
           };
         },
-        inject: [SubscriptionLifecycleService],
+        inject: [COMMERCE_ACCOUNTS],
       })
       .compile();
     app = module.createNestApplication<NestExpressApplication>();

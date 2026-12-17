@@ -5,12 +5,12 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { fakeOrgPlatformConsole, type InMemoryOrgService } from '@aramo/common';
-import { COMMERCE_CCP_CATALOG_MAX_BODY, COMMERCE_S2S_CALLERS, COMMERCE_S2S_KEY_ENV, commerceCcpPath } from '@aramo/commerce-contracts';
+import { COMMERCE_S2S_CALLERS, COMMERCE_S2S_KEY_ENV } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 
 import { AppModule } from '../app/app.module.js';
+import { mountCommerceCatalogBodyParser } from '../app/ccp/catalog-body-parser.js';
 import { COMMERCE_PLATFORM_CONSOLE_READS } from '../app/org/commerce-org-directory.module.js';
 import { BillingSyncWorker } from '../app/ccp-workers/billing-sync-worker.service.js';
 import { CommercialAlertScannerWorker } from '../app/ccp-workers/commercial-alert-scanner.service.js';
@@ -89,7 +89,7 @@ export async function startCommerceOwner(options: CommerceOwnerOptions = {}): Pr
   const module = await builder.compile();
   const app = module.createNestApplication<NestExpressApplication>({ rawBody: true, logger: false });
   app.use(cookieParser());
-  app.use(commerceCcpPath('catalog'), json({ limit: COMMERCE_CCP_CATALOG_MAX_BODY }));
+  mountCommerceCatalogBodyParser(app);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   await app.listen(0, '127.0.0.1');
   const url = (await app.getUrl()).replace('[::1]', '127.0.0.1');

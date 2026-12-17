@@ -193,12 +193,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-1 — or
   });
 
   it('(4) entitlement — no Sign scope until the tenant holds `sign`; read live', async () => {
-    expect((await ask('sign', sign(SIGNER, 1))).body).toEqual({ status: 'ok', scopes: [] });
+    // COMMERCE-OWNER-1 S2 R-4 — caller `sign` also receives the tenant's capabilities (read from commerce).
+    expect((await ask('sign', sign(SIGNER, 1))).body).toEqual({ status: 'ok', scopes: [], capabilities: [] });
     await owner.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid, 'sign', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT]);
     const after = await ask('sign', sign(SIGNER, 1));
     expect(after.status).toBe(200);
     expect(after.body).toMatchObject({ status: 'ok' });
     expect((after.body as { scopes: string[] }).scopes).toContain('sign:envelope:read');
+    expect((after.body as { capabilities: string[] }).capabilities).toContain('sign');
   });
 
   it('(3) Sign custom roles — consumer `sign` adds the custom role scopes; the holder without one does not get them', async () => {
@@ -212,7 +214,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-1 — or
   });
 
   it('(5) token_authz_version null — the current revision, from caller `sign` only', async () => {
-    expect((await ask('sign', sign(MOVED, null))).body).toEqual({ status: 'ok', scopes: [] });
+    expect((await ask('sign', sign(MOVED, null))).body).toMatchObject({ status: 'ok', scopes: [] });
     const signer = await ask('sign', sign(SIGNER, null));
     expect((signer.body as { scopes: string[] }).scopes).toContain('sign:report:read');
     for (const caller of ['ats', 'auth', 'documents', 'platform'] as const) {

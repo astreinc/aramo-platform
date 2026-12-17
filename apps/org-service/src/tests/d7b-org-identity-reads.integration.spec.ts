@@ -244,7 +244,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     expect(me.me).toMatchObject({ user: { display_name: 'Avery Owner' }, tenant: { display_name: 'D7c Display', status: 'ACTIVE' } });
     expect(me.products.products.map((p) => p.key)).toContain('ats');
     await expect(dir('ats').me({ tenant_id: TENANT, principal_id: FOREIGN })).resolves.toMatchObject({ me: null });
-    const holders = await dir('platform').accountHolders({ audience: 'ALL', after_user_id: null, limit: 1000 });
+    const holders = await dir('commerce').accountHolders({ audience: 'ALL', after_user_id: null, limit: 1000 });
     expect(holders.items.map((h) => h.user_id)).toEqual(expect.arrayContaining([OWNER, MEMBER]));
     expect(holders.items.map((h) => h.user_id)).not.toContain(DISABLED);
   });

@@ -197,7 +197,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 — govern
     expect(done.status).toBe(201);
     expect(done.body.request).toMatchObject({ state: 'APPLIED', action_type: 'ROLE_GRANT' });
     expect(typeof done.body.request.applied_at).toBe('string');
-    expect(done.body.apply).toEqual({ applied: true, reason: null, detail: {} });
+    // COMMERCE-OWNER-1 S4d (RQ-1) — the governed role change reports its identity-side sync (DONE once roles/replace applied).
+    expect(done.body.apply).toEqual({ applied: true, reason: null, detail: { role_sync: 'DONE' } });
     expect(await rolesOf('subject')).toEqual(['finance_admin', 'super_admin']);
   });
 

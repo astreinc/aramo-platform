@@ -116,6 +116,9 @@ export function seededGrants(url: () => string | undefined = () => process.env['
     let p = seededPools.get(u);
     if (p === undefined) {
       p = new Pool({ connectionString: u, max: 2, idleTimeoutMillis: 1000, allowExitOnIdle: true });
+      // An idle client whose test container stops gets FATAL 57P01 (admin shutdown). Without a listener the pool
+      // re-emits it as an unhandled error and the runner fails the file. The next query reconnects or reports for itself.
+      p.on('error', () => undefined);
       seededPools.set(u, p);
     }
     try {
