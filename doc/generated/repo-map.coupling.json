@@ -193,6 +193,11 @@
       "status": "unscoped",
       "to": "mobile/sign/scripts/generate-api.mjs"
     },
+    {
+      "from": ".github/workflows/visual-baselines.yml",
+      "status": "unscoped",
+      "to": "apps/home-web/project.json"
+    },
     { "from": ".gitignore", "status": "unscoped", "to": "tools/local-stack.sh" },
     { "from": ".redocly.lint-ignore.yaml", "status": "unscoped", "to": "openapi/ats.yaml" },
     { "from": ".redocly.lint-ignore.yaml", "status": "unscoped", "to": "openapi/org.yaml" },
@@ -38336,7 +38341,7 @@
   ],
   "scanScope": {
     "dirs": [".github/workflows", ".husky", "ci/scripts", "deploy", "scripts", "tools"],
-    "files": 136,
+    "files": 137,
     "huskyPresent": false
   },
   "scripts": [

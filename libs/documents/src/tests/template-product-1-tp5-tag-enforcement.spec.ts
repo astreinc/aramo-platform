@@ -82,6 +82,7 @@ describe('§6.3 Org gallery GET library + default preview', () => {
     findTemplateByIdOwnerAware: vi.fn(async (_t: string, id: string) => rows.find((r) => r.id === id) ?? null),
     // TEMPLATE-SYNC-1 S-3 — no adopted copies here.
     masterViewsForTenant: vi.fn(async () => new Map()),
+    listDraftSummaries: vi.fn(async () => []),
   } as unknown as TemplatesRepository;
 
   function controller(caps: string[]) {

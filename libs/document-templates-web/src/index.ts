@@ -53,6 +53,7 @@ export {
   fetchTemplateCatalog,
   activateTemplateVersion,
   previewTemplateVersion,
+  versionLogoUrl,
   resolveUserNames,
   fetchTemplateLibrary,
   previewTemplateDefault,
@@ -68,6 +69,7 @@ export {
   type TemplateCatalog,
   type TemplateStatus,
   type TemplateLibraryItem,
+  type TemplateLibraryDraft,
   type TemplateLibraryView,
   type TemplateDocumentType,
   type TemplateDefaultPreview,
@@ -190,6 +192,9 @@ export {
   type StudioRoutingMode,
 } from './studio/data-source';
 export { StudioRolesPanel, SignatureBlocksPreview, addRole, roleKeyFor, signerRolesOf } from './studio/StudioRolesPanel';
+// TEMPLATES-UX-1 — the Studio's paginated sample-data preview, reused by the Organization
+// side panels (Preview with sample data) without opening the Studio.
+export { StudioPreview, orgNameOf, type PreviewSource, type StudioPreviewProps } from './studio/StudioPreview';
 // TEMPLATE-STUDIO-1 S-2 (directive §4) — the Org gallery's read-only source (an Aramo default,
 // current version only, Preview with the tenant's branding).
 export {

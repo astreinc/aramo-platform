@@ -1038,6 +1038,7 @@
       "SafeDoc",
       "SampleValues",
       "SignatureBlocksPreview",
+      "StudioPreview",
       "StudioRolesPanel",
       "TEMPLATE_PRODUCT_KEYS",
       "TEMPLATE_PRODUCT_LABELS",
@@ -1096,6 +1097,7 @@
       "nextFieldKey",
       "nextInlineFieldKey",
       "orderedProducts",
+      "orgNameOf",
       "organizationReadinessLabel",
       "organizationStudioCopy",
       "organizationStudioDataSource",
@@ -1135,6 +1137,7 @@
       "templatesWithNewerMaster",
       "useDocTemplateRoutes",
       "variableToken",
+      "versionLogoUrl",
       "wordDiff"
     ],
     "@aramo/document-templates-web/pdf": ["clampBox", "loadPdf", "toPdf", "toTopLeft"],
@@ -10414,6 +10417,12 @@
         "project": "documents",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/documents/src/tests/templates-ux-1.spec.ts",
+        "project": "documents",
+        "status": "excluded"
+      },
       { "project": "documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -13146,12 +13155,6 @@
       { "project": "aramo-sign-web", "status": "production" },
       {
         "excludedBy": "src/**/*.spec.tsx",
-        "from": "libs/org-admin-web/src/document-templates/AramoFormsSection.spec.tsx",
-        "project": "org-admin-web",
-        "status": "excluded"
-      },
-      {
-        "excludedBy": "src/**/*.spec.tsx",
         "from": "libs/org-admin-web/src/document-templates/DocumentTemplates.spec.tsx",
         "project": "org-admin-web",
         "status": "excluded"
@@ -15180,12 +15183,6 @@
       },
       { "project": "aramo-sign-web", "status": "production" },
       { "project": "document-templates-web", "status": "production" },
-      {
-        "excludedBy": "src/**/*.spec.tsx",
-        "from": "libs/org-admin-web/src/document-templates/AramoFormsSection.spec.tsx",
-        "project": "org-admin-web",
-        "status": "excluded"
-      },
       {
         "excludedBy": "src/**/*.spec.tsx",
         "from": "libs/org-admin-web/src/document-templates/DocumentTemplates.spec.tsx",

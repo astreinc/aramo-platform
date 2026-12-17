@@ -9,6 +9,7 @@ import type { StudioSamplePreview } from './data-source';
 import { EmptyState } from './primitives';
 import { fitZoom, paginate, zoomIn, zoomOut } from './pagination';
 import { SignatureBlocksPreview } from './StudioRolesPanel';
+import './studio.css';
 
 // PLATFORM-UX-1 F-9 (handoff §10.7 Preview) — the paginated A4 preview. The draft
 // preview is the server's sample render (POST …/versions/:id/preview); every page is

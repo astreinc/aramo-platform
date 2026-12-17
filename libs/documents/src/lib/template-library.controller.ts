@@ -107,6 +107,32 @@ export interface TemplateLibraryItem {
   // TEMPLATE-SYNC-1 S-3 — the server-computed master of an ADOPTED tenant template (null for
   // an Aramo default and for a template the tenant wrote itself).
   readonly master: TemplateMasterView | null;
+  // TEMPLATES-UX-1 R-4 (D-4) — the open draft of a TENANT template (null when none, and for an
+  // Aramo default). Additive.
+  readonly draft: TemplateLibraryDraft | null;
+  // TEMPLATES-UX-1 D-5 — the labels of the current version's signing roles (SIGNER, in order);
+  // null when the version names none. Additive.
+  readonly signer_roles: readonly string[] | null;
+}
+
+export interface TemplateLibraryDraft {
+  readonly version_number: number;
+  readonly created_by: string;
+  readonly created_at: string;
+}
+
+/** D-5 — SIGNER role labels from a version's field_schema.signing (null when none). */
+export function signerRoleLabels(field_schema: unknown): string[] | null {
+  const signing = (field_schema as { signing?: unknown } | null)?.signing;
+  const roles = (signing as { roles?: unknown } | null | undefined)?.roles;
+  if (!Array.isArray(roles)) return null;
+  const labels = roles
+    .filter((r): r is { label: string; kind?: unknown; order?: unknown } => r !== null && typeof r === 'object' && typeof (r as { label?: unknown }).label === 'string')
+    .filter((r) => r.kind === undefined || r.kind === 'SIGNER')
+    .sort((a, b) => (typeof a.order === 'number' ? a.order : 0) - (typeof b.order === 'number' ? b.order : 0))
+    .map((r) => r.label.trim())
+    .filter((l) => l !== '');
+  return labels.length > 0 ? labels : null;
 }
 
 export interface TemplateLibraryDocumentType {
@@ -168,6 +194,15 @@ export class DocumentTemplateLibraryController {
     // TEMPLATE-PRODUCT-1 §5.1 — configurability is data (one read per distinct type).
     const configurable = await this.configurableTypes([...rows.map((t) => t.document_type_id), ...systemTypes.map((d) => d.id)]);
     const masters = await this.repo.masterViewsForTenant(auth.tenant_id, { now });
+    const drafts = new Map<string, TemplateLibraryDraft>();
+    for (const d of await this.repo.listDraftSummaries(
+      auth.tenant_id,
+      rows.filter((t) => t.owner_scope !== 'PLATFORM').map((t) => t.id),
+    )) {
+      if (!drafts.has(d.template_id)) {
+        drafts.set(d.template_id, { version_number: d.version_number, created_by: d.created_by, created_at: d.created_at.toISOString() });
+      }
+    }
     const items: TemplateLibraryItem[] = rows.map((t) => {
       const v = t.current_version_id !== null ? byId.get(t.current_version_id) : undefined;
       const platform = t.owner_scope === 'PLATFORM';
@@ -188,6 +223,8 @@ export class DocumentTemplateLibraryController {
         withdraw_effective_at: platform && t.withdraw_effective_at !== null ? t.withdraw_effective_at.toISOString() : null,
         configurable: configurable.has(t.document_type_id),
         master: platform ? null : (masters.get(t.id) ?? null),
+        draft: platform ? null : (drafts.get(t.id) ?? null),
+        signer_roles: v !== undefined ? signerRoleLabels(v.field_schema) : null,
       };
     });
     const document_types: TemplateLibraryDocumentType[] = systemTypes.map((d) => ({

@@ -5,6 +5,7 @@ import type {
   TemplateLibraryView,
   TemplateSelectionView,
   TemplateVersionView,
+  TenantFixedForm,
 } from '@aramo/document-templates-web';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -15,22 +16,29 @@ import { OrgAdminRoutes } from '../OrgAdminRoutes';
 import { AramoDefaultStudio, actionFor } from './AramoDefaultStudio';
 import { CreateOwnTemplate } from './CreateOwnTemplate';
 import { fetchTemplateNotices, noticeMessage, parseNotices } from './notices-api';
-import { LEGACY_BANNER_TEXT, OurTemplatesPage } from './OurTemplatesPage';
-import { RESPONSIBILITY_SENTENCE, TemplateGalleryPage } from './TemplateGalleryPage';
-import { buildGalleryCards, categoryCounts, galleryCategories, galleryProducts, productCounts } from './templates-view';
+import { LEGACY_BANNER_TEXT, OurTemplatesPage, TEAM_MEMBER } from './OurTemplatesPage';
+import { CARDS_PER_CATEGORY, RESPONSIBILITY_SENTENCE, TemplateGalleryPage } from './TemplateGalleryPage';
+import {
+  buildGalleryCards,
+  buildTemplateCardRows,
+  categoryCounts,
+  galleryCategories,
+  galleryProducts,
+  groupByDocumentType,
+  productCounts,
+  sortRows,
+} from './templates-view';
 
-// ORG-UX-1 (Directive v1.0 LOCKED §4.1, §5, §8.8; handoff rev. Oct 21 §6.8/§6.9) — Our
-// templates (table, legacy "Aramo starting point" banner, footnote to the gallery), the
-// Template gallery (category chips + counts, horizontal cards, Adopt for supported types
-// and authors only, "In Our templates", "Not configurable yet"), create your own (no copy),
-// the withdrawal banner, and the org_access-driven routing. TEMPLATE-STUDIO-1 S-2 (directive
-// §4): the gallery is built from the backend library (published Aramo defaults only; no
-// static cards); a card opens the Aramo default in the shared Studio, read only, in Preview;
-// Adopt is the Studio's header action (authors / managers only) → the new tenant template.
+// TEMPLATES-UX-1 (Directive v1.0 LOCKED 9a3efd9b; §5 tests) — Our templates (Create template
+// menu, Needs your attention, tabs / search / Sort / Filters, one card per document type, one
+// status + one action per row, the details side panel, Aramo forms, empty states) and the
+// Template gallery (tabs, chips, category sections, the side panel with Adopt through the
+// responsibility confirmation). Kept: the Aramo default in the read-only Studio
+// (TEMPLATE-STUDIO-1 S-2), the withdrawal notices client and the org_access routing.
 
 const RTR = 'd0c50005-0000-7000-8000-000000000001';
-function makeSession(scopes: readonly string[]): Session {
-  return { sub: 'user-1', consumer_type: 'org', tenant_id: 'tenant-abc', scopes: [...scopes], iat: 0, exp: 0 };
+function makeSession(scopes: readonly string[], sub = 'user-1'): Session {
+  return { sub, consumer_type: 'org', tenant_id: 'tenant-abc', scopes: [...scopes], iat: 0, exp: 0 };
 }
 const ADMIN = makeSession(['auth:session:read', 'tenant:admin:profile', 'document_template:read', 'document_template:manage']);
 const READER = makeSession(['auth:session:read', 'document_template:read']);
@@ -45,10 +53,16 @@ function item(over: Partial<TemplateLibraryItem>): TemplateLibraryItem {
     updated_at: '2026-10-01T10:00:00.000Z', products: null, withdraw_effective_at: null, configurable: true, ...over,
   };
 }
-const DEFAULT = item({ id: 'def-rtr', owner_scope: 'PLATFORM', name: 'Aramo Right to Represent', products: ['ATS'], current_version_number: 3, updated_at: '2026-10-15T10:00:00.000Z' });
+const DEFAULT = item({
+  id: 'def-rtr', owner_scope: 'PLATFORM', name: 'Aramo Right to Represent', products: ['ats', 'sign'], current_version_number: 3,
+  updated_at: '2026-10-15T10:00:00.000Z', signer_roles: ['Talent', 'Recruiter'],
+});
 // TEMPLATE-PRODUCT-1 §6.1 — a tenant template carries its own (inherited) tags.
-const OWN = item({ id: 'own-rtr', name: 'Our RTR', current_version_number: 2, products: ['ats', 'sign'] });
-const OWN_DRAFT = item({ id: 'own-draft', name: 'Draft RTR', status: 'DRAFT', current_version_id: null, current_version_number: null });
+const OWN = item({ id: 'own-rtr', name: 'Our RTR', current_version_number: 2, products: ['ats', 'sign'], updated_at: '2026-10-09T10:00:00.000Z' });
+const OWN_DRAFT = item({
+  id: 'own-draft', name: 'Draft RTR', status: 'DRAFT', current_version_id: null, current_version_number: null,
+  draft: { version_number: 1, created_by: 'user-1', created_at: '2026-12-15T10:00:00.000Z' },
+});
 const NOTICE = {
   template_id: 'def-rtr',
   name: 'Aramo Right to Represent',
@@ -71,6 +85,16 @@ const LIBRARY: TemplateLibraryView = {
 function selection(over: Partial<TemplateSelectionView>): TemplateSelectionView {
   return { id: 's', tenant_id: 'tenant-abc', document_type_id: RTR, client_id: null, template_id: OWN.id, selected_by: 'u', selected_at: '2026-10-16T00:00:00.000Z', ...over };
 }
+
+// §2.3 — the Astre shape: two approved Right to Represent templates, one selected.
+const MASTER = {
+  template_id: 'def-rtr', name: 'Aramo Right to Represent', current_version_id: 'pv3', current_version_number: 3,
+  current_version_activated_at: '2026-12-12T09:00:00.000Z', based_on_version_number: 3, newer_available: false, withdrawn: null, kept: false,
+};
+const ADOPTED = item({ id: 'rtr-adopted', name: 'Standard Right to Represent', current_version_number: 3, products: ['ats', 'sign'], updated_at: '2026-12-16T10:00:00.000Z', master: MASTER });
+const OURS_V2 = item({ id: 'rtr-ours', name: 'Standard Right to Represent', current_version_number: 2, products: ['ats', 'sign'], updated_at: '2026-10-16T10:00:00.000Z', master: null });
+const ASTRE: TemplateLibraryView = { items: [DEFAULT, ADOPTED, OURS_V2], document_types: LIBRARY.document_types };
+const ASTRE_SELECTED = [selection({ template_id: 'rtr-adopted' })];
 
 function Where() {
   const l = useLocation();
@@ -97,6 +121,11 @@ function vers(id: string, templateId: string, n: number, status: TemplateVersion
   };
 }
 
+const FORM: TenantFixedForm = {
+  id: 'form-w9', name: 'Form W-9', description: null, document_type: { id: 'dt-w9', key: 'W9', name: 'W-9', category: 'Tax' }, products: ['sign'],
+  version_id: 'fv1', version_number: 1, updated_at: '2026-11-01T00:00:00.000Z', withdraw_effective_at: null, page_count: 6, hidden: false,
+};
+
 const NO_OWN: TemplateLibraryView = { ...LIBRARY, items: [DEFAULT] };
 
 function renderGallery(props: Partial<Parameters<typeof TemplateGalleryPage>[0]> = {}) {
@@ -104,6 +133,7 @@ function renderGallery(props: Partial<Parameters<typeof TemplateGalleryPage>[0]>
   const fns = {
     session: AUTHOR,
     libraryFn: vi.fn().mockResolvedValue(NO_OWN),
+    adoptFn: vi.fn().mockResolvedValue({ template: { id: 'new-own' }, version: { id: 'nv1' } }),
     ...props,
   };
   render(
@@ -129,11 +159,16 @@ function renderOurs(props: Partial<Parameters<typeof OurTemplatesPage>[0]> = {})
       Promise.resolve(
         id === 'own-rtr'
           ? [vers('ov1', 'own-rtr', 1, 'RETIRED', '2026-09-01T10:00:00.000Z'), { ...vers('v', 'own-rtr', 2, 'ACTIVE', '2026-10-09T10:00:00.000Z') }]
-          : [vers('dv1', 'own-draft', 1, 'DRAFT', null)],
+          : [vers('dv1', id, 1, 'DRAFT', null)],
       ),
     ),
     namesFn: vi.fn().mockResolvedValue({ 'u-approver': 'Purush P.' }),
     noticesFn: vi.fn().mockResolvedValue([]),
+    formsFn: vi.fn().mockResolvedValue([]),
+    setHiddenFn: vi.fn(),
+    selectFn: vi.fn().mockResolvedValue(selection({})),
+    draftFromMasterFn: vi.fn(),
+    keepFn: vi.fn().mockResolvedValue({}),
     ...props,
   };
   render(
@@ -174,56 +209,60 @@ const WIDE: TemplateLibraryView = {
   ],
 };
 
-describe('Template gallery — backend-driven (TEMPLATE-STUDIO-1 S-2)', () => {
-  it('header carries the intro and the responsibility sentence', async () => {
+const cardNames = () => screen.queryAllByTestId(/^gallery-card-/).map((c) => c.querySelector('.ox-gal__tilename')?.textContent);
+
+describe('Template gallery (TEMPLATES-UX-1 R-8; backend-driven, TEMPLATE-STUDIO-1 S-2)', () => {
+  it('header carries the intro and the responsibility sentence (D-6)', async () => {
     renderGallery();
     expect(screen.getByRole('heading', { level: 1, name: 'Template gallery' })).toBeInTheDocument();
-    expect(screen.getByText(/Ready-made starting points\. Adopting one creates a draft in Our templates/)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(RESPONSIBILITY_SENTENCE.replace(/\./g, "\\.")))).toBeInTheDocument();
-    await screen.findByTestId('gallery-preview');
+    expect(screen.getByText(/Ready-made templates from Aramo\. Adopting one adds a draft to Our templates/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(RESPONSIBILITY_SENTENCE.replace(/\./g, '\\.')))).toBeInTheDocument();
+    await screen.findByTestId('gallery-card-def-rtr');
   });
 
-  it('one card per published Aramo default from the library; tenant templates are not cards; no static cards', async () => {
+  it('one card per published Aramo default from the library; tenant templates are not cards; no Coming soon (D-7)', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue(LIBRARY) });
-    const rtr = await screen.findByRole('article', { name: 'Aramo Right to Represent' });
-    expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(within(rtr).getByRole('heading', { level: 3, name: 'Aramo Right to Represent' })).toBeInTheDocument();
+    const rtr = await screen.findByTestId('gallery-card-def-rtr');
+    expect(cardNames()).toEqual(['Aramo Right to Represent']);
     // description null → the document-type fallback copy; category from the type key.
     expect(rtr).toHaveTextContent('Authorizes your firm to submit the talent to one client for one requisition, with the agreed pay rate.');
     expect(rtr).toHaveTextContent('Recruiting');
-    expect(rtr.querySelector('[aria-hidden="true"]')).not.toBeNull();
-    for (const name of ['Our RTR', 'Draft RTR', 'Offer letter', 'Client NDA', 'Background check authorization', 'I-9 Employment eligibility']) {
-      expect(screen.queryByRole('article', { name })).toBeNull();
-    }
-    expect(screen.queryByText('Not configurable yet')).toBeNull();
+    expect(screen.queryByText(/Coming soon|Not configurable yet/)).toBeNull();
   });
 
-  it('buildGalleryCards: PLATFORM + template-driven only; description falls back by type; unmapped → Other; in-ours vs adoptable', () => {
+  it('buildGalleryCards: PLATFORM + template-driven only; description falls back by type; unmapped → Other; in-ours vs adoptable; D-5 facts', () => {
     const cards = buildGalleryCards(WIDE);
     expect(cards.map((c) => [c.id, c.name, c.category, c.state.kind])).toEqual([
       ['def-rtr', 'Aramo Right to Represent', 'Recruiting', 'adoptable'],
       ['def-offer', 'Aramo Offer letter', 'Hiring', 'in-ours'],
       ['def-odd', 'Aramo Other', 'Other', 'adoptable'],
     ]);
-    expect(cards[1]?.state).toEqual({ kind: 'in-ours', ourTemplateId: 'own-offer' });
+    expect(cards[0]).toMatchObject({ version: 3, signerRoles: ['Talent', 'Recruiter'] });
+    expect(cards[1]).toMatchObject({ state: { kind: 'in-ours', ourTemplateId: 'own-offer' }, signerRoles: [] });
     expect(cards[1]?.description).toBe('Confirms the role, start date, pay and terms offered to a talent before they start.');
     expect(cards[2]?.description).toBe('Custom copy.');
-    // No document type carries a category here (older server): the key fallback, then Other.
     expect(categoryCounts(cards)).toEqual({ All: 3, Recruiting: 1, Hiring: 1, Other: 1 });
     expect(galleryCategories(cards)).toEqual(['Recruiting', 'Hiring', 'Other']);
     expect(buildGalleryCards({ items: [OWN, OWN_DRAFT], document_types: LIBRARY.document_types })).toEqual([]);
   });
 
-  it('category chips come from the actual cards (empty categories hidden); filtering is client-side', async () => {
+  it('tabs: Available (the default when something is adoptable) · In Our templates · All, with counts', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue(WIDE) });
-    await screen.findByRole('article', { name: 'Aramo Right to Represent' });
-    const bar = screen.getByRole('toolbar', { name: 'Filter by category' });
-    expect(within(bar).getAllByRole('button').map((c) => c.textContent)).toEqual(['All3', 'Recruiting1', 'Hiring1', 'Other1']);
-    expect(screen.getByTestId('gallery-chip-All')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('gallery-chip-Hiring'));
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Aramo Offer letter']);
-    fireEvent.click(screen.getByTestId('gallery-chip-All'));
-    expect(screen.getAllByRole('article')).toHaveLength(3);
+    await screen.findByTestId('gallery-card-def-rtr');
+    expect(screen.getByTestId('gallery-tab-available')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('gallery-tab-available')).toHaveTextContent('Available 2');
+    expect(screen.getByTestId('gallery-tab-ours')).toHaveTextContent('In Our templates 1');
+    expect(cardNames()).toEqual(['Aramo Right to Represent', 'Aramo Other']);
+    fireEvent.click(screen.getByTestId('gallery-tab-ours'));
+    expect(cardNames()).toEqual(['Aramo Offer letter']);
+    fireEvent.click(screen.getByTestId('gallery-tab-all'));
+    expect(cardNames()).toHaveLength(3);
+  });
+
+  it('everything already adopted: starts on All', async () => {
+    renderGallery({ libraryFn: vi.fn().mockResolvedValue(LIBRARY) });
+    await screen.findByTestId('gallery-card-def-rtr');
+    expect(screen.getByTestId('gallery-tab-all')).toHaveAttribute('aria-selected', 'true');
   });
 
   // TEMPLATE-PRODUCT-1 D25 — the category is the document type's `category` (data from
@@ -261,48 +300,140 @@ describe('Template gallery — backend-driven (TEMPLATE-STUDIO-1 S-2)', () => {
     expect(categoryCounts(cards)).toEqual({ All: 5, 'Real estate': 1, Other: 1, Employment: 2, Recruiting: 1 });
   });
 
-  it('D25 — the category chips follow the document types: a new category gets a chip and filters', async () => {
+  it('category chips come from the shown cards and filter; cards are grouped in category sections', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue(DATA) });
-    await screen.findByRole('article', { name: 'Aramo Right to Represent' });
+    await screen.findByTestId('gallery-card-def-rtr');
+    fireEvent.click(screen.getByTestId('gallery-tab-all'));
     const bar = screen.getByRole('toolbar', { name: 'Filter by category' });
     expect(within(bar).getAllByRole('button').map((c) => c.textContent)).toEqual(['All3', 'Recruiting1', 'Employment1', 'Real estate1']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Recruiting', 'Employment', 'Real estate']);
     fireEvent.click(screen.getByTestId('gallery-chip-Real estate'));
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Aramo Other']);
-    expect(screen.getByRole('article', { name: 'Aramo Other' })).toHaveTextContent('Real estate');
+    expect(cardNames()).toEqual(['Aramo Other']);
     fireEvent.click(screen.getByTestId('gallery-chip-All'));
-    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(cardNames()).toHaveLength(3);
   });
 
-  it('adoptable: Preview opens the Aramo default in the Studio; no Adopt on the card', async () => {
+  it(`"Show all n" past ${CARDS_PER_CATEGORY} cards in a category`, async () => {
+    const many = Array.from({ length: CARDS_PER_CATEGORY + 2 }, (_, i) => item({ id: `d${i}`, owner_scope: 'PLATFORM', document_type_id: `t${i}`, name: `Doc ${i}` }));
+    const types = many.map((m) => ({ id: m.document_type_id, key: `K${m.id}`, name: m.name, configurable: true, category: 'Legal' }));
+    renderGallery({ libraryFn: vi.fn().mockResolvedValue({ items: many, document_types: types }) });
+    await screen.findByTestId('gallery-card-d0');
+    expect(cardNames()).toHaveLength(CARDS_PER_CATEGORY);
+    fireEvent.click(screen.getByRole('button', { name: `Show all ${CARDS_PER_CATEGORY + 2}` }));
+    expect(cardNames()).toHaveLength(CARDS_PER_CATEGORY + 2);
+  });
+
+  it('search filters the cards; nothing matches → Show all templates', async () => {
+    renderGallery({ libraryFn: vi.fn().mockResolvedValue(WIDE) });
+    await screen.findByTestId('gallery-card-def-rtr');
+    fireEvent.change(screen.getByTestId('gallery-search'), { target: { value: 'other' } });
+    expect(cardNames()).toEqual(['Aramo Other']);
+    fireEvent.change(screen.getByTestId('gallery-search'), { target: { value: 'zzz' } });
+    expect(await screen.findByTestId('gallery-nothing-matches')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all templates' }));
+    expect(cardNames()).toHaveLength(3);
+  });
+
+  it('a card opens the side panel: Aramo version, who signs it, apps, category, the responsibility sentence (D-5, D-6)', async () => {
     renderGallery();
-    const rtr = await screen.findByRole('article', { name: 'Aramo Right to Represent' });
-    expect(within(rtr).queryByTestId('gallery-in-ours')).toBeNull();
-    expect(within(rtr).queryByRole('button', { name: /Adopt/ })).toBeNull();
-    fireEvent.click(within(rtr).getByTestId('gallery-preview'));
-    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/aramo/def-rtr');
+    fireEvent.click(await screen.findByTestId('gallery-card-def-rtr'));
+    const panel = await screen.findByTestId('gallery-panel');
+    expect(within(panel).getByRole('heading', { level: 2, name: 'Aramo Right to Represent' })).toBeInTheDocument();
+    const facts = within(panel).getByTestId('gallery-facts');
+    expect(facts).toHaveTextContent('Aramo versionv3');
+    expect(within(panel).getByTestId('gallery-signers')).toHaveTextContent('Talent, Recruiter');
+    expect(facts).toHaveTextContent('ATS · Sign');
+    expect(panel).toHaveTextContent(RESPONSIBILITY_SENTENCE);
+    // D-5 — no date added, recommended order, page count or first-page image.
+    expect(panel).not.toHaveTextContent(/NEW|Recommended|pages/);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByTestId('gallery-panel')).toBeNull();
   });
 
-  it('a click anywhere on the card opens the Studio', async () => {
-    renderGallery();
-    fireEvent.click(await screen.findByRole('heading', { level: 3, name: 'Aramo Right to Represent' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/aramo/def-rtr');
+  const SAMPLE = {
+    title: 'Right to Represent',
+    html: '<p>Hello <span data-sample="talent.full_name">Jordan Lee</span></p>',
+    sample_values: [{ key: 'talent.full_name', label: 'Talent full name', value: 'Jordan Lee' }],
+    logo: null,
+  };
+
+  it('Preview with sample data opens the server sample render in place (PO 2026-12-17); Close returns to the panel', async () => {
+    const previewFn = vi.fn().mockResolvedValue({ ...SAMPLE, template_id: 'def-rtr', version_id: 'pv3', version_number: 3, updated_at: '2026-10-01T00:00:00.000Z', letterhead: { organization_name: 'Acme', logo_available: false } });
+    renderGallery({ previewFn });
+    fireEvent.click(await screen.findByTestId('gallery-card-def-rtr'));
+    fireEvent.click(within(await screen.findByTestId('gallery-panel')).getByTestId('gallery-preview'));
+    const dlg = await screen.findByTestId('sample-preview');
+    expect(previewFn).toHaveBeenCalledWith('def-rtr');
+    expect(dlg).toHaveTextContent('Aramo v3');
+    expect(dlg).toHaveTextContent('Sample data only. Nothing is sent and no document is created.');
+    expect(await within(dlg).findAllByText('Jordan Lee')).not.toHaveLength(0);
+    // The read-only Studio stays one click away (unchanged route).
+    expect(within(dlg).getByTestId('sample-preview-studio')).toHaveAttribute('href', '/org/document-templates/aramo/def-rtr');
+    fireEvent.click(within(dlg).getByTestId('sample-preview-close'));
+    await waitFor(() => expect(screen.queryByTestId('sample-preview')).toBeNull());
+    expect(screen.getByTestId('gallery-panel')).toBeInTheDocument();
   });
 
-  it('in Our templates: an "In Our templates" link to the organization’s template + Preview', async () => {
+  it('a sample preview refusal shows as an alert inside the preview', async () => {
+    renderGallery({ previewFn: vi.fn().mockRejectedValue(new Error('nope')) });
+    fireEvent.click(await screen.findByTestId('gallery-card-def-rtr'));
+    fireEvent.click(within(await screen.findByTestId('gallery-panel')).getByTestId('gallery-preview'));
+    expect(await within(await screen.findByTestId('sample-preview')).findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('Adopt from the panel always goes through the confirmation with the responsibility sentence → POST /adopt → the new draft', async () => {
+    const { adoptFn } = renderGallery();
+    fireEvent.click(await screen.findByTestId('gallery-card-def-rtr'));
+    fireEvent.click(within(await screen.findByTestId('gallery-panel')).getByTestId('gallery-adopt'));
+    expect(adoptFn).not.toHaveBeenCalled();
+    const modal = await screen.findByTestId('gallery-adopt-modal');
+    expect(modal).toHaveTextContent('Adopt Aramo Right to Represent?');
+    expect(modal).toHaveTextContent(RESPONSIBILITY_SENTENCE);
+    fireEvent.click(within(modal).getByTestId('gallery-adopt-confirm'));
+    await waitFor(() => expect(adoptFn).toHaveBeenCalledWith('def-rtr'));
+    expect(await screen.findByTestId('where')).toHaveTextContent('/org/document-templates/new-own');
+  });
+
+  it('an adopt refusal stays in the dialog as an alert', async () => {
+    renderGallery({ adoptFn: vi.fn().mockRejectedValue(new Error('nope')) });
+    fireEvent.click(await screen.findByTestId('gallery-card-def-rtr'));
+    fireEvent.click(within(await screen.findByTestId('gallery-panel')).getByTestId('gallery-adopt'));
+    fireEvent.click(within(await screen.findByTestId('gallery-adopt-modal')).getByTestId('gallery-adopt-confirm'));
+    expect(await within(screen.getByTestId('gallery-adopt-modal')).findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('a read-only session previews but is never offered Adopt', async () => {
+    renderGallery({ session: READER });
+    fireEvent.click(await screen.findByTestId('gallery-card-def-rtr'));
+    const panel = await screen.findByTestId('gallery-panel');
+    expect(within(panel).queryByTestId('gallery-adopt')).toBeNull();
+    expect(within(panel).getByTestId('gallery-preview')).toBeInTheDocument();
+    expect(screen.queryByText(/Create your own template/)).toBeNull();
+  });
+
+  it('in Our templates: the card says so; the panel opens the organization’s template', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue(LIBRARY) });
-    const rtr = await screen.findByRole('article', { name: 'Aramo Right to Represent' });
-    const link = await within(rtr).findByTestId('gallery-in-ours');
-    expect(link).toHaveTextContent('In Our templates');
-    expect(within(rtr).getByTestId('gallery-preview')).toBeInTheDocument();
-    fireEvent.click(link);
+    const rtr = await screen.findByTestId('gallery-card-def-rtr');
+    expect(within(rtr).getByTestId('gallery-in-ours')).toHaveTextContent('In Our templates');
+    fireEvent.click(rtr);
+    const panel = await screen.findByTestId('gallery-panel');
+    expect(within(panel).queryByTestId('gallery-adopt')).toBeNull();
+    fireEvent.click(within(panel).getByTestId('gallery-open-ours'));
     expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/own-rtr');
+  });
+
+  it('authors can go on to create their own from blank', async () => {
+    renderGallery();
+    await screen.findByTestId('gallery-card-def-rtr');
+    fireEvent.click(screen.getByRole('link', { name: 'Create your own template' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/new');
   });
 
   it('no published defaults: an empty state, no chips', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue({ items: [OWN], document_types: LIBRARY.document_types }) });
     expect(await screen.findByTestId('gallery-empty')).toHaveTextContent('No Aramo templates are published yet.');
     expect(screen.queryByRole('toolbar')).toBeNull();
-    expect(screen.queryByRole('article')).toBeNull();
+    expect(cardNames()).toEqual([]);
   });
 
   it('a library read failure shows an alert with Try again', async () => {
@@ -310,7 +441,7 @@ describe('Template gallery — backend-driven (TEMPLATE-STUDIO-1 S-2)', () => {
     renderGallery({ libraryFn });
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('article', { name: 'Aramo Right to Represent' })).toBeInTheDocument();
+    expect(await screen.findByTestId('gallery-card-def-rtr')).toBeInTheDocument();
   });
 
   // TEMPLATE-PRODUCT-1 §6.4 — product chips (All · ATS · Sign) for the entitled products only.
@@ -324,24 +455,24 @@ describe('Template gallery — backend-driven (TEMPLATE-STUDIO-1 S-2)', () => {
     entitled_products: ['ats', 'sign'],
   };
 
-  it('product chips: All · ATS · Sign with counts; a chip filters the cards and the category counts', async () => {
+  it('product chips: All apps · ATS · Sign with counts; a chip filters the cards and the category counts', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue(TAGGED) });
-    await screen.findByRole('article', { name: 'Aramo Right to Represent' });
+    await screen.findByTestId('gallery-card-def-rtr');
     const bar = screen.getByRole('toolbar', { name: 'Filter by product' });
-    expect(within(bar).getAllByRole('button').map((c) => c.textContent)).toEqual(['All3', 'ATS2', 'Sign2']);
+    expect(within(bar).getAllByRole('button').map((c) => c.textContent)).toEqual(['All apps3', 'ATS2', 'Sign2']);
     fireEvent.click(screen.getByTestId('gallery-product-chip-sign'));
-    expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Aramo Right to Represent', 'Aramo Other']);
+    expect(cardNames()).toEqual(['Aramo Right to Represent', 'Aramo Other']);
     const cats = screen.getByRole('toolbar', { name: 'Filter by category' });
     expect(within(cats).getAllByRole('button').map((c) => c.textContent)).toEqual(['All2', 'Recruiting1', 'Other1']);
     fireEvent.click(screen.getByTestId('gallery-product-chip-All'));
-    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(cardNames()).toHaveLength(3);
   });
 
   it('product chips only for the entitled products', async () => {
     renderGallery({ libraryFn: vi.fn().mockResolvedValue({ ...TAGGED, entitled_products: ['sign'] }) });
-    await screen.findByRole('article', { name: 'Aramo Right to Represent' });
+    await screen.findByTestId('gallery-card-def-rtr');
     const bar = screen.getByRole('toolbar', { name: 'Filter by product' });
-    expect(within(bar).getAllByRole('button').map((c) => c.textContent)).toEqual(['All3', 'Sign2']);
+    expect(within(bar).getAllByRole('button').map((c) => c.textContent)).toEqual(['All apps3', 'Sign2']);
     expect(screen.queryByTestId('gallery-product-chip-ats')).toBeNull();
   });
 
@@ -350,13 +481,6 @@ describe('Template gallery — backend-driven (TEMPLATE-STUDIO-1 S-2)', () => {
     expect(galleryProducts({ ...TAGGED, entitled_products: [] })).toEqual([]);
     expect(galleryProducts({ items: [], document_types: [] })).toEqual(['ats', 'sign']);
     expect(productCounts(buildGalleryCards(TAGGED), ['ats', 'sign'])).toEqual({ All: 3, ats: 2, sign: 2 });
-  });
-
-  it('no use-the-default-directly affordance remains', async () => {
-    renderGallery({ session: ADMIN });
-    await screen.findByTestId('gallery-preview');
-    expect(screen.queryByText(/Aramo default \(recommended\)|Template in use|switch back/i)).toBeNull();
-    expect(screen.queryByRole('combobox')).toBeNull();
   });
 });
 
@@ -461,152 +585,406 @@ describe('Aramo default in the Studio — read only + Adopt (TEMPLATE-STUDIO-1 S
   });
 });
 
-describe('Our templates (§6.8)', () => {
-  it('table: Template (name + type) · Used in · Version · Status · Last approved · Manage → the editor', async () => {
+
+describe('Our templates — rows, in use and Use this one (TEMPLATES-UX-1 R-1..R-4, D-1)', () => {
+  it('buildTemplateCardRows: In use = the selection; another approved template = Approved · not in use; draft-only = Draft vN', () => {
+    const rows = buildTemplateCardRows({ ...ASTRE, items: [...ASTRE.items, OWN_DRAFT] }, ASTRE_SELECTED);
+    expect(rows.map((r) => [r.id, r.source, r.status, r.signCanStillChoose])).toEqual([
+      ['rtr-adopted', 'aramo', { kind: 'in-use' }, false],
+      ['rtr-ours', 'ours', { kind: 'approved' }, true],
+      ['own-draft', 'ours', { kind: 'draft', version: 1 }, false],
+    ]);
+    expect(buildTemplateCardRows({ ...LIBRARY, items: [item({ id: 'z', current_version_id: null, current_version_number: null })] }, [])[0]?.status).toEqual({ kind: 'not-active' });
+  });
+
+  it('sort: needs attention first, then in use, then A–Z; one card per document type', () => {
+    const rows = buildTemplateCardRows({ ...ASTRE, items: [...ASTRE.items, OWN_DRAFT] }, ASTRE_SELECTED);
+    expect(sortRows(rows, 'attention').map((r) => r.id)).toEqual(['own-draft', 'rtr-adopted', 'rtr-ours']);
+    expect(sortRows(rows, 'recent').map((r) => r.id)).toEqual(['rtr-adopted', 'own-draft', 'rtr-ours']);
+    expect(groupByDocumentType(rows, 'az').map((g) => [g.name, g.rows.length])).toEqual([['Right to Represent', 3]]);
+  });
+
+  it('the Astre case: two "Standard Right to Represent" rows, told apart by source and in-use status', async () => {
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue(ASTRE), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    expect(await screen.findByTestId('our-template-status-rtr-adopted')).toHaveTextContent('In use');
+    expect(screen.getByTestId('our-template-status-rtr-ours')).toHaveTextContent('Approved · not in use');
+    expect(screen.getByTestId('our-template-meta-rtr-adopted')).toHaveTextContent('From Aramo · v3 · approved Dec 16, 2026');
+    expect(screen.getByTestId('our-template-meta-rtr-ours')).toHaveTextContent('Our own · v2 · approved Oct 16, 2026');
+    expect(within(screen.getByTestId('ot-group-' + RTR)).getByText('Right to Represent')).toBeInTheDocument();
+    expect(screen.queryByText('Active')).toBeNull();
+  });
+
+  it('R-4 — the list never reads versions; opening the panel reads that template’s versions once', async () => {
+    const fns = renderOurs();
+    await screen.findByTestId('our-template-own-rtr');
+    expect(fns.versionsFn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open details for Our RTR' }));
+    const panel = await screen.findByTestId('ot-panel');
+    await waitFor(() => expect(fns.versionsFn).toHaveBeenCalledWith('own-rtr'));
+    expect(fns.versionsFn).toHaveBeenCalledTimes(1);
+    // R-7 — the approver's name from the directory read.
+    expect(await within(panel).findByTestId('ot-fact-approved')).toHaveTextContent('v2 · Oct 9, 2026 by Purush P.');
+    expect(within(panel).getByTestId('ot-versions')).toHaveTextContent('v1');
+  });
+
+  it('R-7 — a name that cannot be read shows "a team member", never an id', async () => {
+    renderOurs({ namesFn: vi.fn().mockRejectedValue(new Error('403')) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open details for Our RTR' }));
+    const panel = await screen.findByTestId('ot-panel');
+    expect(await within(panel).findByText(`v2 · Oct 9, 2026 by ${TEAM_MEMBER}`)).toBeInTheDocument();
+    expect(panel).not.toHaveTextContent('u-approver');
+  });
+
+  it('the panel explains in use: the ATS sends it / Sign senders can still choose the other', async () => {
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue(ASTRE), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    fireEvent.click(await screen.findByTestId('our-template-rtr-ours'));
+    const panel = await screen.findByTestId('ot-panel');
+    expect(within(panel).getByTestId('ot-fact-inuse')).toHaveTextContent('No: Standard Right to Represent is in use. Sign senders can still choose it.');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByTestId('our-template-rtr-adopted'));
+    expect(within(await screen.findByTestId('ot-panel')).getByTestId('ot-fact-inuse')).toHaveTextContent('Yes. The ATS sends it, and Sign offers it as the default.');
+  });
+
+  it('R-3 — Use this one (manage): confirmation → PUT selections for the type → reload', async () => {
+    const fns = renderOurs({ libraryFn: vi.fn().mockResolvedValue(ASTRE), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    fireEvent.click(await screen.findByTestId('our-template-rtr-ours'));
+    const panel = await screen.findByTestId('ot-panel');
+    fireEvent.click(within(panel).getByTestId('ot-use-this'));
+    const modal = await screen.findByTestId('ot-use-modal');
+    expect(modal).toHaveTextContent('The ATS will send this template from now on, and Sign will offer it as the default.');
+    fireEvent.click(within(modal).getByTestId('ot-use-confirm'));
+    await waitFor(() => expect(fns.selectFn).toHaveBeenCalledWith({ document_type_id: RTR, client_id: null, template_id: 'rtr-ours' }));
+    await waitFor(() => expect(fns.libraryFn).toHaveBeenCalledTimes(2));
+  });
+
+  it('R-3 / R-9 — no Use this one for authors, nor on the template already in use', async () => {
+    renderOurs({ session: AUTHOR, libraryFn: vi.fn().mockResolvedValue(ASTRE), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    fireEvent.click(await screen.findByTestId('our-template-rtr-ours'));
+    expect(within(await screen.findByTestId('ot-panel')).queryByTestId('ot-use-this')).toBeNull();
+  });
+
+  it('one action per row: Edit opens the Studio; clicking the row opens the panel, not the Studio', async () => {
     renderOurs();
     const row = await screen.findByTestId('our-template-own-rtr');
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Template', 'Used in', 'Version', 'Status', 'Last approved', 'Actions']);
-    expect(row).toHaveTextContent('Our RTR');
-    expect(row).toHaveTextContent('Right to Represent');
-    expect(row).toHaveTextContent('ATS · Sign');
-    expect(row).toHaveTextContent('v2');
-    expect(within(row).getByText('Active')).toHaveClass('ox-pill--active');
-    expect(row).toHaveTextContent('Oct 9, 2026 · Purush P.');
-    const manage = within(row).getByRole('link', { name: 'Manage Our RTR' });
-    expect(manage).toHaveAttribute('href', '/org/document-templates/own-rtr');
-
-    const draft = screen.getByTestId('our-template-own-draft');
-    expect(within(draft).getByText('Draft')).toHaveClass('ox-pill--warn');
-    expect(draft).toHaveTextContent('v1');
-    expect(draft).toHaveTextContent('—');
+    expect(within(row).getByTestId('ot-action-own-rtr')).toHaveTextContent('Edit');
+    fireEvent.click(row);
+    expect(await screen.findByTestId('ot-panel')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('ot-panel')).getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(row).getByTestId('ot-action-own-rtr'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/own-rtr');
   });
 
-  // TEMPLATE-PRODUCT-1 §6.4 — "Used in" = the template's OWN tags (shared label map), never the
-  // tags of the Aramo default of the same type; no tags → "—".
-  it('"Used in" shows the template\'s own tags, not the same-type default\'s', async () => {
-    const own = item({ id: 'own-rtr', name: 'Our RTR', current_version_number: 2, products: ['sign'] });
-    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT, own] }) });
+  it('"Used in" shows the template’s own tags as app chips, or "—"', async () => {
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT, OWN, { ...OWN_DRAFT, products: null }] }) });
     const row = await screen.findByTestId('our-template-own-rtr');
+    expect(row).toHaveTextContent('ATS');
     expect(row).toHaveTextContent('Sign');
-    expect(row).not.toHaveTextContent('ATS');
+    expect(screen.getByTestId('our-template-own-draft')).toHaveTextContent('—');
+  });
+});
+
+describe('Our templates — drafts and Needs your attention (TEMPLATES-UX-1 §1.2)', () => {
+  it('my draft: Continue (to the Studio) in the row and in Needs your attention', async () => {
+    renderOurs();
+    const attn = await screen.findByTestId('ot-attention');
+    expect(attn).toHaveTextContent('Needs your attention');
+    expect(within(attn).getByTestId('ot-attn-own-draft')).toHaveTextContent('Draft RTR Draft v1 started Dec 15, 2026 by you');
+    expect(screen.getByTestId('our-template-status-own-draft')).toHaveTextContent('Draft v1');
+    fireEvent.click(within(screen.getByTestId('our-template-own-draft')).getByTestId('ot-action-own-draft'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/own-draft');
   });
 
-  it('"Used in" is "—" when the template has no tags', async () => {
-    const own = item({ id: 'own-rtr', name: 'Our RTR', current_version_number: 2, products: null });
-    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [own] }) });
-    expect(await screen.findByTestId('our-template-own-rtr')).not.toHaveTextContent('All apps');
+  it('someone else’s draft: Open draft vN, with their name; authors see "Your to-do"', async () => {
+    const other = { ...OWN_DRAFT, draft: { version_number: 2, created_by: 'u-deepika', created_at: '2026-12-16T10:00:00.000Z' } };
+    renderOurs({ session: AUTHOR, libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT, OWN, other] }), namesFn: vi.fn().mockResolvedValue({ 'u-deepika': 'Deepika R.' }) });
+    const attn = await screen.findByTestId('ot-attention');
+    expect(attn).toHaveTextContent('Your to-do');
+    expect(attn).toHaveTextContent('by Deepika R.');
+    expect(within(screen.getByTestId('our-template-own-draft')).getByTestId('ot-action-own-draft')).toHaveTextContent('Open draft v2');
   });
 
-  it('footnote links to the Template gallery', async () => {
+  it('an approved template with an open draft stays "In use"; the detail line says a draft is open', async () => {
+    const withDraft = { ...OWN, draft: { version_number: 3, created_by: 'user-1', created_at: '2026-12-16T10:00:00.000Z' } };
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT, withDraft] }), selectionsFn: vi.fn().mockResolvedValue([selection({})]) });
+    expect(await screen.findByTestId('our-template-status-own-rtr')).toHaveTextContent('In use');
+    expect(screen.getByTestId('our-template-meta-own-rtr')).toHaveTextContent('draft v3 open');
+    expect(within(screen.getByTestId('our-template-own-rtr')).getByTestId('ot-action-own-rtr')).toHaveTextContent('Continue');
+  });
+
+  it('nothing to do: no Needs your attention; an author with no drafts gets the Edit hint', async () => {
+    renderOurs({ session: AUTHOR, libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT, OWN] }) });
+    expect(await screen.findByTestId('ot-author-nodrafts')).toHaveTextContent('You have no drafts. To change a template, choose Edit.');
+    expect(screen.queryByTestId('ot-attention')).toBeNull();
+  });
+
+  it('more than three items: Show n more', async () => {
+    const drafts = [1, 2, 3, 4, 5].map((n) => ({ ...OWN_DRAFT, id: `d${n}`, name: `Draft ${n}` }));
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: drafts }) });
+    const attn = await screen.findByTestId('ot-attention');
+    expect(within(attn).getAllByTestId(/^ot-attn-d/)).toHaveLength(3);
+    fireEvent.click(screen.getByTestId('ot-attn-more'));
+    expect(within(attn).getAllByTestId(/^ot-attn-d/)).toHaveLength(5);
+  });
+});
+
+describe('Our templates — Preview with sample data (PO 2026-12-17)', () => {
+  const SAMPLE = { title: 'Draft RTR', html: '<p>For <span data-sample="talent.full_name">Jordan Lee</span></p>', sample_values: [{ key: 'talent.full_name', label: 'Talent full name', value: 'Jordan Lee' }], logo: null };
+
+  it('an open draft: the panel previews the draft version with sample data (POST …/versions/:id/preview)', async () => {
+    const previewFn = vi.fn().mockResolvedValue(SAMPLE);
+    renderOurs({ session: AUTHOR, previewFn });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open details for Draft RTR' }));
+    const panel = await screen.findByTestId('ot-panel');
+    const btn = within(panel).getByTestId('ot-preview-sample');
+    await waitFor(() => expect(btn).toBeEnabled());
+    fireEvent.click(btn);
+    const dlg = await screen.findByTestId('sample-preview');
+    expect(previewFn).toHaveBeenCalledWith('dv1');
+    expect(dlg).toHaveTextContent('Draft v1');
+    expect(await within(dlg).findAllByText('Jordan Lee')).not.toHaveLength(0);
+    expect(within(dlg).getByTestId('sample-preview-studio')).toHaveAttribute('href', '/org/document-templates/own-draft');
+  });
+
+  it('no open draft (an approved version only): no sample preview is offered; read-only sessions never see it', async () => {
+    renderOurs({ session: AUTHOR });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open details for Our RTR' }));
+    expect(within(await screen.findByTestId('ot-panel')).queryByTestId('ot-preview-sample')).toBeNull();
+  });
+
+  it('a read-only session is not offered the draft preview', async () => {
+    renderOurs({ session: READER });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open details for Draft RTR' }));
+    expect(within(await screen.findByTestId('ot-panel')).queryByTestId('ot-preview-sample')).toBeNull();
+  });
+});
+
+describe('Our templates — an Aramo update (TEMPLATES-UX-1 R-5; TEMPLATE-SYNC-1)', () => {
+  const NEWER = { ...MASTER, current_version_number: 4, based_on_version_number: 3, newer_available: true };
+  const UPDATED: TemplateLibraryView = { ...ASTRE, items: [DEFAULT, { ...ADOPTED, master: NEWER }, OURS_V2] };
+
+  it('Needs your attention says "Aramo published v{n} on {date}"; the row offers Review update', async () => {
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue(UPDATED), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    expect(await screen.findByTestId('ot-attn-rtr-adopted')).toHaveTextContent('Aramo published v4 on Dec 12, 2026');
+    fireEvent.click(within(screen.getByTestId('our-template-rtr-adopted')).getByTestId('ot-action-rtr-adopted'));
+    const update = await within(await screen.findByTestId('ot-panel')).findByTestId('ot-update');
+    expect(update).toHaveTextContent('Aramo published v4 on Dec 12, 2026');
+    // PO ruling (b) — no Compare.
+    expect(screen.queryByText(/Compare/)).toBeNull();
+  });
+
+  it('Start a draft from Aramo’s version → POST draft-from-master → the Studio', async () => {
+    const fns = renderOurs({
+      libraryFn: vi.fn().mockResolvedValue(UPDATED),
+      selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED),
+      draftFromMasterFn: vi.fn().mockResolvedValue(vers('nv', 'rtr-adopted', 4, 'DRAFT', null)),
+    });
+    fireEvent.click(await screen.findByTestId('our-template-rtr-adopted'));
+    fireEvent.click(await screen.findByTestId('ot-start-from-aramo'));
+    await waitFor(() => expect(fns.draftFromMasterFn).toHaveBeenCalledWith('rtr-adopted'));
+    expect(await screen.findByTestId('where')).toHaveTextContent('/org/document-templates/rtr-adopted');
+  });
+
+  it('Keep ours (manage) → POST keep-version → reload; authors never see Keep ours', async () => {
+    const fns = renderOurs({ libraryFn: vi.fn().mockResolvedValue(UPDATED), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    fireEvent.click(await screen.findByTestId('our-template-rtr-adopted'));
+    fireEvent.click(await screen.findByTestId('ot-keep-ours'));
+    await waitFor(() => expect(fns.keepFn).toHaveBeenCalledWith('rtr-adopted'));
+    await waitFor(() => expect(fns.libraryFn).toHaveBeenCalledTimes(2));
+  });
+
+  it('C-4 — Keep ours is manage-only', async () => {
+    renderOurs({ session: AUTHOR, libraryFn: vi.fn().mockResolvedValue(UPDATED), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    fireEvent.click(await screen.findByTestId('our-template-rtr-adopted'));
+    const panel = await screen.findByTestId('ot-panel');
+    expect(within(panel).getByTestId('ot-start-from-aramo')).toBeInTheDocument();
+    expect(within(panel).queryByTestId('ot-keep-ours')).toBeNull();
+  });
+
+  it('kept or not newer: nothing to do; a withdrawn default stays visible on the row', async () => {
+    const withdrawn = { ...MASTER, withdrawn: { notice_at: '2026-10-21T00:00:00.000Z', effective_at: '2026-10-28T00:00:00.000Z', status: 'PENDING' as const } };
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...ASTRE, items: [DEFAULT, { ...ADOPTED, master: withdrawn }, { ...OURS_V2 }] }) });
+    expect(await screen.findByTestId('our-template-meta-rtr-adopted')).toHaveTextContent('Withdrawn by Aramo');
+    expect(screen.queryByTestId('ot-attention')).toBeNull();
+  });
+
+  it('an adopted copy’s withdrawal notice says the copy is not changed', async () => {
+    const adopted = { ...NOTICE, template_id: 'own-rtr', name: 'Our RTR', master_template_id: 'def-rtr', relies_on_default: false, has_own_template: true };
+    renderOurs({ noticesFn: vi.fn().mockResolvedValue(parseNotices({ notices: [adopted] })) });
+    const n = await screen.findByTestId('dt-notice-own-rtr');
+    expect(n).toHaveTextContent('Aramo is withdrawing the Aramo template “Our RTR” was adopted from');
+    expect(n).toHaveTextContent('Your template is not changed and stays in use.');
+  });
+});
+
+describe('Our templates — header, toolbar, empty states, banners', () => {
+  it('R-6 — Create template: Start from blank → the Create page; Start from an Aramo template → the gallery', async () => {
     renderOurs();
     await screen.findByTestId('our-template-own-rtr');
-    expect(screen.getByText(/Need a new document type\?/)).toBeInTheDocument();
-    const links = screen.getAllByRole('link', { name: 'Template gallery' });
-    expect(links[links.length - 1]).toHaveAttribute('href', '/org/document-templates/gallery');
+    fireEvent.click(screen.getByTestId('ot-create'));
+    expect(screen.getByTestId('ot-create-menu')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ot-create-blank'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/new');
   });
 
-  it('empty state points to the gallery', async () => {
-    renderOurs({ libraryFn: vi.fn().mockResolvedValue(NO_OWN) });
+  it('R-6 — Start from an Aramo template opens the gallery', async () => {
+    renderOurs({ session: AUTHOR });
+    await screen.findByTestId('our-template-own-rtr');
+    fireEvent.click(screen.getByTestId('ot-create'));
+    fireEvent.click(screen.getByTestId('ot-create-aramo'));
+    expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/gallery');
+  });
+
+  it('read-only sessions get no Create template', async () => {
+    renderOurs({ session: READER });
+    await screen.findByTestId('our-template-own-rtr');
+    expect(screen.queryByTestId('ot-create')).toBeNull();
+  });
+
+  it('header: the R-10 description', async () => {
+    renderOurs();
+    expect(screen.getByRole('heading', { level: 1, name: 'Our templates' })).toBeInTheDocument();
+    expect(screen.getByText('The documents your apps send. Changes stay a draft until an admin approves them.')).toBeInTheDocument();
+    await screen.findByTestId('our-template-own-rtr');
+  });
+
+  it('tabs: Drafts shows the drafts only; search and Filters narrow; nothing matches → Clear filters', async () => {
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...ASTRE, items: [...ASTRE.items, OWN_DRAFT] }), selectionsFn: vi.fn().mockResolvedValue(ASTRE_SELECTED) });
+    await screen.findByTestId('our-template-rtr-adopted');
+    expect(screen.getByTestId('ot-tab-drafts')).toHaveTextContent('Drafts 1');
+    fireEvent.click(screen.getByTestId('ot-tab-drafts'));
+    expect(screen.queryByTestId('our-template-rtr-adopted')).toBeNull();
+    expect(screen.getByTestId('our-template-own-draft')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ot-tab-all'));
+    fireEvent.click(screen.getByTestId('ot-filters'));
+    fireEvent.change(screen.getByTestId('ot-filter-source'), { target: { value: 'ours' } });
+    expect(screen.getByTestId('ot-filters')).toHaveTextContent('Filters1');
+    expect(screen.queryByTestId('our-template-rtr-adopted')).toBeNull();
+    expect(screen.getByTestId('our-template-rtr-ours')).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('ot-search'), { target: { value: 'zzz' } });
+    expect(await screen.findByTestId('ot-nothing-matches')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('our-template-rtr-adopted')).toBeInTheDocument();
+  });
+
+  it('no templates yet: Browse the Template gallery + Start from blank', async () => {
+    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT] }) });
     const empty = await screen.findByTestId('our-templates-empty');
-    expect(within(empty).getByRole('link', { name: 'Template gallery' })).toHaveAttribute('href', '/org/document-templates/gallery');
+    expect(within(empty).getByRole('link', { name: 'Browse the Template gallery' })).toHaveAttribute('href', '/org/document-templates/gallery');
+    expect(within(empty).getByRole('link', { name: 'Start from blank' })).toHaveAttribute('href', '/org/document-templates/new');
+  });
+
+  it('a library read failure shows an alert with Try again', async () => {
+    const libraryFn = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(LIBRARY);
+    renderOurs({ libraryFn });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('our-template-own-rtr')).toBeInTheDocument();
   });
 
   it('a grandfathered tenant-wide legacy selection shows the "Aramo starting point" banner', async () => {
-    renderOurs({ selectionsFn: vi.fn().mockResolvedValue([selection({ template_id: 'def-rtr', legacy_platform: true })]) });
+    renderOurs({ selectionsFn: vi.fn().mockResolvedValue([selection({ legacy_platform: true, template_id: 'def-rtr' })]) });
     expect(await screen.findByTestId('our-templates-legacy')).toHaveTextContent(LEGACY_BANNER_TEXT);
-    expect(within(screen.getByTestId('our-templates-legacy')).getByRole('link')).toHaveAttribute('href', '/org/document-templates/gallery');
   });
 
   it('no banner without a legacy selection (an ordinary or client-specific selection does not count)', async () => {
-    renderOurs({ selectionsFn: vi.fn().mockResolvedValue([selection({}), selection({ client_id: 'c1', legacy_platform: true })]) });
+    renderOurs({ selectionsFn: vi.fn().mockResolvedValue([selection({}), selection({ client_id: 'c-1', legacy_platform: true })]) });
     await screen.findByTestId('our-template-own-rtr');
     expect(screen.queryByTestId('our-templates-legacy')).toBeNull();
   });
 
   it('shows a withdrawal banner per notice', async () => {
-    renderOurs({ noticesFn: vi.fn().mockResolvedValue(parseNotices({ notices: [NOTICE] })) });
+    renderOurs({ noticesFn: vi.fn().mockResolvedValue([NOTICE]) });
     expect(await screen.findByTestId('dt-notice-def-rtr')).toHaveTextContent('Aramo is withdrawing “Aramo Right to Represent”');
   });
+});
 
-  it('offers no selection control (no "use the Aramo default" choice)', async () => {
-    renderOurs();
+describe('Our templates — Aramo forms (TEMPLATE-PRODUCT-1 §7.3 in the TEMPLATES-UX-1 layout)', () => {
+  it('listed read-only with Preview; the Aramo forms tab shows only them', async () => {
+    renderOurs({ formsFn: vi.fn().mockResolvedValue([FORM]) });
+    const row = await screen.findByTestId('aramo-form-form-w9');
+    expect(row).toHaveTextContent('Read-only · v1');
+    expect(row).toHaveTextContent('Active');
+    expect(within(row).getByRole('link', { name: 'Preview Form W-9' })).toHaveAttribute('href', '/org/document-templates/forms/form-w9');
+    fireEvent.click(screen.getByTestId('ot-tab-forms'));
+    expect(screen.queryByTestId('our-template-own-rtr')).toBeNull();
+    expect(screen.getByTestId('aramo-form-form-w9')).toBeInTheDocument();
+  });
+
+  it('an admin hides a form from its panel (page count shown for fixed forms, D-5)', async () => {
+    const setHiddenFn = vi.fn().mockResolvedValue({ ...FORM, hidden: true });
+    renderOurs({ formsFn: vi.fn().mockResolvedValue([FORM]), setHiddenFn });
+    fireEvent.click(await screen.findByTestId('aramo-form-form-w9'));
+    const panel = await screen.findByTestId('ot-form-panel');
+    expect(panel).toHaveTextContent('Pages6');
+    fireEvent.click(within(panel).getByTestId('aramo-form-toggle-form-w9'));
+    await waitFor(() => expect(setHiddenFn).toHaveBeenCalledWith('form-w9', true));
+    expect(await within(screen.getByTestId('aramo-form-form-w9')).findByText('Hidden')).toBeInTheDocument();
+  });
+
+  it('authors cannot hide or show; a failed forms read hides the card', async () => {
+    renderOurs({ session: AUTHOR, formsFn: vi.fn().mockResolvedValue([FORM]) });
+    fireEvent.click(await screen.findByTestId('aramo-form-form-w9'));
+    expect(within(await screen.findByTestId('ot-form-panel')).queryByTestId('aramo-form-toggle-form-w9')).toBeNull();
+  });
+
+  it('a failed forms read means no Aramo forms card', async () => {
+    renderOurs({ formsFn: vi.fn().mockRejectedValue(new Error('down')) });
     await screen.findByTestId('our-template-own-rtr');
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByText(/Aramo default \(recommended\)/)).toBeNull();
+    expect(screen.queryByTestId('aramo-forms')).toBeNull();
+    expect(screen.queryByTestId('ot-tab-forms')).toBeNull();
   });
 });
 
-describe('Our templates — Create new version (TEMPLATE-STUDIO-1 §1.4, §3.4)', () => {
-  it('an approved template with no draft offers it; a draft-only template does not; click → POST /:id/draft → the Studio', async () => {
-    const createDraftFn = vi.fn().mockResolvedValue(vers('nv3', 'own-rtr', 3, 'DRAFT', null));
-    renderOurs({ createDraftFn });
-    const row = await screen.findByTestId('our-template-own-rtr');
-    const create = within(row).getByRole('button', { name: 'Create new version v3 of Our RTR' });
-    expect(create).toHaveTextContent('Create new version');
-    expect(within(screen.getByTestId('our-template-own-draft')).queryByRole('button', { name: /Create new version/ })).toBeNull();
-    fireEvent.click(create);
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/org/document-templates/own-rtr'));
-    expect(createDraftFn).toHaveBeenCalledWith('own-rtr');
-  });
-
-  it('an author is offered it too', async () => {
-    renderOurs({ session: AUTHOR });
-    const row = await screen.findByTestId('our-template-own-rtr');
-    expect(within(row).getByRole('button', { name: 'Create new version v3 of Our RTR' })).toBeInTheDocument();
-  });
-
-  it('read-only sessions never see it', async () => {
-    renderOurs({ session: READER });
-    await screen.findByTestId('our-template-own-rtr');
-    expect(screen.queryByRole('button', { name: /Create new version/ })).toBeNull();
-  });
-
-  it('an approved template that already has an open draft: no action (Manage opens the draft)', async () => {
-    const versionsFn = vi.fn().mockResolvedValue([vers('v', 'own-rtr', 2, 'ACTIVE', '2026-10-09T10:00:00.000Z'), vers('d3', 'own-rtr', 3, 'DRAFT', null)]);
-    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [OWN] }), versionsFn });
-    const row = await screen.findByTestId('our-template-own-rtr');
-    expect(within(row).queryByRole('button', { name: /Create new version/ })).toBeNull();
-    expect(within(row).getByRole('link', { name: 'Manage Our RTR' })).toBeInTheDocument();
-  });
-
-  it('a refusal stays on the row as an alert', async () => {
-    const createDraftFn = vi.fn().mockRejectedValue(new Error('A draft is already open.'));
-    renderOurs({ createDraftFn });
-    const row = await screen.findByTestId('our-template-own-rtr');
-    fireEvent.click(within(row).getByRole('button', { name: /Create new version/ }));
-    expect(await within(row).findByRole('alert')).toBeInTheDocument();
-    expect(screen.queryByTestId('where')).toBeNull();
-  });
-});
-
-describe('Org Home document templates — create your own (no copy)', () => {
-  it('creates a blank template for a configurable type and opens it in the Studio (TEMPLATE-STUDIO-1 S-1); there is no start-from-default option', async () => {
-    const createFn = vi.fn().mockResolvedValue({ template: { id: 'new-1' }, draft: { id: 'v1' } });
+describe('Create your own template (TEMPLATES-UX-1 R-6; DOC-TEMPLATE-LIB-1 T-4)', () => {
+  function renderCreate(props: Partial<Parameters<typeof CreateOwnTemplate>[0]> = {}) {
+    const createFn = vi.fn().mockResolvedValue({ template: { id: 'new-tpl' }, draft: { id: 'nv' } });
     render(
       <ToastProvider>
         <MemoryRouter initialEntries={['/org/document-templates/new']}>
           <Routes>
-            <Route path="/org/document-templates/new" element={<CreateOwnTemplate sessionOverride={ADMIN} libraryFn={vi.fn().mockResolvedValue(LIBRARY)} createFn={createFn} />} />
+            <Route path="/org/document-templates/new" element={<CreateOwnTemplate sessionOverride={ADMIN} libraryFn={vi.fn().mockResolvedValue(LIBRARY)} createFn={createFn} {...props} />} />
             <Route path="*" element={<Where />} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>,
     );
-    const typeSelect = (await screen.findByTestId('dt-create-type')) as HTMLSelectElement;
-    await waitFor(() => expect(Array.from(typeSelect.options).map((o) => o.textContent)).toEqual(['Right to Represent']));
-    expect(screen.queryByText(/copy/i)).toBeNull();
-    fireEvent.change(screen.getByTestId('dt-create-name'), { target: { value: '  Our own RTR ' } });
+    return createFn;
+  }
+
+  it('configurable types only, as radio cards; name counter; Create draft → a blank template → the Studio', async () => {
+    const createFn = renderCreate();
+    const radios = await screen.findAllByRole('radio');
+    expect(radios.map((r) => r.textContent)).toEqual([expect.stringContaining('Right to Represent')]);
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('dt-create-submit')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('dt-create-name'), { target: { value: 'Healthcare RTR' } });
+    expect(screen.getByTestId('dt-create-count')).toHaveTextContent('14/120');
+    expect(screen.getByText(/It starts blank and belongs to your organization, so Aramo won’t send updates for it/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('dt-create-submit'));
-    await waitFor(() => expect(createFn).toHaveBeenCalledWith({ document_type_id: RTR, name: 'Our own RTR' }));
-    expect(await screen.findByTestId('where')).toHaveTextContent(/^\/org\/document-templates\/new-1$/);
+    await waitFor(() => expect(createFn).toHaveBeenCalledWith({ document_type_id: RTR, name: 'Healthcare RTR' }));
+    expect(await screen.findByTestId('where')).toHaveTextContent('/org/document-templates/new-tpl');
+    // No start-from-default option on this page.
+    expect(screen.queryByText(/Start from an Aramo/)).toBeNull();
+  });
+
+  it('warns when a template of the type already has the name', async () => {
+    renderCreate();
+    await screen.findAllByRole('radio');
+    fireEvent.change(screen.getByTestId('dt-create-name'), { target: { value: 'our rtr' } });
+    expect(screen.getByTestId('dt-create-dup')).toHaveTextContent('A Right to Represent template already has this name.');
+  });
+
+  it('D-8 — a server refusal shows as an alert and stays on the page', async () => {
+    renderCreate({ createFn: vi.fn().mockRejectedValue(new Error('this document type is not configurable')) });
+    await screen.findAllByRole('radio');
+    fireEvent.change(screen.getByTestId('dt-create-name'), { target: { value: 'X' } });
+    fireEvent.click(screen.getByTestId('dt-create-submit'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByTestId('where')).toBeNull();
   });
 
   it('read-only sessions cannot create', () => {
-    render(
-      <MemoryRouter>
-        <CreateOwnTemplate sessionOverride={READER} libraryFn={vi.fn().mockResolvedValue(LIBRARY)} />
-      </MemoryRouter>,
-    );
+    renderCreate({ sessionOverride: READER });
     expect(screen.getByTestId('dt-create-noaccess')).toBeInTheDocument();
   });
 });
@@ -667,7 +1045,9 @@ describe('Org routing — org_access (§4.3)', () => {
     mockApi('templates');
     renderAt('/org', AUTHOR);
     expect(await screen.findByTestId('our-templates')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('link', { name: 'Template gallery' })[0] as HTMLElement);
+    // TEMPLATES-UX-1 R-6 — Create template → Start from an Aramo template.
+    fireEvent.click(await screen.findByTestId('ot-create'));
+    fireEvent.click(screen.getByTestId('ot-create-aramo'));
     expect(await screen.findByTestId('template-gallery')).toBeInTheDocument();
   });
 
@@ -679,38 +1059,3 @@ describe('Org routing — org_access (§4.3)', () => {
 });
 
 
-// TEMPLATE-SYNC-1 (Directive v1.0 LOCKED) S-9 / S-4 and §5 test 4 — Our templates shows "Aramo
-// updated N templates you use" and the row badge from the server's master flag; an adopted
-// copy's withdrawal notice uses the shared words.
-describe('Our templates — a newer master is available (TEMPLATE-SYNC-1)', () => {
-  const MASTER = {
-    template_id: 'def-rtr', name: 'Aramo Right to Represent', current_version_id: 'pv3', current_version_number: 3, based_on_version_number: 2,
-    newer_available: true, withdrawn: null, kept: false,
-  };
-  const SYNC_LIBRARY: TemplateLibraryView = {
-    ...LIBRARY,
-    items: [DEFAULT, { ...OWN, master: MASTER }, { ...OWN_DRAFT, master: { ...MASTER, newer_available: false, withdrawn: { notice_at: '2026-10-21T00:00:00.000Z', effective_at: '2026-10-28T00:00:00.000Z', status: 'PENDING' as const } } }],
-  };
-
-  it('the banner counts the templates the server flags; each row shows its badge', async () => {
-    renderOurs({ libraryFn: vi.fn().mockResolvedValue(SYNC_LIBRARY) });
-    expect(await screen.findByTestId('our-templates-newer')).toHaveTextContent('Aramo updated 1 template you use');
-    expect(screen.getByTestId('our-template-master-own-rtr')).toHaveTextContent('Newer version available');
-    expect(screen.getByTestId('our-template-master-own-draft')).toHaveTextContent('Withdrawn by Aramo');
-  });
-
-  it('no banner and no badge when nothing is newer (kept, or not adopted)', async () => {
-    renderOurs({ libraryFn: vi.fn().mockResolvedValue({ ...LIBRARY, items: [DEFAULT, { ...OWN, master: { ...MASTER, newer_available: false, kept: true } }, OWN_DRAFT] }) });
-    await screen.findByTestId('our-template-own-rtr');
-    expect(screen.queryByTestId('our-templates-newer')).toBeNull();
-    expect(screen.queryByTestId('our-template-master-own-rtr')).toBeNull();
-  });
-
-  it('an adopted copy’s withdrawal notice says the copy is not changed', async () => {
-    const adopted = { ...NOTICE, template_id: 'own-rtr', name: 'Our RTR', master_template_id: 'def-rtr', relies_on_default: false, has_own_template: true };
-    renderOurs({ noticesFn: vi.fn().mockResolvedValue(parseNotices({ notices: [adopted] })) });
-    const n = await screen.findByTestId('dt-notice-own-rtr');
-    expect(n).toHaveTextContent('Aramo is withdrawing the Aramo template “Our RTR” was adopted from');
-    expect(n).toHaveTextContent('Your template is not changed and stays in use.');
-  });
-});

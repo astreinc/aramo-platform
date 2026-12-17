@@ -282,6 +282,14 @@ export class DocumentTemplatesController {
     // TEMPLATE-PRODUCT-1 §6.1 — a tenant template's products are written only by the server
     // (from the document type here); no tenant route accepts them.
     refuseProducts(body, requestId);
+    // TEMPLATES-UX-1 D-8 — a document type that cannot be configured is refused HERE, before an
+    // unusable draft exists (it was refused only at preview). Stable reason for the client.
+    if (this.caps !== undefined && !(await this.caps.isConfigurable(body.document_type_id))) {
+      throw new AramoError('VALIDATION_ERROR', 'this document type is not configurable', 422, {
+        requestId,
+        details: { reason: 'document_type_not_configurable' },
+      });
+    }
     let created: Awaited<ReturnType<TemplatesRepository['createTemplate']>>;
     try {
       created = await this.repo.createTemplate({
