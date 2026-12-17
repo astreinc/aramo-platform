@@ -273,11 +273,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A4 — produc
         }
       }
       expect(offenders).toEqual([]);
-      // The two Pact arbiters (MP-A2 §1.4: verify-sign.ts:248, :521) are re-pointed; CCP-A6 adds
-      // a third (the governed-subscription checkout fixture), written on the new arbiter too.
+      // COMMERCE-OWNER-1 S7: the Sign Pact verifier no longer writes subscription rows at all — its
+      // states seed the commerce owner through the shared commerce fake — so no legacy arbiter may remain.
       const pact = readFileSync(resolve(ROOT, 'pact/provider/src/verify-sign.ts'), 'utf8');
       expect(pact).not.toContain('ON CONFLICT (tenant_id) WHERE ended_at IS NULL');
-      expect(pact.match(/ON CONFLICT \(tenant_id, product_key\) WHERE ended_at IS NULL AND composition_role = 'BASE' DO NOTHING/g)?.length).toBe(3);
+      expect(pact).not.toMatch(/INSERT INTO\s+"?subscription"?\./);
     });
 
     it('the Pact arbiter infers the new index (the INSERT is a no-op on a second run)', async () => {

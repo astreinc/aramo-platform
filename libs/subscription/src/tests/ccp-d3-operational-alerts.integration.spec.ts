@@ -437,7 +437,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D3 operationa
     // CCP-R3 (TD-A7-5) adds ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION to the billing family; CCP-FIX1 the two apply-deadline types.
     // CCP-C8-PR adds PAYMENT_RECEIPT_UNLINKED (an unlinked prepaid INITIAL receipt, §4.3 step 5).
     expect(Object.keys(b.open_alerts_by_type).sort()).toEqual(['COMMAND_FAILED', 'COMMAND_PENDING_PROVIDER_STUCK', 'ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION', 'HELD_ACTIVATION', 'PAYMENT_RECEIPT_UNLINKED', 'USAGE_NOT_RECONCILED', 'WEBHOOK_INBOX_FAILED']);
-    expect(Object.keys(a.open_alerts_by_type).sort()).toEqual(['APPLY_DEADLINE_NEARING', 'APPLY_DEADLINE_PASSED', 'APPLY_FAILED', 'APPROVAL_NEARING_EXPIRY', 'APPROVAL_PAST_EXPIRY']);
+    // COMMERCE-OWNER-1 S4d adds ROLE_SYNC_REFUSED to the approval family.
+    expect(Object.keys(a.open_alerts_by_type).sort()).toEqual(['APPLY_DEADLINE_NEARING', 'APPLY_DEADLINE_PASSED', 'APPLY_FAILED', 'APPROVAL_NEARING_EXPIRY', 'APPROVAL_PAST_EXPIRY', 'ROLE_SYNC_REFUSED']);
     expect(a.change_requests_by_state['APPLIED']).toBe(await sqlCount(`SELECT count(*)::int n FROM subscription."CommercialChangeRequest" WHERE state = 'APPLIED'`));
     expect(Object.values(a.change_requests_by_state).reduce((x, y) => x + y, 0)).toBe(await sqlCount(`SELECT count(*)::int n FROM subscription."CommercialChangeRequest"`));
     expect(a.pending_approval_past_expiry).toBe(await sqlCount(`SELECT count(*)::int n FROM subscription."CommercialChangeRequest" WHERE state = 'PENDING_APPROVAL' AND expires_at <= $1`, [at]));
