@@ -76,6 +76,16 @@ const STATES: readonly OrgState[] = [
     },
   },
   {
+    // TEMPLATES-UX-1 (PO 2026-12-17) — Preview with sample data from the gallery side panel.
+    name: 'org-gallery-sample-preview',
+    go: async (page) => {
+      await open(page, manager(), '/org/document-templates/gallery');
+      await page.getByTestId(`gallery-card-${ARAMO_DEFAULT.id}`).click();
+      await page.getByTestId('gallery-preview').click();
+      await page.getByTestId('sample-preview').locator('article[aria-label="Page 1"]').waitFor();
+    },
+  },
+  {
     name: 'org-default-preview',
     go: async (page) => {
       await open(page, manager(), '/org/document-templates/aramo/def-rtr');
@@ -119,11 +129,31 @@ const STATES: readonly OrgState[] = [
     },
   },
   {
+    // TEMPLATES-UX-1 — the redesigned list (the row's one action is Edit; the Studio holds
+    // Create new version). The state keeps its name so the baseline file stays paired.
     name: 'org-our-templates-new-version',
     go: async (page) => {
-      const items = [ARAMO_DEFAULT, libraryItem({ id: 'tpl-2', name: 'Astre Right to Represent', current_version_id: 'v2', current_version_number: 2 })];
+      const items = [ARAMO_DEFAULT, libraryItem({ id: 'tpl-2', name: 'Astre Right to Represent', current_version_id: 'v2', current_version_number: 2, products: ['ats', 'sign'] })];
       await open(page, manager(items), '/org/document-templates');
-      await page.getByTestId('our-template-new-version-tpl-2').waitFor();
+      await page.getByTestId('our-template-tpl-2').waitFor();
+      await expect(page.getByTestId('ot-action-tpl-2')).toHaveText('Edit');
+    },
+  },
+  {
+    // TEMPLATES-UX-1 R-2 / D-1 — two approved templates of one type: the selected one is
+    // "In use", the other "Approved · not in use"; the side panel explains it.
+    name: 'org-our-templates-in-use',
+    go: async (page) => {
+      const items = [
+        ARAMO_DEFAULT,
+        libraryItem({ id: 'tpl-2', name: 'Astre Right to Represent', current_version_id: 'v2', current_version_number: 2, products: ['ats', 'sign'] }),
+        libraryItem({ id: 'tpl-1', name: 'Astre Right to Represent', current_version_id: 'v2', current_version_number: 2, products: ['ats', 'sign'], master: null }),
+      ];
+      await open(page, { ...manager(items), selectedTemplateIds: ['tpl-2'] }, '/org/document-templates');
+      await expect(page.getByTestId('our-template-status-tpl-2')).toHaveText('In use');
+      await expect(page.getByTestId('our-template-status-tpl-1')).toHaveText('Approved · not in use');
+      await page.getByTestId('our-template-tpl-1').click();
+      await expect(page.getByTestId('ot-fact-inuse')).toContainText('Sign senders can still choose it');
     },
   },
   {

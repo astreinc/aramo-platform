@@ -87,6 +87,8 @@ export const AUTHOR_SCOPES = ['auth:session:read', 'document_template:read', 'do
 export interface OrgWorld {
   libraryItems: unknown[];
   scopes: readonly string[];
+  /** TEMPLATES-UX-1 — the template ids a selection names ("In use"); none by default. */
+  selectedTemplateIds?: readonly string[];
 }
 
 const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -111,7 +113,13 @@ export async function mockOrgApi(page: Page, world: OrgWorld): Promise<void> {
           version_number: 3, updated_at: '2026-10-15T10:00:00.000Z', letterhead: { organization_name: 'Astre Consulting', logo_available: true },
         });
       }
-      if (p === '/v1/document-templates/selections') return json(route, { items: [] });
+      if (p === '/v1/document-templates/selections') {
+        return json(route, {
+          items: (world.selectedTemplateIds ?? []).map((id, i) => ({
+            id: `s${i}`, tenant_id: 't', document_type_id: RTR, client_id: null, template_id: id, selected_by: 'u-approver', selected_at: '2026-10-02T10:00:00.000Z',
+          })),
+        });
+      }
       if (p === '/v1/document-templates/notices') return json(route, { notices: [] });
       if (p === '/v1/document-templates/adopt' && m === 'POST') {
         const n = TEMPLATES['tpl-new'];

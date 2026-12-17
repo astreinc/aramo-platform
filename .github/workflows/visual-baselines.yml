@@ -1,0 +1,72 @@
+# TEMPLATES-UX-1 (PO 2026-12-17) — manual run of the App Home visual suite
+# (nx run aramo-home-web:e2e-visual: Organization Template Studio, Our templates and the
+# Template gallery at 1440 and 900, every API call mocked by page.route — no Docker, no
+# database). The suite stays OUT of the ci workflow (Lead decision, apps/home-web/project.json);
+# this workflow runs only when someone starts it from the Actions tab.
+#
+#   mode = compare  check the committed images; the report is uploaded on failure.
+#   mode = record   re-record every image and upload them as the `home-web-visual-baselines`
+#                   artifact. Nothing is committed: download, review, commit by hand.
+#
+# Note: the committed images are recorded on macOS. Linux renders fonts slightly
+# differently, so a `compare` here only passes once the images were recorded by this
+# workflow (`record`) and committed; images and the machine that compares must match.
+
+name: visual-baselines
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'compare (check the committed images) or record (re-record and upload them)'
+        type: choice
+        options: [compare, record]
+        default: compare
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-baselines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  home-web-visual:
+    name: home-web visual (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: npm ci
+        run: npm ci || npm ci || npm ci # retry: free-email-domains postinstall fetches 3 third-party hosts and hard-exits on a transient ETIMEDOUT
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run the visual suite
+        env:
+          MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$MODE" = "record" ]; then
+            npx nx run aramo-home-web:e2e-visual -- --update-snapshots=all
+          else
+            npx nx run aramo-home-web:e2e-visual
+          fi
+      - name: Upload the recorded images
+        if: inputs.mode == 'record'
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-web-visual-baselines
+          path: apps/home-web/e2e/visual/__screenshots__/
+          retention-days: 14
+      - name: Upload the report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: home-web-visual-report
+          path: |
+            dist/e2e/home-web/report/
+            dist/e2e/home-web/results/
+          retention-days: 14

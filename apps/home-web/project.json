@@ -44,7 +44,7 @@
         "command": "playwright test --config playwright.visual.config.ts"
       },
       "metadata": {
-        "description": "TEMPLATE-STUDIO-1 Org Template Studio + Template gallery visual baselines (1440 + 900), mocked tenant API. Not in CI (same as aramo-platform-web:e2e-visual, lead decision)."
+        "description": "TEMPLATE-STUDIO-1 Org Template Studio + Template gallery visual baselines (1440 + 900), mocked tenant API. Not in the ci workflow (same as aramo-platform-web:e2e-visual, lead decision); run by hand here or from the manual visual-baselines workflow (TEMPLATES-UX-1)."
       }
     }
   }
