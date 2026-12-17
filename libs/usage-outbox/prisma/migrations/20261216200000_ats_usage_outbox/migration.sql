@@ -4,9 +4,9 @@
 -- the same transaction as their domain write (where the site has one), instead of inserting into
 -- metering."UsageEvent" (commerce-owned, R-1). ats-service's relay claims rows (FOR UPDATE SKIP LOCKED, DB-time
 -- lease), delivers them to commerce POST /internal/commerce/usage-events and deletes each row commerce answered
--- (recorded / duplicate / refused); a failed delivery keeps the row with a backoff. Rows never quarantine.
+-- (recorded / duplicate / refused), a failed delivery keeps the row with a backoff. Rows never quarantine.
 --
--- ats_usage is an ATS-owned schema: aramo_ats_rw reaches it through its all_except plan; the roles script lists it
+-- ats_usage is an ATS-owned schema: aramo_ats_rw reaches it through its all_except plan, the roles script lists it
 -- in the all_except exclusions of aramo_auth_rw and aramo_platform_rw (deploy/db-roles/aramo-domain-roles.sql).
 -- tenant_id is a UUID reference only (no cross-schema FK, Architecture §7.3).
 

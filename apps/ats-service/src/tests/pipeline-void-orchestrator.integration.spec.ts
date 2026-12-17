@@ -29,6 +29,8 @@ const MIGRATIONS = [
   ...migrationsFor('requisition'),
   ...migrationsFor('activity'),
   ...migrationsFor('metering'),
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  ...migrationsFor('usage-outbox'),
   ...migrationsFor('pipeline'),
   ...migrationsFor('submittal'),
   ...migrationsFor('placement'),

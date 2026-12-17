@@ -7,6 +7,7 @@ import {
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { COMMERCE_USAGE_TIMEOUT_MS, CommerceTransport, CommerceUsageClient } from '@aramo/commerce-contracts';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,7 +20,11 @@ import {
   TenantAssertionError,
   type PgExec,
   type ArchivePayload,
+  type TenantResetUsageDirectory,
 } from '@aramo/tenant-reset';
+
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import { type CommerceOwner, startCommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 
 import { atsOrg } from './support/org-contract-fake.js';
 
@@ -96,6 +101,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     let prisma: PrismaService;
     let svc: TenantResetService;
     let archiveDir: string;
+    let owner: CommerceOwner | undefined;
+    const savedDatabaseUrl = process.env['DATABASE_URL'];
     // Captured from the real reset (test 3) so the placement post-reset proof can
     // assert the report's exact per-table before/after counts + orphan checks.
     let executeReportT: Awaited<ReturnType<TenantResetService['execute']>> | undefined;
@@ -154,9 +161,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       store = new ResetBatchStore(prisma);
       // D-7(b) (LOCKED) — the tenant facts through the organization directory port (org-service's tenant read in
       // production, bound exactly as the hosting CLI binds it; here the spec file's fake org-service — S7, R-8).
+      // COMMERCE-OWNER-1 S5 / F-2 + S7 — the retained-usage count is commerce's usage summary, bound exactly as the
+      // hosting CLI binds it (caller ats), served by the real commerce-service in-process on this database.
+      process.env['DATABASE_URL'] = uri;
+      owner = await startCommerceOwner();
+      const commerceUsage = new CommerceUsageClient(new CommerceTransport({ caller: 'ats', timeoutMs: COMMERCE_USAGE_TIMEOUT_MS * 5 }));
+      const usage: TenantResetUsageDirectory = {
+        retainedUsage: async (tenantId, asOf) => (await commerceUsage.summary(tenantId, asOf)).retained_count,
+      };
       svc = new TenantResetService(store, new FileArchiveSink(), {
         tenantExists: async (id) => (await atsOrg().directory.tenant({ tenant_id: id }, 'tenant-reset')) !== null,
-      });
+      }, usage);
       archiveDir = mkdtempSync(resolve(tmpdir(), 'aramo-reset-'));
 
       // ---- Seed two tenants -------------------------------------------
@@ -401,6 +416,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }, 300_000);
 
     afterAll(async () => {
+      await owner?.close();
+      if (savedDatabaseUrl === undefined) delete process.env['DATABASE_URL'];
+      else process.env['DATABASE_URL'] = savedDatabaseUrl;
       await prisma?.$disconnect();
       await db?.end();
       await container?.stop();

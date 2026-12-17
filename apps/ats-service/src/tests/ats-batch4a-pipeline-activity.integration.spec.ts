@@ -82,9 +82,9 @@ const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const METERING_INIT = resolve(
   ROOT,
   'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
-  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
-  'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
 );
+// COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+const ATS_USAGE_OUTBOX = resolve(ROOT, 'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql');
 const REQUISITION_INIT = resolve(
   ROOT,
   'libs/requisition/prisma/migrations/20260602100000_init_requisition_model/migration.sql',
@@ -282,6 +282,7 @@ const CONSENT_REKEY_TO_TALENT_RECORD = resolve(
 const MIGRATIONS = [
   ...ENTITLEMENT_MIGRATIONS,
   METERING_INIT,
+  ATS_USAGE_OUTBOX,
   REQUISITION_INIT,
   REQUISITION_IMPORT_BACK_REF,
   REQUISITION_COMPENSATION_FIELDS, REQUISITION_JOB_MODULE_FIELDS, REQUISITION_RATE_TYPE_SUBK, REQUISITION_PUBLISH_SURFACE_MIGRATION,

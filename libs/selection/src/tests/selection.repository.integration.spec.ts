@@ -65,6 +65,11 @@ const METERING_INIT_MIGRATION_PATH = resolve(
   __dirname,
   '../../../metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
 );
+// COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metered transitions now write (recordAtsUsage).
+const ATS_USAGE_OUTBOX_MIGRATION_PATH = resolve(
+  __dirname,
+  '../../../usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
+);
 const EXAMINATION_INIT_MIGRATION_PATH = resolve(
   __dirname,
   '../../../examination/prisma/migrations/20260517200000_init_examination_model/migration.sql',
@@ -150,6 +155,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         // M6 PR-2 §3 — selection OutboxEvent (same `selection` namespace).
         // PR-A1c §4 — metering schema (cross-schema in-tx UsageEvent INSERT).
         readFileSync(METERING_INIT_MIGRATION_PATH, 'utf8'),
+        readFileSync(ATS_USAGE_OUTBOX_MIGRATION_PATH, 'utf8'),
         ...TALENT_RECORD_MIGRATION_PATHS.map((p) => readFileSync(p, 'utf8')),
         readFileSync(EXAMINATION_INIT_MIGRATION_PATH, 'utf8'),
       ];

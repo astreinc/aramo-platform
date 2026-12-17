@@ -4,7 +4,7 @@
 -- units (SMS / WhatsApp signing links, SMS one-time passcodes, ID verification — SIGN_USAGE_RECORDER_PORT) are
 -- written here, and sign-service's relay delivers them to commerce POST /internal/commerce/usage-events (kind
 -- ledger), which records them in the ledger, idempotent on the ledger's (tenant_id, idempotency_key) and priced at
--- occurred_at. Same shape as ats_usage."UsageOutbox" (libs/usage-outbox); rows never quarantine.
+-- occurred_at. Same shape as ats_usage."UsageOutbox" (libs/usage-outbox), rows never quarantine.
 
 CREATE TABLE sign."UsageOutbox" (
   event_id        UUID        NOT NULL,

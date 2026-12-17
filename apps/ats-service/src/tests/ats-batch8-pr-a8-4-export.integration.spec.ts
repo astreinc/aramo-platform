@@ -207,9 +207,9 @@ const POLICY_DECISION_RECORD = resolve(
 const METERING_INIT = resolve(
   ROOT,
   'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
-  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
-  'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
 );
+// COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+const ATS_USAGE_OUTBOX = resolve(ROOT, 'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql');
 // PR-A8-1 — additive back-reference columns on the 4 ATS targets.
 const COMPANY_IMPORT_BACK_REF = resolve(
   ROOT,
@@ -507,6 +507,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         POLICY_STORE_INIT,
         POLICY_DECISION_RECORD,
         METERING_INIT,
+        ATS_USAGE_OUTBOX,
         resolve(ROOT, 'libs/requisition/prisma/migrations/20260803120000_recruiting_status_supersession/migration.sql'),
         REQUISITION_POSTAL_CODE_MIGRATION,
         // Track 4 T4-B2 — requisition read DERIVES openings_available from the
