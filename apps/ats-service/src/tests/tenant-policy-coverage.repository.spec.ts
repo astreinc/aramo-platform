@@ -29,3 +29,17 @@ describe('TenantPolicyCoverageRepository — the entitled set is commerce-owned 
     await expect(repo.findUncoveredTenants()).rejects.toThrow('commerce_unavailable');
   });
 });
+
+describe('PolicyStartupModule — the coverage repository receives the commerce plan-access binding (S6)', () => {
+  it('resolves COMMERCE_PLAN_ACCESS inside the module (no "not bound" at boot)', async () => {
+    const { Test } = await import('@nestjs/testing');
+    const { CommerceCallerModule, COMMERCE_PLAN_ACCESS } = await import('@aramo/commerce-contracts');
+    const { PolicyStartupModule } = await import('../policy/policy-startup.module.js');
+    const mod = await Test.createTestingModule({ imports: [CommerceCallerModule.forRoot('ats'), PolicyStartupModule] }).compile();
+    const repo = mod.get(TenantPolicyCoverageRepository);
+    const bound = (repo as unknown as { planAccess?: unknown }).planAccess;
+    expect(bound).toBeDefined();
+    expect(bound).toBe(mod.get(COMMERCE_PLAN_ACCESS, { strict: false }));
+    await mod.close();
+  });
+});
