@@ -24,7 +24,8 @@ export const FEATURE_AVAILABILITY: Readonly<Record<string, FeatureAvailability>>
   // Aramo-Sign-Forms-1-Directive-v1_0-LOCKED — published forms. Built dark (F-D7): flipping it to
   // AVAILABLE is a PO authorization (R-8 pattern), never made in code review. A response is one
   // envelope (F-D2): the plan's `sign.forms` allowance rows are not read (F-D6).
-  'sign.forms': 'NOT_AVAILABLE',
+  // AVAILABLE: PO authorization (F-D7) 2026-12-17.
+  'sign.forms': 'AVAILABLE',
   // Not built: no AI summary exists for Sign.
   'sign.ai_assist_summary': 'NOT_AVAILABLE',
   'sign.advanced_analytics': 'NOT_AVAILABLE',

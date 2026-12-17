@@ -153,7 +153,9 @@ describe('CCP PLAN_CREATE only AVAILABLE capabilities (PC-4)', () => {
 
   it('PC-U-10 unknown keys, NOT_AVAILABLE allowances / capacities and another product’s keys are refused', () => {
     expect(errs(withP({ features: [{ feature_key: 'sign.unknown_thing', enabled: true }] })).join('|')).toMatch(/PLAN_CREATE_FEATURE_NOT_AVAILABLE: .*sign.unknown_thing/);
-    expect(errs(withP({ allowances: [{ allowance_key: 'sign.forms', included_quantity: 5, unlimited: false, period: 'MONTHLY' }] })).join('|')).toMatch(/PLAN_CREATE_FEATURE_NOT_AVAILABLE: .*sign.forms/);
+    // sign.forms became AVAILABLE (PO authorization 2026-12-17); the allowance case uses it on a dark registry.
+    const formsDark = { ...FEATURE_AVAILABILITY, 'sign.forms': 'NOT_AVAILABLE' as const };
+    expect(planCreatePayloadErrors(withP({ allowances: [{ allowance_key: 'sign.forms', included_quantity: 5, unlimited: false, period: 'MONTHLY' }] }), formsDark).join('|')).toMatch(/PLAN_CREATE_FEATURE_NOT_AVAILABLE: .*sign.forms/);
     expect(errs(withP({ capacities: [{ capacity_key: 'sign.branding', limit_quantity: 1, unlimited: false }] })).join('|')).toMatch(/PLAN_CREATE_FEATURE_NOT_AVAILABLE: .*sign.branding/);
     expect(errs(withP({ features: [{ feature_key: 'ats.reports', enabled: true }] })).join('|')).toMatch(/ats.reports is not a sign capability/);
     expect(errs(withP({ features: [{ feature_key: 'esign.team_collaboration', enabled: true }] })).join('|')).toMatch(/is not a sign capability/);
