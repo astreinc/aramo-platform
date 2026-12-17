@@ -414,7 +414,19 @@ export class TemplatesRepository {
         id: { in: [...ids] },
         OR: [{ tenant_id }, { tenant_id: null, template: { owner_scope: 'PLATFORM' } }],
       },
-      select: { id: true, template_id: true, version_number: true, status: true, activated_at: true, created_at: true },
+      // TEMPLATES-UX-1 D-5 — field_schema for the signer roles the gallery shows.
+      select: { id: true, template_id: true, version_number: true, status: true, activated_at: true, created_at: true, field_schema: true },
+    });
+  }
+
+  // TEMPLATES-UX-1 R-4 (D-4) — the open DRAFT of each of the tenant's own templates (at most one
+  // per template), so Our templates never reads every template's versions. One read.
+  async listDraftSummaries(tenant_id: string, template_ids: readonly string[]) {
+    if (template_ids.length === 0) return [];
+    return this.prisma.templateVersion.findMany({
+      where: { tenant_id, template_id: { in: [...template_ids] }, status: 'DRAFT' },
+      select: { template_id: true, version_number: true, created_by: true, created_at: true },
+      orderBy: { version_number: 'desc' },
     });
   }
 
@@ -679,14 +691,13 @@ export class TemplatesRepository {
       const b = basedOnId(c);
       if (b !== null) platformVersionIds.add(b);
     }
-    const numbers = new Map(
-      (
-        await this.prisma.templateVersion.findMany({
-          where: { id: { in: [...platformVersionIds] }, tenant_id: null, template: { owner_scope: 'PLATFORM' } },
-          select: { id: true, version_number: true },
-        })
-      ).map((v) => [v.id, v.version_number]),
-    );
+    const platformVersions = await this.prisma.templateVersion.findMany({
+      where: { id: { in: [...platformVersionIds] }, tenant_id: null, template: { owner_scope: 'PLATFORM' } },
+      select: { id: true, version_number: true, activated_at: true },
+    });
+    const numbers = new Map(platformVersions.map((v) => [v.id, v.version_number]));
+    // TEMPLATES-UX-1 R-5 (D-3) — the master's current version's publication date.
+    const activatedAt = new Map(platformVersions.map((v) => [v.id, v.activated_at]));
     for (const c of copies) {
       const master = masterById.get(c.adopted_from_template_id as string) ?? null;
       const b = basedOnId(c);
@@ -696,6 +707,7 @@ export class TemplatesRepository {
           master_template_id: c.adopted_from_template_id as string,
           master,
           master_current_version_number: master?.current_version_id != null ? (numbers.get(master.current_version_id) ?? null) : null,
+          master_current_version_activated_at: master?.current_version_id != null ? (activatedAt.get(master.current_version_id) ?? null) : null,
           based_on_version_number: b !== null ? (numbers.get(b) ?? null) : null,
           kept_version_id: c.sync_kept_platform_version_id,
           now,

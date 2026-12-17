@@ -70,6 +70,7 @@ describe('TEMPLATE-SYNC-1 S-3 — the master rule', () => {
       name: null,
       current_version_id: null,
       current_version_number: null,
+      current_version_activated_at: null,
       based_on_version_number: 1,
       newer_available: false,
       withdrawn: null,

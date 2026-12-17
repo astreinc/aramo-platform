@@ -52,7 +52,8 @@ paths:
         `document_template:author` (ORG-UX-1 §4.1). Writes `identity.document_template.created`.
         TEMPLATE-PRODUCT-1 §6.1 — the template's product tags are copied from its document
         type by the server; a body carrying `products` → 422 (details.reason
-        `products_server_owned`).
+        `products_server_owned`). TEMPLATES-UX-1 D-8 — a document type that cannot be
+        configured → 422 (details.reason `document_type_not_configurable`).
       requestBody:
         required: true
         content:
@@ -2542,7 +2543,7 @@ components:
     TemplateLibraryItem:
       type: object
       description: One gallery entry — an Aramo (PLATFORM) default or one of the tenant's own (TENANT) templates.
-      required: [id, owner_scope, document_type_id, name, description, template_kind, status, client_id, current_version_id, current_version_number, updated_at, products, withdraw_effective_at, configurable, master]
+      required: [id, owner_scope, document_type_id, name, description, template_kind, status, client_id, current_version_id, current_version_number, updated_at, products, withdraw_effective_at, configurable, master, draft, signer_roles]
       properties:
         id: { type: string, format: uuid }
         owner_scope: { type: string, enum: [PLATFORM, TENANT] }
@@ -2566,6 +2567,20 @@ components:
           oneOf:
             - $ref: '#/components/schemas/TemplateMaster'
             - type: 'null'
+        draft:
+          description: TEMPLATES-UX-1 R-4 — the open draft of an organization template; null when none, and for an Aramo default.
+          oneOf:
+            - type: object
+              required: [version_number, created_by, created_at]
+              properties:
+                version_number: { type: integer }
+                created_by: { type: string, format: uuid }
+                created_at: { type: string, format: date-time }
+            - type: 'null'
+        signer_roles:
+          type: [array, 'null']
+          description: TEMPLATES-UX-1 D-5 — the labels of the current version's signing roles, in order; null when it names none.
+          items: { type: string }
     TemplateMaster:
       type: object
       description: >-
@@ -2574,12 +2589,13 @@ components:
         withdrawn. `newer_available` is true when the master's current version number is greater
         than the version number the template's current version (else its draft) is based on, and
         the master's current version is not the kept one. No UI recomputes it.
-      required: [template_id, name, current_version_id, current_version_number, based_on_version_number, newer_available, withdrawn, kept]
+      required: [template_id, name, current_version_id, current_version_number, current_version_activated_at, based_on_version_number, newer_available, withdrawn, kept]
       properties:
         template_id: { type: string, format: uuid, description: The Aramo default. }
         name: { type: [string, 'null'], description: Null only when the default no longer exists. }
         current_version_id: { type: [string, 'null'], format: uuid }
         current_version_number: { type: [integer, 'null'] }
+        current_version_activated_at: { type: [string, 'null'], format: date-time, description: TEMPLATES-UX-1 R-5 — when the master's current version was published. }
         based_on_version_number: { type: [integer, 'null'] }
         newer_available: { type: boolean }
         withdrawn:

@@ -23,6 +23,11 @@ export interface TemplateMasterView {
   /** The default's CURRENT published version (never an earlier one, §0.2). */
   readonly current_version_id: string | null;
   readonly current_version_number: number | null;
+  /**
+   * TEMPLATES-UX-1 R-5 (D-3) — when the master's current version was published ("Aramo
+   * published v{n} on {date}"); null when unknown. Additive.
+   */
+  readonly current_version_activated_at: string | null;
   /** The master version the copy's current version (else its draft) is based on. */
   readonly based_on_version_number: number | null;
   readonly newer_available: boolean;
@@ -48,6 +53,8 @@ export interface TemplateMasterInput {
   readonly master: TemplateMasterRow | null;
   /** version_number of master.current_version_id (null when none). */
   readonly master_current_version_number: number | null;
+  /** TEMPLATES-UX-1 R-5 — activated_at of master.current_version_id (absent/null when unknown). */
+  readonly master_current_version_activated_at?: Date | null;
   /** version_number of the based-on master version (current version's, else the draft's). */
   readonly based_on_version_number: number | null;
   /** DocumentTemplate.sync_kept_platform_version_id of the copy. */
@@ -68,6 +75,7 @@ export function templateMasterView(i: TemplateMasterInput): TemplateMasterView {
       name: null,
       current_version_id: null,
       current_version_number: null,
+      current_version_activated_at: null,
       based_on_version_number: i.based_on_version_number,
       newer_available: false,
       withdrawn: null,
@@ -88,6 +96,7 @@ export function templateMasterView(i: TemplateMasterInput): TemplateMasterView {
     name: m.name,
     current_version_id: m.current_version_id,
     current_version_number: i.master_current_version_number,
+    current_version_activated_at: i.master_current_version_activated_at?.toISOString() ?? null,
     based_on_version_number: i.based_on_version_number,
     newer_available: !kept && masterIsNewer(i.master_current_version_number, i.based_on_version_number),
     withdrawn,
