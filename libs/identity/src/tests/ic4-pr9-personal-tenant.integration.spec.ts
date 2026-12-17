@@ -219,7 +219,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('IC-4 PR-9 — PER
     if (recruiter.status === 'ok') expect(recruiter.scopes.some((s) => s.startsWith('sign:'))).toBe(false);
     // A tenant without `sign` could not grant a Sign product role at all (PR-8 assignability).
     caps.set(personalTenantId, new Set(['core']));
-    expect(await resolver.resolve(await input('sign'))).toEqual({ status: 'ok', scopes: [] });
+    // COMMERCE-OWNER-1 S2 R-4 — the sign consumer also carries the tenant's capabilities.
+    expect(await resolver.resolve(await input('sign'))).toEqual({ status: 'ok', scopes: [], capabilities: ['core'] });
     await expect(identitySvc.replaceMembershipRoles({
       membership_id: personalMembershipId, tenant_id: personalTenantId,
       role_keys: ['tenant_owner', 'tenant_admin', 'sign_sender'], role_ids: [SEED_IDS.roles.tenant_owner, SEED_IDS.roles.tenant_admin, SEED_IDS.roles.sign_sender], request_id: 'rq-pr9-6b',

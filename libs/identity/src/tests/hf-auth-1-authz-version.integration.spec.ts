@@ -396,7 +396,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       if (platform.status === 'ok') expect(platform.scopes.map((x) => x.split('-')[0])).toEqual(['platform:tenant:read']);
       // esign: NOT entitled → nothing; entitled → esign:* only; revoked again → nothing (no version bump needed).
       const before = await resolver.resolve(forConsumer('sign'));
-      expect(before).toEqual({ status: 'ok', scopes: [] });
+      // COMMERCE-OWNER-1 S2 R-4 — the sign consumer also carries the tenant's capabilities.
+      expect(before).toEqual({ status: 'ok', scopes: [], capabilities: ['ats', 'core', 'portal'] });
       entitlementCaps.current = new Set(['core', 'ats', 'portal', 'sign']);
       const entitled = await resolver.resolve(forConsumer('sign'));
       if (entitled.status === 'ok') expect(entitled.scopes.map((x) => x.split('-')[0])).toEqual(['sign:envelope:send']);
