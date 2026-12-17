@@ -19,6 +19,8 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import type { CommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 import { AppModule } from '../app/app.module.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
@@ -626,7 +628,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
 
     it('a Business tenant at 0 sends left: self send succeeds and usage is unchanged', async () => {
       const id = await selfReady(ANN, TENANT);
-      const allowance = module.get(AllowanceService);
+      // COMMERCE-OWNER-1 S7 — the allowance is commerce-service's: exhaust it through the in-process owner.
+      const allowance = (fake.commerceOwner as CommerceOwner).get(AllowanceService);
       const key = { tenant_id: TENANT, product_key: SIGN_PRODUCT_KEY, allowance_key: ESIGN_ENVELOPE_ALLOWANCE };
       for (let i = 0; i < 1000; i += 1) {
         const send_key = `aramo-sign:envelope:seed-${randomUUID()}`;
