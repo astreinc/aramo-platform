@@ -11086,16 +11086,6 @@
       "to": "pact/provider/src/verify-sign.ts"
     },
     {
-      "from": "apps/sign-service/src/app/app.module.ts",
-      "status": "production",
-      "to": "pact/provider/src/verify-sign.ts"
-    },
-    {
-      "from": "apps/sign-service/src/app/app.module.ts",
-      "status": "production",
-      "to": "pact/provider/src/verify-sign.ts"
-    },
-    {
       "from": "apps/sign-service/src/ops/executed-document-reissue.ts",
       "status": "production",
       "to": "deploy/jiti-tsconfig-runner.mjs"
@@ -36797,37 +36787,7 @@
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",
-      "to": "apps/sign-service/src/app/document-templates-http.adapter.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/app/document-templates-http.adapter.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
       "to": "apps/sign-service/src/main.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/main.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "apps/sign-service/src/main.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "deploy/nginx/templates/aramo.conf.template"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "deploy/nginx/templates/aramo.conf.template"
     },
     {
       "from": "pact/provider/src/verify-sign.ts",
@@ -36839,43 +36799,11 @@
       "status": "unscoped",
       "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
     },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
-    },
-    { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
-    { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
     { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",
       "to": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/ats-sign-public-api/src/ats-sign-public-api.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-consumer/src/esign.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-consumer/src/esign.consumer.test.ts"
     },
     {
       "from": "pact/provider/src/verify-sign.ts",
@@ -36890,52 +36818,12 @@
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",
-      "to": "pact/consumers/sign-mobile/src/sign-service.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-mobile/src/sign-service.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-web-consumer/src/signer-session.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-web-consumer/src/signer-session.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
       "to": "pact/consumers/sign-web-consumer/src/signer-session.consumer.test.ts"
     },
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",
       "to": "pact/consumers/sign-workspace-consumer/src/sender-console.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-workspace-consumer/src/sender-console.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/consumers/sign-workspace-consumer/src/sender-console.consumer.test.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/provider/src/verify.ts"
-    },
-    {
-      "from": "pact/provider/src/verify-sign.ts",
-      "status": "unscoped",
-      "to": "pact/provider/src/verify.ts"
     },
     {
       "from": "pact/provider/src/verify-sign.ts",
