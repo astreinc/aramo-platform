@@ -93,10 +93,11 @@ export const ORG_SECTION_INTRO: Readonly<Record<OrgSectionKey, string>> = {
   domain: 'Prove your organization controls its email domain, and review how people sign in.',
   settings: 'Shared defaults for every Aramo app.',
   microsoft: 'Connect your organization’s Microsoft 365 and choose which Aramo apps and SharePoint sites may use it.',
-  templates: 'Approved documents your apps send. Edits create a new draft version; apps always use the active version.',
-  // ORG-UX-1 §5.5 — plus the responsibility sentence.
+  // TEMPLATES-UX-1 R-10.
+  templates: 'The documents your apps send. Changes stay a draft until an admin approves them.',
+  // ORG-UX-1 §5.5 — plus the responsibility sentence (kept by TEMPLATES-UX-1 D-6).
   gallery:
-    'Ready-made starting points. Adopting one creates a draft in Our templates; nothing is used until you approve it. Your organization is responsible for the content of any template it approves.',
+    'Ready-made templates from Aramo. Adopting one adds a draft to Our templates; nothing is used until an admin approves it. Your organization is responsible for the content of any template it approves.',
   audit: 'Who changed what in your organization.',
 };
 

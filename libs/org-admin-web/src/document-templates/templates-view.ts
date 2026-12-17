@@ -2,13 +2,10 @@ import {
   TEMPLATE_PRODUCT_KEYS,
   orderedProducts,
   templateMasterBadge,
-  templateProductsLine,
   type TemplateLibraryItem,
   type TemplateLibraryView,
   type TemplateProductKey,
   type TemplateSelectionView,
-  type TemplateStatus,
-  type TemplateVersionView,
 } from '@aramo/document-templates-web';
 
 // ORG-UX-1 (Directive v1.0 LOCKED §5, §8.8; handoff rev. Oct 21 §6.8/§6.9) — pure
@@ -76,6 +73,10 @@ export interface GalleryCard {
   readonly state: GalleryState;
   /** TEMPLATE-PRODUCT-1 §6.4 — the default's product tags (the product chips filter on them). */
   readonly products: readonly string[];
+  /** TEMPLATES-UX-1 D-5 — the Aramo default's current version number. */
+  readonly version: number | null;
+  /** TEMPLATES-UX-1 D-5 — who signs it (the current version's signing roles, in order). */
+  readonly signerRoles: readonly string[];
 }
 
 /** The organization's own template of a document type (tenant-wide first), if any. */
@@ -106,6 +107,8 @@ export function buildGalleryCards(library: TemplateLibraryView): GalleryCard[] {
         category: galleryCategoryOf(typeCategory.get(i.document_type_id) ?? null, key),
         state: ours !== null ? { kind: 'in-ours', ourTemplateId: ours.id } : { kind: 'adoptable' },
         products: orderedProducts(i.products ?? []),
+        version: i.current_version_number,
+        signerRoles: i.signer_roles ?? [],
       };
     });
 }
@@ -162,57 +165,160 @@ export function hasLegacySelection(selections: readonly TemplateSelectionView[])
   return selections.some((s) => s.client_id === null && s.legacy_platform === true);
 }
 
-export interface OurTemplateRow {
+// ── TEMPLATES-UX-1 (Directive v1.0 LOCKED 9a3efd9b) — Our templates redesign ────────────────
+// One card per document type; one status pill and one action per row; a details side panel.
+// "In use" is the SELECTION (TenantTemplateSelection: one choice per document type and optional
+// client, shared by every app — §2.3, D-1), never the template's own status.
+
+/** R-2 — the row's one status. */
+export type TemplateUseStatus =
+  /** The selected template of its type (or of its client). */
+  | { readonly kind: 'in-use' }
+  /** Approved, but another template of its type is selected. */
+  | { readonly kind: 'approved' }
+  /** No approved version yet; a draft is open. */
+  | { readonly kind: 'draft'; readonly version: number }
+  /** No approved version and no draft. */
+  | { readonly kind: 'not-active' };
+
+export const USE_STATUS_LABEL: Readonly<Record<TemplateUseStatus['kind'], string>> = {
+  'in-use': 'In use',
+  approved: 'Approved · not in use',
+  draft: 'Draft',
+  'not-active': 'Not active',
+};
+
+export function useStatusLabel(s: TemplateUseStatus): string {
+  return s.kind === 'draft' ? `Draft v${s.version}` : USE_STATUS_LABEL[s.kind];
+}
+
+export interface TemplateCardRow {
   readonly id: string;
   readonly name: string;
+  readonly documentTypeId: string;
   readonly typeName: string;
-  readonly usedIn: string;
-  readonly version: string;
-  readonly status: TemplateStatus;
-  readonly lastApproved: { readonly at: string; readonly by: string | null } | null;
-  /**
-   * TEMPLATE-STUDIO-1 (directive §1.4, §3.4) — the "Create new version" number: set when the
-   * template has an ACTIVE (approved) version and no open draft (null otherwise, including
-   * when the versions could not be read).
-   */
-  readonly newVersion: number | null;
-  /**
-   * TEMPLATE-SYNC-1 S-9 — "Newer version available" / "Withdrawn by Aramo", from the server's
-   * master flag only (null: no badge).
-   */
+  readonly clientId: string | null;
+  readonly source: 'aramo' | 'ours';
+  /** The approved (current) version number, null when none. */
+  readonly approvedVersion: number | null;
+  /** When the current version was approved (the library's updated_at when there is one). */
+  readonly approvedAt: string | null;
+  readonly draft: { readonly version: number; readonly by: string; readonly at: string } | null;
+  readonly products: readonly string[];
+  readonly status: TemplateUseStatus;
+  /** Sign-tagged and approved but not in use: Sign senders can still choose it (R-2). */
+  readonly signCanStillChoose: boolean;
+  /** R-5 — an Aramo update waiting (newer master, not kept). */
+  readonly update: { readonly version: number | null; readonly at: string | null } | null;
   readonly masterBadge: string | null;
+  readonly basedOnAramoVersion: number | null;
+  readonly updatedAt: string;
+}
+
+export interface DocumentTypeGroup {
+  readonly documentTypeId: string;
+  readonly name: string;
+  readonly rows: readonly TemplateCardRow[];
+}
+
+/** Template ids that a selection names (tenant-wide or per client). */
+export function selectedTemplateIds(selections: readonly TemplateSelectionView[]): ReadonlySet<string> {
+  return new Set(selections.map((s) => s.template_id));
 }
 
 /**
- * One row per organization-owned template. "Used in" — TEMPLATE-PRODUCT-1 §6.4: the template's
- * OWN tags (server-written, inherited from the default or its document type) through the shared
- * label map ("ATS · Sign"); "—" when it has none. Version — the current (approved) version, else
- * the latest one. Last approved — the current version's activation.
+ * R-2 / R-4 / R-5 — one row per organization template, from the library alone (no versions
+ * reads): the draft and the Aramo update date come from the library item itself.
  */
-export function buildOurTemplateRows(
-  library: TemplateLibraryView,
-  versionsById: ReadonlyMap<string, readonly TemplateVersionView[]>,
-): OurTemplateRow[] {
+export function buildTemplateCardRows(library: TemplateLibraryView, selections: readonly TemplateSelectionView[]): TemplateCardRow[] {
   const typeName = new Map(library.document_types.map((t) => [t.id, t.name]));
+  const selected = selectedTemplateIds(selections);
   return library.items
     .filter((i) => i.owner_scope === 'TENANT')
     .map((t) => {
-      const versions = versionsById.get(t.id) ?? [];
-      const current = versions.find((v) => v.id === t.current_version_id) ?? null;
-      const latest = versions.reduce<TemplateVersionView | null>((m, v) => (m === null || v.version_number > m.version_number ? v : m), null);
-      const n = t.current_version_number ?? current?.version_number ?? latest?.version_number ?? null;
-      const usedIn = templateProductsLine(t.products ?? []);
+      const approved = t.current_version_id !== null && t.current_version_number !== null ? t.current_version_number : null;
+      const draft = t.draft ?? null;
+      const status: TemplateUseStatus =
+        approved !== null
+          ? selected.has(t.id)
+            ? { kind: 'in-use' }
+            : { kind: 'approved' }
+          : draft !== null
+            ? { kind: 'draft', version: draft.version_number }
+            : { kind: 'not-active' };
+      const products = orderedProducts(t.products ?? []);
+      const m = t.master ?? null;
       return {
         id: t.id,
         name: t.name,
+        documentTypeId: t.document_type_id,
         typeName: typeName.get(t.document_type_id) ?? 'Document',
-        usedIn: usedIn !== '' ? usedIn : '—',
-        version: n === null ? '—' : `v${n}`,
-        status: t.status,
-        lastApproved: current?.activated_at != null ? { at: current.activated_at, by: current.activated_by } : null,
-        newVersion:
-          current?.status === 'ACTIVE' && latest !== null && !versions.some((v) => v.status === 'DRAFT') ? latest.version_number + 1 : null,
-        masterBadge: templateMasterBadge(t.master),
+        clientId: t.client_id,
+        source: m !== null ? 'aramo' : 'ours',
+        approvedVersion: approved,
+        approvedAt: approved !== null ? t.updated_at : null,
+        draft: draft === null ? null : { version: draft.version_number, by: draft.created_by, at: draft.created_at },
+        products,
+        status,
+        signCanStillChoose: status.kind === 'approved' && products.includes('sign'),
+        update: m !== null && m.newer_available ? { version: m.current_version_number, at: m.current_version_activated_at ?? null } : null,
+        masterBadge: templateMasterBadge(m),
+        basedOnAramoVersion: m?.based_on_version_number ?? null,
+        updatedAt: draft !== null && draft.created_at > t.updated_at ? draft.created_at : t.updated_at,
       };
     });
+}
+
+/** A row needs attention: an open draft, or an Aramo update waiting. */
+export function needsAttention(r: TemplateCardRow): boolean {
+  return r.draft !== null || r.update !== null;
+}
+
+export type TemplateSort = 'attention' | 'recent' | 'az';
+
+export function sortRows(rows: readonly TemplateCardRow[], sort: TemplateSort): TemplateCardRow[] {
+  const az = (a: TemplateCardRow, b: TemplateCardRow): number => a.name.localeCompare(b.name);
+  const recent = (a: TemplateCardRow, b: TemplateCardRow): number => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0);
+  if (sort === 'az') return [...rows].sort(az);
+  if (sort === 'recent') return [...rows].sort((a, b) => recent(a, b) || az(a, b));
+  const order = (r: TemplateCardRow): number => (needsAttention(r) ? 0 : r.status.kind === 'in-use' ? 1 : 2);
+  return [...rows].sort((a, b) => order(a) - order(b) || az(a, b));
+}
+
+/** One card per document type (types A–Z), rows sorted within each card. */
+export function groupByDocumentType(rows: readonly TemplateCardRow[], sort: TemplateSort): DocumentTypeGroup[] {
+  const groups = new Map<string, { name: string; rows: TemplateCardRow[] }>();
+  for (const r of rows) {
+    const g = groups.get(r.documentTypeId) ?? { name: r.typeName, rows: [] };
+    g.rows.push(r);
+    groups.set(r.documentTypeId, g);
+  }
+  return [...groups.entries()]
+    .map(([documentTypeId, g]) => ({ documentTypeId, name: g.name, rows: sortRows(g.rows, sort) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface TemplateFilters {
+  readonly documentTypeId: string;
+  readonly product: string;
+  readonly source: '' | 'aramo' | 'ours';
+  readonly status: '' | TemplateUseStatus['kind'];
+}
+
+export const NO_FILTERS: TemplateFilters = { documentTypeId: '', product: '', source: '', status: '' };
+
+export function activeFilterCount(f: TemplateFilters): number {
+  return [f.documentTypeId, f.product, f.source, f.status].filter((v) => v !== '').length;
+}
+
+export function filterRows(rows: readonly TemplateCardRow[], q: string, f: TemplateFilters): TemplateCardRow[] {
+  const query = q.trim().toLowerCase();
+  return rows.filter(
+    (r) =>
+      (query === '' || r.name.toLowerCase().includes(query) || r.typeName.toLowerCase().includes(query)) &&
+      (f.documentTypeId === '' || r.documentTypeId === f.documentTypeId) &&
+      (f.product === '' || r.products.includes(f.product)) &&
+      (f.source === '' || r.source === f.source) &&
+      (f.status === '' || r.status.kind === f.status),
+  );
 }

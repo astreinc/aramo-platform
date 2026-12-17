@@ -10,6 +10,8 @@ export interface TemplateMaster {
   readonly name: string | null;
   readonly current_version_id: string | null;
   readonly current_version_number: number | null;
+  /** TEMPLATES-UX-1 R-5 — when Aramo published its current version (older servers: absent). */
+  readonly current_version_activated_at?: string | null;
   readonly based_on_version_number: number | null;
   readonly newer_available: boolean;
   readonly withdrawn: { readonly notice_at: string; readonly effective_at: string; readonly status: 'PENDING' | 'IN_EFFECT' } | null;

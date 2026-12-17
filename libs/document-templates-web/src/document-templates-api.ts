@@ -298,6 +298,16 @@ export interface TemplateLibraryItem {
   readonly configurable: boolean;
   /** TEMPLATE-SYNC-1 S-3 — the server-computed master of an adopted own template (else null). */
   readonly master?: TemplateMaster | null;
+  /** TEMPLATES-UX-1 R-4 — the open draft of an own template (null: none; absent: older server). */
+  readonly draft?: TemplateLibraryDraft | null;
+  /** TEMPLATES-UX-1 D-5 — the current version's signing role labels, in order (null: none). */
+  readonly signer_roles?: readonly string[] | null;
+}
+
+export interface TemplateLibraryDraft {
+  readonly version_number: number;
+  readonly created_by: string;
+  readonly created_at: string;
 }
 
 export interface TemplateDocumentType {
