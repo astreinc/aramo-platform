@@ -27,14 +27,14 @@ export { TenantEntitlementReader } from './lib/tenant-entitlement-reader.service
 // D-ORG — the backend-authoritative product-availability projection (App Home).
 export {
   ProductAvailabilityService,
-  PRODUCT_KEYS,
+  APP_HOME_PRODUCT_KEYS,
   ATS_ENTRY_PATH,
   ORG_ENTRY_PATH,
   ORG_TEMPLATES_ENTRY_PATH,
   DEFAULT_SIGN_ENTRY_URL,
   signEntryUrl,
   signEntryActivated,
-  type ProductKey,
+  type AppHomeProductKey,
   type ProductAvailability,
   type ProductAvailabilityView,
   type ProductUnavailableReason,

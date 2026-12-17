@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { EntitlementRepository } from '@aramo/entitlement';
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import {
   SOURCE_SYSTEM_ARAMO_ATS,
   type ConfirmVerificationResponse,
@@ -48,7 +48,7 @@ export class IntelligenceVerificationService {
   constructor(
     @Inject(INTELLIGENCE_INTEGRATION_CONFIG) private readonly config: IntelligenceIntegrationConfig,
     private readonly client: IntelligenceClient,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     private readonly records: TalentIntelligenceRepository,
   ) {}
 

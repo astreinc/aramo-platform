@@ -142,6 +142,20 @@ export {
 
 // Enterprise Search GS-2 P1 — the ONE canonical pgvector-capable PG17 test-container image.
 export { ARAMO_POSTGRES_TEST_IMAGE } from './lib/testing/postgres-test-image.js';
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) R-14 — the one shared commerce contract fake (test support only).
+export {
+  COMMERCE_FAKE_TOKENS,
+  InMemoryCommerceService,
+  endSeededGrants,
+  seededGrants,
+  type CommerceCapabilitySource,
+  type CommerceFakeCall,
+  type CommerceFakePort,
+  type FakeCommerceSubscription,
+  type FakeLegalAcceptance,
+  type FakeSubscriptionSeed,
+  type FakeUsageEvent,
+} from './lib/testing/commerce-contract-fake.js';
 // D-7(b) (LOCKED) D-5 (a) — the ONE schema + role seed of the Sign signup integration specs (org-service's Business
 // and Personal signup specs, platform-admin's Personal console spec).
 export {

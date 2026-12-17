@@ -48,7 +48,7 @@ const USER = '01900000-0000-7000-8000-0000000000e2';
 const OTHER = '01900000-0000-7000-8000-0000000000e3';
 
 beforeEach(() => {
-  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN']) process.env[k] = SECRET;
+  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_COMMERCE']) process.env[k] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -154,24 +154,25 @@ describe('the read routes are signed with aramo-org-s2s-v2 for exactly their cal
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
   const ROUTES: Array<[string, readonly string[]]> = [
-    [ORG_USER_BY_ID_PATH, ['ats', 'sign']],
+    [ORG_USER_BY_ID_PATH, ['ats', 'sign', 'commerce']],
     [ORG_USERS_BATCH_PATH, ['ats', 'sign']],
     [ORG_USER_BY_EMAIL_PATH, ['sign']],
-    [ORG_TENANT_BY_ID_PATH, ['ats', 'sign']],
+    [ORG_TENANT_BY_ID_PATH, ['ats', 'sign', 'commerce']],
     [ORG_TENANT_BY_SLUG_PATH, ['ats']],
-    [ORG_MEMBERSHIP_PATH, ['ats', 'sign', 'documents']],
-    [ORG_TENANT_USERS_PATH, ['ats', 'sign']],
-    [ORG_TENANT_SEATS_PATH, ['sign']],
+    [ORG_MEMBERSHIP_PATH, ['ats', 'sign', 'documents', 'commerce']],
+    [ORG_TENANT_USERS_PATH, ['ats', 'sign', 'commerce']],
+    // COMMERCE-OWNER-1 S4a — the Sign seats in use are read by the billing flows, now in commerce-service.
+    [ORG_TENANT_SEATS_PATH, ['commerce']],
     [ORG_VISIBILITY_PATH, ['ats']],
     [ORG_TEAMS_PATH, ['ats']],
     [ORG_ME_PATH, ['ats']],
-    [ORG_ACCOUNT_HOLDERS_PATH, ['platform']],
+    [ORG_ACCOUNT_HOLDERS_PATH, ['commerce']],
     [ORG_TENANT_STATUS_PATH, ['documents', 'ats']],
   ];
 
   it.each(ROUTES)('%s lists %j; a listed caller passes, every other product is 403', (path, callers) => {
     expect(orgS2sRouteCallers(path)).toEqual(callers);
-    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign'] as const) {
+    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign', 'commerce'] as const) {
       const r =
         path === ORG_USERS_BATCH_PATH
           ? asRequest(buildOrgUsersBatchRequest({ baseUrl: 'http://org-service:3005', request: { tenant_id: TENANT, user_ids: [USER] }, caller, secret: SECRET, nowSec: now() }))

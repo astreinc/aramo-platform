@@ -37,7 +37,7 @@ import {
   withInProcessPersonalSignupSignInLinks,
   type PrivacySignInLinks,
 } from '@aramo/identity';
-import { ARAMO_POSTGRES_TEST_IMAGE, applySignupTestSchema } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, InMemoryCommerceService, applySignupTestSchema, seededGrants } from '@aramo/common';
 import {
   InMemoryPersonalSignupRiskState,
   NATIVE_INTEGRITY_CHECK,
@@ -56,6 +56,9 @@ import {
   signOrgServiceRequest,
   type OrgS2sProductCaller,
 } from '@aramo/org-connections';
+
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner's fixture writers (COMMERCE-OWNER-1 S7 R-14, DV-S7-2; ccp-a3-database precedent)
+import { commerceOwnerStates } from '../../../apps/commerce-service/src/testing/commerce-owner-states.js';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
 import {
@@ -207,6 +210,8 @@ const PACT_ORG_S2S_KEYS: Readonly<Record<OrgS2sProductCaller, string>> = {
   documents: 'pact-test-org-s2s-key-documents',
   auth: 'pact-test-org-s2s-key-auth',
   platform: 'pact-test-org-s2s-key-platform',
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) F-5 — org-service boots only with every caller key set.
+  commerce: 'pact-test-org-s2s-key-commerce',
 };
 const PACT_ORG_S2S_PRODUCT_CALLERS = Object.keys(PACT_ORG_S2S_KEYS) as OrgS2sProductCaller[];
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — consumers auth-service and
@@ -224,7 +229,8 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // identity read contracts (GET users/by-id, users/by-email, tenants/by-id, tenants/by-slug,
 // memberships, tenants/users, tenants/seats, tenants/idp-policy, visibility, teams, me, account-holders; POST
 // users/batch; ats-service's GET tenants/status for the write freeze). ats-service, sign-service and
-// documents-service interactions join their existing pact files; platform-admin's are a new file.
+// documents-service interactions join their existing pact files; commerce-service's account-holders read is its own
+// file (COMMERCE-OWNER-1 S6; formerly platform-admin's).
 // RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape is registered with
 // its provider verifier): OrgUserV1 { user_id, tenant_id, email, display_name, is_active,
 // deactivated_at } · OrgUserByEmailV1 { user_id, is_active } (users/by-email — DV-4 narrowed per PO ruling
@@ -243,6 +249,21 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // 404 NOT_FOUND details.reason user_not_found / tenant_not_found / membership_not_found. All from the
 // identity + entitlement migrations listed above (no new migration).
 const PLATFORM_ADMIN_ORG_PACT = resolve(ROOT, 'pact/pacts/platform-admin-aramo-org-service.json');
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) S6 — the account-holders read (the legal-change-notice CLI moved from platform-admin
+// to commerce-service; caller commerce): a new pact file, same OrgAccountHoldersPageV1 shape, same state.
+const COMMERCE_ORG_PACT = resolve(ROOT, 'pact/pacts/commerce-service-aramo-org-service.json');
+
+/**
+ * COMMERCE-OWNER-1 (LOCKED bddec0fe) S7 (R-14, DV-S7-2) — org-service's commerce contracts (plan access, seat limits,
+ * legal acceptances, billing regions) answered by the shared commerce fake: plan reads see the grants the owner's
+ * fixture writers (commerceOwnerStates) made in the verifier's database (seededGrants, DATABASE_URL at call time).
+ */
+function withOrgCommerceFake<B extends { overrideProvider(token: unknown): { useValue(value: unknown): B } }>(builder: B): B {
+  const fake = new InMemoryCommerceService(null, undefined, seededGrants());
+  let b = builder;
+  for (const x of fake.bindings(['planAccess', 'seatLimits', 'legalAcceptances', 'billingRegions'])) b = b.overrideProvider(x.provide).useValue(x.useValue);
+  return b;
+}
 const DIR_OWNER_ID = '00000000-0000-7000-8000-0d1e00000001';
 const DIR_REPORT_ID = '00000000-0000-7000-8000-0d1e00000002';
 const DIR_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0d1e00000011';
@@ -277,8 +298,8 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // (pact/consumers/org-platform-commands) → the operator console's organization commands (caller platform), in
 // platform-admin's existing aramo-org-service pact file. RETURNED SHAPES REGISTERED HERE (engineering law: a new
 // route's returned shape is registered with its provider verifier): OrgOwnerInviteRecordedV1 { tenant_id,
-// recorded } · OrgTenantLifecycleResultV1 { tenant_id, from, to, changed }; the other twelve command answers
-// (OrgCommercialRoleChangeApplyResultV1, OrgPlatformOwnerBootstrapResultV1, OrgTenantProvisionResultV1,
+// recorded } · OrgTenantLifecycleResultV1 { tenant_id, from, to, changed }; the other command answers
+// (OrgPlatformOwnerBootstrapResultV1 and OrgCommercialRoleChangeApplyResultV1 retired in COMMERCE-OWNER-1 S6 / S4d; OrgTenantProvisionResultV1,
 // OrgTenantDeactivatedV1, OrgTenantSubdomainV1, OrgUserCreatedV1, OrgDomainClaimOperatorViewV1, the
 // reject-cross-tenant 409) are documented in openapi/org.yaml and shape-checked by the client
 // (isOrg*V1). Both interactions reuse the state 'an organization with branding and an owner exists' (an
@@ -313,10 +334,8 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // { user_id, active, account_email, idp_permitted } (same state, read-only). Consumer sign-service
 // (org-identity-reads, PO ruling 2026-12-15): POST users/verified-by-email → OrgVerifiedByEmailV1
 // { match: { user_id, tenant_id } | null } (the directory state; auth-service's link evidence is the fake
-// VERIFIED_EMAIL_SIGN_IN_LINKS below). Consumer sign-service (org-identity-reads, PO ruling 2026-12-15, the Sign API
-// token plan check): GET tenants/capabilities → OrgTenantCapabilitiesV1 { tenant_id, capabilities[] } (the directory
-// state; the entitlement rows from the entitlement migrations listed above, no new migration). RETURNED SHAPES
-// REGISTERED HERE. The sign-in link tables leave the
+// VERIFIED_EMAIL_SIGN_IN_LINKS below). GET tenants/capabilities (OrgTenantCapabilitiesV1) is retired:
+// COMMERCE-OWNER-1 F-7 moved the Sign API token plan check to commerce-service. RETURNED SHAPES REGISTERED HERE. The sign-in link tables leave the
 // identity schema (auth_storage, migration 20261215140000); org-service reads none of them.
 const SIGN_IN_OWNER_ID = '00000000-0000-7000-8000-05190000e001';
 const SIGN_IN_MEMBER_ID = '00000000-0000-7000-8000-05190000e002';
@@ -438,11 +457,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
          VALUES ($1, 'Ada Personal', 'PERSONAL', 'ACTIVE', false, NOW()) ON CONFLICT (id) DO NOTHING`,
         [PRV_TENANT_ID],
       );
-      await c.query(
-        `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-         VALUES ($1::uuid, 'core', 'PROVISIONING') ON CONFLICT DO NOTHING`,
-        [PRV_TENANT_ID],
-      );
+      await commerceOwnerStates(c).grantCapabilities(PRV_TENANT_ID, ['core']);
       await seedAtsWebUser(c, { id: PRV_HOLDER_ID, email: PRV_HOLDER_EMAIL, displayName: 'Ada Privacy', tenantId: PRV_TENANT_ID });
       await c.query(
         `INSERT INTO identity."UserTenantMembership" (id, user_id, tenant_id, is_active, invite_status, updated_at)
@@ -493,7 +508,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
 
     // Every interaction starts from an empty organization floor (the identity rows the states
     // seed); entitlements seeded in beforeAll persist, and the verifier tenant's 'ats' + 'core'
-    // grants are restored here (the tenants/capabilities state narrows the tenant to core + sign).
+    // grants are restored here (the directory state narrows the tenant to core + sign).
     async function resetAllRows(c: Client): Promise<void> {
       await resetOrgAdminRows(c);
       await grantBaselineCapabilities(c);
@@ -503,13 +518,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // (every other organization controller, @RequireCapability('core')) capabilities so the
     // verifier tenant traverses EntitlementGuard — the same rows verify-api.ts seeds.
     async function grantBaselineCapabilities(c: Client): Promise<void> {
-      for (const capability of ['ats', 'core']) {
-        await c.query(
-          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-           VALUES ($1::uuid, $2, 'PROVISIONING') ON CONFLICT DO NOTHING`,
-          [PACT_TENANT_ID, capability],
-        );
-      }
+      await commerceOwnerStates(c).grantCapabilities(PACT_TENANT_ID, ['ats', 'core']);
     }
 
     beforeAll(async () => {
@@ -647,9 +656,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         emailMatches: async (q) => ({ user_ids: q.email.trim().toLowerCase() === 'ada.directory@astre.example' ? q.user_ids.filter((u) => u === DIR_OWNER_ID) : [] }),
       };
 
-      module = await Test.createTestingModule({
-        imports: [AppModule],
-      })
+      module = await withOrgCommerceFake(
+        Test.createTestingModule({
+          imports: [AppModule],
+        }),
+      )
         .overrideProvider(PRIVACY_SIGN_IN_LINKS)
         .useValue(fakeSignInLinks)
         .overrideProvider(PLATFORM_USER_SIGN_IN_LINKS)
@@ -864,14 +875,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_OWNER_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_OWNER_ID });
           await seedAtsWebTeamMembership(c, { id: DIR_TEAM_REPORT_MEMBER_ID, teamId: DIR_TEAM_ID, userId: DIR_REPORT_ID });
           await seedAtsWebManagementEdge(c, { id: DIR_EDGE_ID, managerUserId: DIR_OWNER_ID, reportUserId: DIR_REPORT_ID });
-          // PO ruling 2026-12-15 — tenants/capabilities (the Sign API token plan check): exactly core + sign
-          // granted (the baseline 'ats' grant is withdrawn here and restored by the next resetAllRows).
-          await c.query(`DELETE FROM entitlement."TenantEntitlement" WHERE tenant_id = $1::uuid AND capability = 'ats'`, [PACT_TENANT_ID]);
-          await c.query(
-            `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-             VALUES ($1::uuid, 'core', 'PROVISIONING'), ($1::uuid, 'sign', 'PROVISIONING') ON CONFLICT DO NOTHING`,
-            [PACT_TENANT_ID],
-          );
+          // Exactly core + sign granted (the baseline 'ats' grant is withdrawn here and restored by the next
+          // resetAllRows). Kept from the retired tenants/capabilities interaction (COMMERCE-OWNER-1 F-7) so the
+          // state's other interactions see the tenant unchanged.
+          await commerceOwnerStates(c).withdrawCapability(PACT_TENANT_ID, 'ats');
+          await commerceOwnerStates(c).grantCapabilities(PACT_TENANT_ID, ['core', 'sign']);
         });
       },
 
@@ -1310,7 +1318,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT, PLATFORM_ADMIN_ORG_PACT],
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT, PLATFORM_ADMIN_ORG_PACT, COMMERCE_ORG_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',
@@ -1444,7 +1452,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         removeForUser: async (q) => ({ user_id: q.user_id, external_identities: 0, external_identity_idps: 0, pending_links: 0 }),
         facts: async (q) => ({ user_id: q.user_id, cognito_sub: null, links: 0, shared_identity_users: 0 }),
       };
-      module = await withInProcessPersonalSignupSignInLinks(Test.createTestingModule({ imports: [AppModule] }))
+      module = await withInProcessPersonalSignupSignInLinks(withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] })))
         .overrideProvider(PRIVACY_SIGN_IN_LINKS)
         .useValue(noSignInLinks)
         .overrideProvider(PLATFORM_USER_SIGN_IN_LINKS)

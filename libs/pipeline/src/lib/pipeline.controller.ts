@@ -23,7 +23,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { CreatePipelineRequestDto } from './dto/create-pipeline-request.dto.js';
 import type { PipelineStatusHistoryView } from './dto/pipeline-status-history.view.js';

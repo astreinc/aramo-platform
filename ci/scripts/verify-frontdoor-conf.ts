@@ -269,7 +269,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
   const { constantsSrc, template, compose, nginxConf } = inputs;
   // (w) FRONTDOOR-RESOLVE-1 (LOCKED 7e086818) — nginx re-resolves every backend through
   // Docker DNS, so a recreated container's new IP is picked up without a reload: exactly
-  // the six upstream groups (Phase 3 LOCKED R-1 adds aramo_org, documents R-1 aramo_documents), each `zone` +
+  // the seven upstream groups (Phase 3 LOCKED R-1 adds aramo_org, documents R-1 aramo_documents,
+  // COMMERCE-OWNER-1 R-1 aramo_commerce), each `zone` +
   // `server <svc>:<port> resolve;`, the Docker DNS
   // resolver at http level, every proxy_pass targeting a group (no literal host:port, no
   // URI part), and the exact nginx image pin (`resolve` needs open-source nginx >= 1.27.3).
@@ -282,6 +283,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
       ['aramo_org', 'org-service:3005'],
       // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 / R-7 — the sixth group.
       ['aramo_documents', 'documents-service:3006'],
+      // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / S1 — the seventh group (its locations land in S4, R-6).
+      ['aramo_commerce', 'commerce-service:3007'],
     ];
     const declared = [...template.matchAll(/^upstream\s+([A-Za-z0-9_]+)\s*\{([^}]*)\}/gm)];
     const names = declared.map((m) => m[1]).sort();
@@ -412,7 +415,7 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     // Aramo-Sign-Public-API-Phase-1-Directive-v1_0-LOCKED R-9 — the Sign API and its OAuth endpoints.
     ['/v1/sign/oauth/', 'aramo_sign'],
     ['/v1/sign/api/', 'aramo_sign'],
-    ['/v1/sign/billing/', 'aramo_sign'],
+    ['/v1/sign/billing/', 'aramo_commerce'], // COMMERCE-OWNER-1 S4a (R-6) — the billing routes and webhooks are commerce-service's
     // Aramo Sign 1.14 — the Stripe Connect webhook (session-less; signature-verified).
     ['/v1/sign/payments/webhook/', 'aramo_sign'],
     // Remaining-Work Directive §3 B1 — the Meta WhatsApp webhook and the Stripe Identity webhook;

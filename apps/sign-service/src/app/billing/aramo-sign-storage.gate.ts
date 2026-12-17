@@ -1,7 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { StorageAccountingPort } from '@aramo/sign';
-import { CapacityService, SIGN_PRODUCT_KEY, STORAGE_CAPACITY_KEY } from '@aramo/subscription';
+import {
+  STORAGE_CAPACITY_KEY,
+  SIGN_PRODUCT_KEY,
+  COMMERCE_CAPACITY,
+  type CommerceCapacity,
+} from '@aramo/commerce-contracts';
 
 // Commercial Plans Amendment A1 — the tenant storage allocation at the upload
 // seam ("unlimited signing is not unlimited storage"). Uploads reserve their
@@ -15,7 +20,7 @@ export function storageRef(source_object_key: string): string {
 
 @Injectable()
 export class AramoSignStorageGate implements StorageAccountingPort {
-  constructor(private readonly capacity: CapacityService) {}
+  constructor(@Inject(COMMERCE_CAPACITY) private readonly capacity: CommerceCapacity) {}
 
   async reserveUpload(tenant_id: string, source_object_key: string, bytes: number, requestId: string): Promise<void> {
     const r = await this.capacity.reserve({ tenant_id, product_key: SIGN_PRODUCT_KEY, capacity_key: STORAGE_CAPACITY_KEY, ref: storageRef(source_object_key), quantity: bytes });

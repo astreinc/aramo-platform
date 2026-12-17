@@ -61,8 +61,6 @@ import {
   ORG_PRIVACY_TRANSITION_PATH,
 } from './privacy-requests-contract.js';
 import {
-  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
-  ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH,
   ORG_DOMAIN_CLAIM_PROMOTE_PATH,
   ORG_DOMAIN_CLAIM_RELEASE_PATH,
   ORG_DOMAIN_EXCEPTION_GRANT_PATH,
@@ -93,7 +91,6 @@ import {
   ORG_PLATFORM_PERSONAL_INVITE_ISSUE_PATH,
 } from './platform-console-contract.js';
 import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
-import { ORG_TENANT_CAPABILITIES_PATH } from './tenant-capabilities-contract.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED A2-1 — who may call each
 // internal route of the organization S2S family. The verifying guard (org-service OrgS2sRequestGuard,
@@ -142,10 +139,17 @@ import { ORG_TENANT_CAPABILITIES_PATH } from './tenant-capabilities-contract.js'
 //   D-7(b) S4b part 2     sign-in/link-attach-policy: auth (proven account linking's organization facts);
 //                         users/verified-by-email: sign ONLY (PO ruling 2026-12-15, the verified-email lookup
 //                         of guest saved marks and signer reuse values)
-//   D-7(b) R-3 + D-4      tenants/capabilities: sign ONLY (PO ruling 2026-12-15: the Sign API / MCP token plan
-//                         check — a token has no user, so the R-1 resolver does not fit; replaces SU-DV-1)
-//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): commercial role-change
-//                         apply + platform-owner bootstrap (PO ruling H2; the bootstrap CLI signs as platform),
+//   COMMERCE-OWNER-1 S4a  commerce (the Sign billing flows moved from sign-service, R-6): authorization (the
+//                         billing routes' JwtAuthGuard), users by id, tenants by id, memberships, tenant roster
+//                         (in-app purchase), seats (moved: commerce ONLY), roles/replace (the subscribing-owner
+//                         activation; moved from sign, policy ORG_ROLES_REPLACE_CALLER_POLICY_V1.commerce),
+//                         tenants/billing-region/lock (moved: commerce ONLY); S4d (D-3): roles/replace also carries
+//                         the governed CCP platform role change (governed platform mode, policy
+//                         ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce)
+//   (retired)             tenants/capabilities — COMMERCE-OWNER-1 F-7 moved the Sign API / MCP token plan check
+//                         to commerce-service (GET /internal/commerce/tenants/capabilities)
+//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception) — the platform-owner
+//                         bootstrap (COMMERCE-OWNER-1 S6) and the commercial role-change apply (S4d, D-3) are retired:
 //                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
 //                         create, the audited cross-tenant invite refusal, domain-claim release / promote /
 //                         exception grant / revoke; roles/replace gains `platform` (operator invite reconcile)
@@ -153,6 +157,8 @@ import { ORG_TENANT_CAPABILITIES_PATH } from './tenant-capabilities-contract.js'
 //                         typed divergence PU-DV-1): platform/me, tenants list / detail / audit / domain / owner-invite,
 //                         dashboard, tenants and users batch, the operator roster, the provisioning and invite pre-checks,
 //                         the Personal review evidence and the Personal pilot invite issue (ORG_PLATFORM_CONSOLE_PATHS)
+//                         — COMMERCE-OWNER-1 S4c: users batch and the operator roster also take commerce (the CCP
+//                         console's services moved there)
 export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCaller[]>> = {
   [ORG_MICROSOFT_TOKEN_PATH]: ['sign'],
   [ORG_MICROSOFT_CONNECTION_PATH]: ['sign'],
@@ -161,21 +167,21 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_AUDIT_EVENTS_PATH]: ['documents', 'ats', 'auth', 'sign'],
   [ORG_TENANT_BRANDING_PATH]: ['ats', 'sign', 'documents'],
   [ATS_AUDIT_FINANCIALS_PATH]: ['org'],
-  [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign'],
-  [ORG_USER_BY_ID_PATH]: ['ats', 'sign'],
+  [ORG_EFFECTIVE_AUTHORIZATION_PATH]: ['ats', 'auth', 'documents', 'platform', 'sign', 'commerce'],
+  [ORG_USER_BY_ID_PATH]: ['ats', 'sign', 'commerce'],
   [ORG_USERS_BATCH_PATH]: ['ats', 'sign'],
   [ORG_USER_BY_EMAIL_PATH]: ['sign'],
-  [ORG_TENANT_BY_ID_PATH]: ['ats', 'sign'],
+  [ORG_TENANT_BY_ID_PATH]: ['ats', 'sign', 'commerce'],
   [ORG_TENANT_BY_SLUG_PATH]: ['ats'],
-  [ORG_MEMBERSHIP_PATH]: ['ats', 'sign', 'documents'],
-  [ORG_TENANT_USERS_PATH]: ['ats', 'sign'],
-  [ORG_TENANT_SEATS_PATH]: ['sign'],
+  [ORG_MEMBERSHIP_PATH]: ['ats', 'sign', 'documents', 'commerce'],
+  [ORG_TENANT_USERS_PATH]: ['ats', 'sign', 'commerce'],
+  [ORG_TENANT_SEATS_PATH]: ['commerce'],
   [ORG_TENANT_IDP_POLICY_PATH]: ['sign'],
   [ORG_VISIBILITY_PATH]: ['ats'],
   [ORG_TEAMS_PATH]: ['ats'],
   [ORG_ME_PATH]: ['ats'],
-  [ORG_ACCOUNT_HOLDERS_PATH]: ['platform'],
-  [ORG_ROLES_REPLACE_PATH]: ['sign', 'platform'],
+  [ORG_ACCOUNT_HOLDERS_PATH]: ['commerce'],
+  [ORG_ROLES_REPLACE_PATH]: ['commerce', 'platform'],
   [ORG_SIGN_CUSTOM_ROLES_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH]: ['sign'],
@@ -183,7 +189,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_CUSTOM_ROLE_DELETE_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH]: ['sign'],
-  [ORG_TENANT_BILLING_REGION_LOCK_PATH]: ['sign'],
+  [ORG_TENANT_BILLING_REGION_LOCK_PATH]: ['commerce'],
   [ORG_SIGN_IN_USER_BY_ID_PATH]: ['auth'],
   [ORG_SIGN_IN_USER_BY_EMAIL_PATH]: ['auth'],
   [ORG_SIGN_IN_TENANTS_PATH]: ['auth'],
@@ -192,7 +198,6 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_SIGN_IN_IDP_POLICY_PATH]: ['auth'],
   [ORG_SIGN_IN_LINK_ATTACH_POLICY_PATH]: ['auth'],
   [ORG_USERS_VERIFIED_BY_EMAIL_PATH]: ['sign'],
-  [ORG_TENANT_CAPABILITIES_PATH]: ['sign'],
   [ORG_INVITATIONS_ACTIVATE_ACCEPTED_PATH]: ['auth'],
   [ORG_TENANT_STATUS_TRANSITION_PATH]: ['auth'],
   [ORG_PRIVACY_CREATE_PATH]: ['sign', 'platform'],
@@ -214,8 +219,6 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
   [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign', 'ats'],
   [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
-  [ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH]: ['platform'],
-  [ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH]: ['platform'],
   [ORG_TENANT_PROVISION_PATH]: ['platform'],
   [ORG_TENANT_DEACTIVATE_PATH]: ['platform'],
   [ORG_TENANT_LIFECYCLE_PATH]: ['platform'],
@@ -235,8 +238,10 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PLATFORM_TENANT_DOMAIN_PATH]: ['platform'],
   [ORG_PLATFORM_TENANT_OWNER_INVITE_PATH]: ['platform'],
   [ORG_PLATFORM_TENANTS_BATCH_PATH]: ['platform'],
-  [ORG_PLATFORM_USERS_BATCH_PATH]: ['platform'],
-  [ORG_PLATFORM_OPERATORS_PATH]: ['platform'],
+  // COMMERCE-OWNER-1 S4c (R-7) — the CCP console's services run in commerce-service: user names (decoration, the
+  // audit export) and the live operator roster (approval eligibility, the roster read).
+  [ORG_PLATFORM_USERS_BATCH_PATH]: ['platform', 'commerce'],
+  [ORG_PLATFORM_OPERATORS_PATH]: ['platform', 'commerce'],
   [ORG_PLATFORM_PROVISION_PRECHECK_PATH]: ['platform'],
   [ORG_PLATFORM_INVITE_PRECHECK_PATH]: ['platform'],
   [ORG_PLATFORM_PERSONAL_REVIEW_EVIDENCE_PATH]: ['platform'],

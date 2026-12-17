@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Mobile (W7) — sender draft contracts END TO END over HTTP (real
 // AppModule, real migrations, real RBAC, RS256 browser and native tokens):
@@ -148,6 +148,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile sende
     process.env['AUTH_AUDIENCE'] = AUDIENCE;
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useBodyParser('json', { limit: '36mb' });
@@ -158,6 +160,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile sende
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {

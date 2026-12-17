@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { SubmittalModule } from '@aramo/submittal';
 
 import { TalentJourneyAuditController } from './talent-journey-audit.controller.js';
@@ -12,7 +12,7 @@ import { TalentJourneyAuditService } from './talent-journey-audit.service.js';
 //                       TalentSubmittalEventRepository (immutable transition timeline)
 // Read-only: no new repository, no new event authority, no migration.
 @Module({
-  imports: [AuthModule, EntitlementModule, SubmittalModule],
+  imports: [AuthModule, CommercePlanAccessModule, SubmittalModule],
   controllers: [TalentJourneyAuditController],
   providers: [TalentJourneyAuditService],
 })

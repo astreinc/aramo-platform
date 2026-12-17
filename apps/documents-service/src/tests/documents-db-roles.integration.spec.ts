@@ -184,4 +184,33 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('documents-service
     expect(await code(owner.query(ROLES_SQL))).toBe('ok');
     expect(await code(docs.query(`SELECT 1 FROM identity."Role" LIMIT 1`))).toBe('ok');
   });
+
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-13 / S6 — the same release-order switch for the commerce schemas: with
+  // aramo.commerce_owner_only on, entitlement, subscription and metering leave every role but aramo_commerce_rw
+  // (ats, sign, auth — the recon's iii-3 over-grant —, platform, org and documents), PUBLIC included, and the
+  // postcondition (which raises on any other holder) passes on the converged database.
+  it('(7) COMMERCE-OWNER-1 S6 — the commerce owner-only gate revokes entitlement / subscription / metering from every role but commerce', async () => {
+    await owner.query(`SET aramo.commerce_owner_only = 'on'`);
+    expect(await code(owner.query(ROLES_SQL))).toBe('ok');
+    expect(await code(docs.query(`SELECT 1 FROM entitlement."TenantEntitlement" LIMIT 1`))).toBe('42501');
+    const usage = async (role: string, schema: string): Promise<boolean> =>
+      (await owner.query(`SELECT has_schema_privilege($1, $2, 'USAGE') AS u`, [role, schema])).rows[0].u as boolean;
+    for (const schema of ['entitlement', 'subscription', 'metering']) {
+      for (const role of ['aramo_ats_rw', 'aramo_sign_rw', 'aramo_auth_rw', 'aramo_platform_rw', 'aramo_org_rw', 'aramo_documents_rw', 'public']) {
+        expect(await usage(role, schema), `${role} ${schema}`).toBe(false);
+      }
+      expect(await usage('aramo_commerce_rw', schema), schema).toBe(true);
+    }
+    // The postcondition is live: a stray grant to another role makes the script raise.
+    await owner.query('GRANT USAGE ON SCHEMA metering TO aramo_documents_rw');
+    await expect(owner.query(ROLES_SQL)).resolves.toBeDefined(); // the plan converges the stray grant away first
+    expect(await usage('aramo_documents_rw', 'metering')).toBe(false);
+    await owner.query(`CREATE ROLE iso_stray NOLOGIN`);
+    await owner.query('GRANT USAGE ON SCHEMA subscription TO iso_stray');
+    await expect(owner.query(ROLES_SQL)).rejects.toThrow(/iso_stray holds a privilege in schema subscription/);
+    await owner.query('REVOKE USAGE ON SCHEMA subscription FROM iso_stray');
+    await owner.query('DROP ROLE iso_stray');
+    await owner.query('RESET aramo.commerce_owner_only');
+    expect(await code(owner.query(ROLES_SQL))).toBe('ok');
+  });
 });

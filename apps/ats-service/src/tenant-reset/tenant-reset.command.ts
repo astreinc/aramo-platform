@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 
 import { Logger } from '@nestjs/common';
 import { Client } from 'pg';
+import { COMMERCE_USAGE_TIMEOUT_MS, CommerceTransport, CommerceUsageClient } from '@aramo/commerce-contracts';
 import { OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
 import {
   TenantResetService,
@@ -10,6 +11,7 @@ import {
   FileArchiveSink,
   type PgExec,
   type TenantResetOrgDirectory,
+  type TenantResetUsageDirectory,
   type ResetOptions,
   type ResetReport,
 } from '@aramo/tenant-reset';
@@ -168,7 +170,14 @@ async function main(): Promise<void> {
   const org: TenantResetOrgDirectory = {
     tenantExists: async (tenantId) => (await directory.tenant({ tenant_id: tenantId }, 'tenant-reset')) !== null,
   };
-  const svc = new TenantResetService(store, new FileArchiveSink(), org);
+  // COMMERCE-OWNER-1 (LOCKED) S5 / F-2 — metering."UsageEvent" is commerce's: the retained-usage PRESERVE count is
+  // commerce's usage summary (aramo-commerce-s2s-v1, caller ats; COMMERCE_SERVICE_URL + COMMERCE_S2S_KEY_ATS from the
+  // container). Unreachable ⇒ the run refuses (fail closed) before any delete.
+  const commerceUsage = new CommerceUsageClient(new CommerceTransport({ caller: 'ats', timeoutMs: COMMERCE_USAGE_TIMEOUT_MS }));
+  const usage: TenantResetUsageDirectory = {
+    retainedUsage: async (tenantId, asOf) => (await commerceUsage.summary(tenantId, asOf)).retained_count,
+  };
+  const svc = new TenantResetService(store, new FileArchiveSink(), org, usage);
 
   const opts: ResetOptions = {
     tenantId: args.tenantId,

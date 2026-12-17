@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError, LOCK_TIMEOUT_SQL, LOCKED_TX_OPTIONS, rethrowTransactionConflict } from '@aramo/common';
 import { insertActivityInTx } from '@aramo/activity';
-import { recordUsage } from '@aramo/metering';
+import { recordAtsUsage } from '@aramo/usage-outbox';
 import {
   insertPolicyDecisionRecordInTx,
   type InsertPolicyDecisionRecordInput,
@@ -169,7 +169,8 @@ export interface CurrentStage {
 //        b. INSERT PipelineStatusHistory (from / to / changed_by / note).
 //        c. INSERT activity."Activity" (insertActivityInTx — cross-schema
 //           $executeRaw composed into the same tx).
-//        d. recordUsage(tx, { event_type: 'pipeline.state_transition' }) — metering.
+//        d. recordAtsUsage(tx, { event_type: 'pipeline.state_transition', event_id: history.id }) —
+//           the ATS usage outbox (COMMERCE-OWNER-1 S5; commerce owns metering).
 //        e. INSERT pipeline."OutboxEvent" ('pipeline.state_transition', L2-B),
 //           drained by libs/outbox-publisher.
 //   6. Return the updated PipelineView (the controller projects it).
@@ -881,8 +882,8 @@ export class PipelineRepository {
     // preserves Ruling 6 atomicity AND allows the over-capacity guard to
     // throw mid-tx).
     //
-    // The activity + metering writes go through insertActivityInTx /
-    // recordUsage (cross-schema $executeRaw) so they share the SAME
+    // The activity + usage-outbox writes go through insertActivityInTx /
+    // recordAtsUsage (cross-schema $executeRaw) so they share the SAME
     // Prisma client / transaction scope as the pipeline-internal writes.
     // Same DB, same tx — Ruling 6 atomicity.
     const subject_id = args.id;
@@ -1072,9 +1073,11 @@ export class PipelineRepository {
         });
         // 4d — INSERT metering."UsageEvent" (cross-schema raw insert).
         //      First ATS-domain metered event (Ruling 4).
-        await recordUsage(tx, {
+        // COMMERCE-OWNER-1 S5 (R-8) — usage into the ATS outbox (same tx), one per hop, keyed on the history row.
+        await recordAtsUsage(tx, {
           tenant_id,
           event_type: 'pipeline.state_transition',
+          event_id: history.id,
         });
         // 4e — INSERT pipeline."OutboxEvent" (Lane 2 / L2-B) in the SAME tx, so a
         // rolled-back transition leaves NO orphan event. Drained by outbox-publisher.
@@ -1474,7 +1477,8 @@ export class PipelineRepository {
         notes: correctionNote,
         created_by_id: args.changed_by_id,
       });
-      await recordUsage(tx, { tenant_id, event_type: 'pipeline.state_transition' });
+      // COMMERCE-OWNER-1 S5 (R-8) — usage into the ATS outbox (same tx), keyed on the history row.
+      await recordAtsUsage(tx, { tenant_id, event_type: 'pipeline.state_transition', event_id: history.id });
       await tx.outboxEvent.create({
         data: {
           tenant_id,

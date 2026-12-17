@@ -2,9 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-import { priceFigure } from '../lib/billing/billing-finance-report.service.js';
 import {
+  priceFigure,
   CONTRACT_TERMS_BLOCK_KEYS,
   CONTRACT_TERMS_KEYS,
   FINANCE_AMOUNT_WITHHELD,
@@ -23,12 +22,15 @@ import {
   withholdContractTermsDeep,
   withholdProviderText,
   type FinanceReader,
-} from '../lib/billing/finance-amount-withholding.js';
-import { BILLING_COMMAND_KINDS } from '../lib/billing/billing-provider-command.js';
-import { buildAuditCsv } from '../lib/commercial/commercial-audit-export.service.js';
-import type { CommercialAuditEventRow } from '../lib/commercial/commercial-audit.repository.js';
-import { COMMERCIAL_ACTION_TYPES, CommercialPayloadError, validatePayload, type CommercialActionType } from '../lib/commercial/commercial-change-request.js';
-import type { PlanVersionContent } from '../lib/plan-version.js';
+  BILLING_COMMAND_KINDS,
+  buildAuditCsv,
+  type CommercialAuditEventRow,
+  COMMERCIAL_ACTION_TYPES,
+  CommercialPayloadError,
+  validatePayload,
+  type CommercialActionType,
+  type PlanVersionContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-R3-W — Architect rulings W-1 / W-2 / W-3 (CCP-UI v1.2 Finance visibility, 2026-10-25) and
 // the TD-MERGE-43 residual (C4 refusal detail with provider text). The pure halves, no database:

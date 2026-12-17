@@ -9,10 +9,11 @@ import {
   ORG_S2S_KEY_ENV,
   OrgCommandRefusedError,
   OrgCommandUnavailableError,
+  OrgIdentityDirectoryHttpClient,
   OrgPlatformConsoleHttpClient,
   type OrgS2sCaller,
 } from '@aramo/org-connections';
-import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/subscription';
+import type { CommercialOrgDirectory } from '@aramo/commerce-contracts';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -20,9 +21,12 @@ import { exportSPKI, generateKeyPair } from 'jose';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: commerce-service's commercial directory over the org wire (COMMERCE-OWNER-1 S7)
+import { commerceCommercialOrgDirectory } from '../../../commerce-service/src/app/org/commerce-org-directory.module.js';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-6 + D-7 (a) — ONE org-service DB-backed spec for
 // the operator console's organization reads, against real Postgres 17 with every repo migration applied, over HTTP
@@ -33,7 +37,7 @@ import { ConfigurableTestResolver } from './support/test-auth-harness.js';
 //       inactive membership or user excluded; the role keys and every scope of the active roles);
 //   (3) the provisioning pre-check answers its first refusal re-raised (a taken name; a registered owner email, details
 //       {}); a clean request passes and writes nothing;
-//   (4) org-service's own COMMERCIAL_ORG_DIRECTORY binding answers the same tenants, users and roster in-process;
+//   (4) commerce-service's commercial directory (over this org wire, caller `commerce`) answers the same tenants, users and roster;
 //   (5) any other caller is refused (the client, signed with another key, fails closed).
 // CI runs it (ARAMO_RUN_INTEGRATION=1); never against production.
 
@@ -66,6 +70,8 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-pc-itest-key-documents',
   auth: 'd7b-pc-itest-key-auth',
   platform: 'd7b-pc-itest-key-platform',
+  // COMMERCE-OWNER-1 S6b — commerce-service is an org caller (roles/replace, region-lock, account holders).
+  commerce: 'd7b-pc-itest-key-commerce',
   org: 'd7b-pc-itest-org-to-ats-key',
 };
 
@@ -146,7 +152,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(resolver).compile();
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(resolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -200,8 +206,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     expect((await owner.query<{ n: number }>(`SELECT count(*)::int AS n FROM identity."Tenant"`)).rows[0]?.n).toBe(before);
   });
 
-  it("(4) org-service's own commercial directory answers the same rows in-process", async () => {
-    const dir = module.get<CommercialOrgDirectory>(COMMERCIAL_ORG_DIRECTORY, { strict: false });
+  // COMMERCE-OWNER-1 S6b/S7 — the commercial directory is commerce-service's (CommerceOrgDirectoryModule), reading
+  // org-service over the signed wire as caller `commerce`; org-service no longer binds one in-process.
+  it("(4) commerce-service's commercial directory answers the same rows over org-service's signed wire", async () => {
+    const env = { ORG_SERVICE_URL: base, [ORG_S2S_KEY_ENV.commerce]: KEYS.commerce } as NodeJS.ProcessEnv;
+    const dir: CommercialOrgDirectory = commerceCommercialOrgDirectory(
+      new OrgIdentityDirectoryHttpClient({ caller: 'commerce', env }),
+      new OrgPlatformConsoleHttpClient({ caller: 'commerce', env }),
+    );
     expect([...(await dir.tenants([ACME, UNKNOWN])).keys()]).toEqual([ACME]);
     expect((await dir.users([OWNER])).get(OWNER)).toMatchObject({ email: `${OWNER}@dc.example` });
     await expect(dir.operators({ platform_tenant_id: PLATFORM, user_ids: null, lock: false })).resolves.toEqual([

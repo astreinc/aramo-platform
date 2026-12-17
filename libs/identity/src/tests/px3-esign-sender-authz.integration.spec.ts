@@ -106,7 +106,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 PX-3 sign_s
     const input = (consumer_type: 'sign' | 'recruiter') => ({
       tenant_id: SEED_IDS.tenant, principal_id: userId, consumer_type, actor_kind: 'user' as const, token_authz_version: 1,
     });
-    expect(await resolver.resolve(input('sign'))).toEqual({ status: 'ok', scopes: [] });
+    // COMMERCE-OWNER-1 S2 R-4 — the sign consumer also carries the tenant's capabilities.
+    expect(await resolver.resolve(input('sign'))).toEqual({ status: 'ok', scopes: [], capabilities: ['ats', 'core', 'portal'] });
     caps.current = new Set(['core', 'ats', 'portal', 'sign']);
     const entitled = await resolver.resolve(input('sign'));
     expect(entitled.status).toBe('ok');
@@ -171,7 +172,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('PX-V1 PX-3 sign_s
     expect(await resolver.resolve(input('platform'))).toEqual({ status: 'ok', scopes: [] });
     // Sign capability revoked → the esign consumer resolves nothing (no admin via a dead product).
     caps.current = new Set(['core']);
-    expect(await resolver.resolve(input('sign'))).toEqual({ status: 'ok', scopes: [] });
+    // COMMERCE-OWNER-1 S2 R-4 — the sign consumer also carries the tenant's capabilities.
+    expect(await resolver.resolve(input('sign'))).toEqual({ status: 'ok', scopes: [], capabilities: ['core'] });
   });
 
   it('sign_viewer resolves read-only within the esign namespace', async () => {

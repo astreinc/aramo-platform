@@ -13,6 +13,7 @@ import {
   OrgIdentityCommandsHttpClient,
   orgBillingRegionLockRequestProblem,
   orgRolesReplaceRequestProblem,
+  ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1,
   orgS2sBodyDigest,
   orgSignCustomRoleRequestProblem,
   verifyOrgServiceRequest,
@@ -116,6 +117,26 @@ describe('the command body checks and the caller policy', () => {
     expect(orgRolesReplaceRequestProblem({ ...REPLACE, tenant_id: 'x' })).toBe('tenant_id');
   });
 
+  it('roles/replace governed platform mode (COMMERCE-OWNER-1 S4d): change_request_id and expected_role_keys travel together; dry_run only with them; the commerce platform policy is the 6 CCP-governed operator roles', () => {
+    const CRID = '01900000-0000-7000-8000-0000000000b9';
+    const governed = { ...REPLACE, role_keys: ['finance_admin'], expected_role_keys: [], change_request_id: CRID };
+    expect(orgRolesReplaceRequestProblem(governed)).toBeNull();
+    expect(orgRolesReplaceRequestProblem({ ...governed, dry_run: true })).toBeNull();
+    expect(orgRolesReplaceRequestProblem({ ...governed, role_keys: [], expected_role_keys: ['finance_admin'] })).toBeNull();
+    expect(orgRolesReplaceRequestProblem({ ...governed, change_request_id: 'x' })).toBe('change_request_id');
+    expect(orgRolesReplaceRequestProblem({ ...REPLACE, change_request_id: CRID })).toBe('expected_role_keys');
+    expect(orgRolesReplaceRequestProblem({ ...REPLACE, expected_role_keys: [] })).toBe('change_request_id');
+    expect(orgRolesReplaceRequestProblem({ ...REPLACE, dry_run: true })).toBe('dry_run');
+    expect(orgRolesReplaceRequestProblem({ ...governed, dry_run: 'yes' })).toBe('dry_run');
+    expect(orgRolesReplaceRequestProblem({ ...governed, expected_role_keys: ['a', 'a'] })).toBe('expected_role_keys');
+    expect(ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1).toEqual({
+      commerce: {
+        may_add: ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'],
+        may_remove: ['platform_owner', 'finance_admin', 'commercial_ops', 'catalog_manager', 'support_admin', 'read_only_auditor'],
+      },
+    });
+  });
+
   it('custom roles: never a scopes field (the actor\'s scopes are org-service\'s to resolve)', () => {
     const base = { tenant_id: TENANT, actor_user_id: USER, request_id: 'r' };
     expect(orgSignCustomRoleRequestProblem('create', { ...base, name: 'x', scope_keys: [] })).toBeNull();
@@ -124,15 +145,15 @@ describe('the command body checks and the caller policy', () => {
     expect(orgSignCustomRoleRequestProblem('delete', { ...base, custom_role_id: 'c', user_id: USER })).toBe('user_id');
   });
 
-  it('version 1: sign may add tenant_owner to an organization authority holder, nothing else; platform (S3b, the operator invite reconcile) any role with the platform authority and the seat check', () => {
+  it('version 1: commerce (the subscribing-owner activation, moved from sign by COMMERCE-OWNER-1 S4a) may add tenant_owner to an organization authority holder, nothing else; platform (S3b, the operator invite reconcile) any role with the platform authority and the seat check', () => {
     expect(ORG_ROLES_REPLACE_CALLER_POLICY_V1).toEqual({
-      sign: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
+      commerce: { may_add: ['tenant_owner'], may_remove: [], requires_any_held: ['tenant_owner', 'tenant_admin'], owner_role_authority: 'system' },
       platform: { may_add: ['*'], may_remove: ['*'], requires_any_held: [], owner_role_authority: 'platform', seat_guard: true, allows_inactive_member: true },
     });
-    expect(Object.keys(ORG_ROLES_REPLACE_CALLER_POLICY_V1).sort()).toEqual(['platform', 'sign']);
+    expect(Object.keys(ORG_ROLES_REPLACE_CALLER_POLICY_V1).sort()).toEqual(['commerce', 'platform']);
   });
 
-  it('billing-region lock: exactly { tenant_id, region, request_id }, an upper-case alpha-2 region; version 1 lets sign hold a tenant to US or IN only', () => {
+  it('billing-region lock: exactly { tenant_id, region, request_id }, an upper-case alpha-2 region; version 1 lets commerce (moved from sign by COMMERCE-OWNER-1 S4a) hold a tenant to US or IN only', () => {
     const ok = { tenant_id: TENANT, region: 'IN', request_id: 'r' };
     expect(orgBillingRegionLockRequestProblem(ok)).toBeNull();
     expect(orgBillingRegionLockRequestProblem({ ...ok, region: 'us' })).toBe('region');
@@ -140,6 +161,6 @@ describe('the command body checks and the caller policy', () => {
     expect(orgBillingRegionLockRequestProblem({ ...ok, tenant_id: 'x' })).toBe('tenant_id');
     expect(orgBillingRegionLockRequestProblem({ ...ok, extra: 1 })).toBe('extra');
     expect(orgBillingRegionLockRequestProblem({ tenant_id: TENANT, region: 'US' })).toBe('request_id');
-    expect(ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1).toEqual({ sign: { regions: ['US', 'IN'] } });
+    expect(ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1).toEqual({ commerce: { regions: ['US', 'IN'] } });
   });
 });

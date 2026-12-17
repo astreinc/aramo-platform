@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
-import { COMMERCIAL_ACTION_TYPES, COMMERCIAL_CHANGE_REQUEST_KINDS, COMMERCIAL_CHANGE_REQUEST_STATES, type FinanceAmountWithheld } from '@aramo/subscription';
+import { COMMERCIAL_ACTION_TYPES, COMMERCIAL_CHANGE_REQUEST_KINDS, COMMERCIAL_CHANGE_REQUEST_STATES, type FinanceAmountWithheld } from '@aramo/commerce-contracts';
 
 // CCP-A3 — /platform/commercial/change-requests. The DTOs are the 400-shape gate; the
 // CommercialChangeRequestService is the authority for requester scope, state, Q14,

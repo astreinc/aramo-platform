@@ -9,7 +9,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { DOCUMENT_STORAGE_PORT, type DocumentStoragePort, type PutOwnedSourceInput, hashSigningToken } from '@aramo/sign';
 import { ESIGN_ROLE_PERMISSIONS } from '@aramo/identity-contracts';
-import { AllowanceService, ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT, SIGN_PRODUCT_KEY } from '@aramo/subscription';
+import { AllowanceService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '@aramo/commerce-contracts';
+import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
 import cookieParser from 'cookie-parser';
 import { SignJWT, exportSPKI, generateKeyPair } from 'jose';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -17,10 +19,12 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import type { CommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 import { AppModule } from '../app/app.module.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Mobile — the envelope contracts END TO END over HTTP (real AppModule,
 // real migrations, real RBAC, RS256 browser and native tokens):
@@ -135,6 +139,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).overrideProvider(DOCUMENT_STORAGE_PORT).useValue(storage).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.useBodyParser('json', { limit: '36mb' });
@@ -145,6 +151,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {
@@ -621,7 +628,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign Mobile envel
 
     it('a Business tenant at 0 sends left: self send succeeds and usage is unchanged', async () => {
       const id = await selfReady(ANN, TENANT);
-      const allowance = module.get(AllowanceService);
+      // COMMERCE-OWNER-1 S7 — the allowance is commerce-service's: exhaust it through the in-process owner.
+      const allowance = (fake.commerceOwner as CommerceOwner).get(AllowanceService);
       const key = { tenant_id: TENANT, product_key: SIGN_PRODUCT_KEY, allowance_key: ESIGN_ENVELOPE_ALLOWANCE };
       for (let i = 0; i < 1000; i += 1) {
         const send_key = `aramo-sign:envelope:seed-${randomUUID()}`;

@@ -1,71 +1,27 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  assertProductKey,
+  type BillableProductKey,
+  BILLING_PROVIDER_PORT,
+  type BillingProviderKey,
+  type BillingProviderPort,
+  type VerifiedBillingEvent,
+  BILLING_COMMAND_LEASE_MS,
+  billingCommandBackoffMs,
+  type WebhookResult,
+  INBOX_MAX_AUTOMATIC_ATTEMPTS,
+  BillingWebhookInboxRow,
+  BILLING_WEBHOOK_INBOX_STATUSES,
+  BillingWebhookInboxStatus,
+  BillingWebhookInboxQueryError,
+  DrainTally,
+} from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { assertProductKey, type ProductKey } from '../product-registry.js';
 
-import { BILLING_PROVIDER_PORT, type BillingProviderKey, type BillingProviderPort, type VerifiedBillingEvent } from './billing-provider.port.js';
-import { BILLING_COMMAND_LEASE_MS, billingCommandBackoffMs } from './billing-provider-command.js';
-import { SubscriptionLifecycleService, type WebhookResult } from './subscription-lifecycle.service.js';
+import { SubscriptionLifecycleService } from './subscription-lifecycle.service.js';
 
-// CCP-C1 (PBD §5.2 row C1 "webhook inbox"; Conversion Rule C-22) — the durable receipt of every
-// VERIFIED provider event, before it is processed.
-//
-//   receive  the signature is already verified by the caller (the provider adapter). The verified
-//            ENVELOPE (event id, type, created, subscription / session ref) is stored — never the
-//            raw payload: processing always re-fetches provider state. The row is claimed with a
-//            lease (one autocommit statement) and processed through SubscriptionLifecycleService
-//            .handleEvent, unchanged: the A6 hold, the BillingEvent dedupe and outcome evidence,
-//            and (C1) the command confirmation all run there. A failure is recorded FAILED and
-//            rethrown (the route answers 5xx so the provider redelivers); nothing is dropped.
-//   duplicate / concurrent delivery  the second delivery finds the row PROCESSED, or PROCESSING
-//            under a live lease, and answers DUPLICATE without processing.
-//   drain    the worker re-processes RECEIVED rows left by a crash, FAILED rows whose backoff has
-//            elapsed (up to INBOX_MAX_AUTOMATIC_ATTEMPTS; a provider redelivery may always retry),
-//            and PROCESSING rows whose lease expired.
-
-/** Automatic drain attempts before a FAILED row waits for a provider redelivery or an operator. */
-export const INBOX_MAX_AUTOMATIC_ATTEMPTS = 10;
-
-export interface BillingWebhookInboxRow {
-  id: string;
-  provider: string;
-  provider_event_id: string;
-  event_type: string;
-  event_created_at: Date;
-  subscription_ref: string | null;
-  checkout_session_ref: string | null;
-  /** CCP-C4 — the provider object the event concerns (a billing adjustment's), or null. */
-  object_ref: string | null;
-  product_key: string;
-  status: string;
-  attempts: number;
-  lease_until: Date | null;
-  next_attempt_at: Date | null;
-  outcome: string | null;
-  detail: string | null;
-  last_error: string | null;
-  received_at: Date;
-  processed_at: Date | null;
-  updated_at: Date;
-}
-
-export const BILLING_WEBHOOK_INBOX_STATUSES = ['RECEIVED', 'PROCESSING', 'PROCESSED', 'FAILED'] as const;
-export type BillingWebhookInboxStatus = (typeof BILLING_WEBHOOK_INBOX_STATUSES)[number];
-
-export class BillingWebhookInboxQueryError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'BillingWebhookInboxQueryError';
-  }
-}
-
-export interface DrainTally {
-  claimed: number;
-  processed: number;
-  failed: number;
-  results: WebhookResult[];
-}
 
 function encodeInboxCursor(at: Date, id: string, filter: string): string {
   return Buffer.from(JSON.stringify({ r: at.toISOString(), i: id, f: filter }), 'utf8').toString('base64url');
@@ -93,7 +49,7 @@ export class BillingWebhookInboxService {
   ) {}
 
   /** Record a verified event durably, then process it (at most one processor at a time). */
-  async receive(evt: VerifiedBillingEvent, product_key: ProductKey, at: Date = new Date()): Promise<WebhookResult> {
+  async receive(evt: VerifiedBillingEvent, product_key: BillableProductKey, at: Date = new Date()): Promise<WebhookResult> {
     assertProductKey(product_key);
     // M-A12 W1-G item 4 — a store notification (App Store / Google Play) is recorded with its store.
     const provider = evt.provider ?? this.billing.provider;
@@ -124,7 +80,7 @@ export class BillingWebhookInboxService {
   }
 
   /** Re-process what a crash or a failure left behind (worker). Never throws per row. */
-  async drain(product_key: ProductKey, at: Date = new Date(), limit = 25): Promise<DrainTally> {
+  async drain(product_key: BillableProductKey, at: Date = new Date(), limit = 25): Promise<DrainTally> {
     assertProductKey(product_key);
     const tally: DrainTally = { claimed: 0, processed: 0, failed: 0, results: [] };
     for (let i = 0; i < limit; i += 1) {

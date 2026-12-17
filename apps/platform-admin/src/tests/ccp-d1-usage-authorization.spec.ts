@@ -18,9 +18,13 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { ProductContextError, UsageRollupService, type UsageReconciliation } from '@aramo/subscription';
+import {
+  type UsageReconciliation,
+  ProductContextError,
+} from '@aramo/commerce-contracts';
 
 import { PlatformCommercialUsageController } from '../app/platform/platform-commercial-usage.controller.js';
+import { CCP_USAGE } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -141,7 +145,7 @@ describe('CCP-D1 — per-role authorization on /platform/commercial/usage (real 
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: UsageRollupService, useValue: usage },
+        { provide: CCP_USAGE, useValue: usage },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

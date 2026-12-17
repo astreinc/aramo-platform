@@ -105,8 +105,8 @@ describe('aramo_documents_rw (aramo-domain-roles.sql)', () => {
   it('Amendment A3-5 — documents is documents-service\'s alone; ats_documents is the ATS\'s alone', () => {
     // The all_except roles exclude both schemas EXPLICITLY (otherwise a new schema reaches them automatically).
     expect(p.get('aramo_ats_rw')).toEqual({ mode: 'all_except', schemas: ['sign', 'intelligence', 'org_integration', 'documents'] });
-    expect(p.get('aramo_auth_rw')).toEqual({ mode: 'all_except', schemas: ['sign', 'intelligence', 'org_integration', 'documents', 'ats_documents'] });
-    expect(p.get('aramo_platform_rw')).toEqual({ mode: 'all_except', schemas: ['intelligence', 'org_integration', 'documents', 'ats_documents'] });
+    expect(p.get('aramo_auth_rw')).toEqual({ mode: 'all_except', schemas: ['sign', 'intelligence', 'org_integration', 'documents', 'ats_documents', 'ats_usage'] });
+    expect(p.get('aramo_platform_rw')).toEqual({ mode: 'all_except', schemas: ['intelligence', 'org_integration', 'documents', 'ats_documents', 'ats_usage'] });
     // The 'only' roles list neither (documents-service lists documents only).
     for (const role of ['aramo_sign_rw', 'aramo_org_rw']) {
       expect(p.get(role)?.mode).toBe('only');

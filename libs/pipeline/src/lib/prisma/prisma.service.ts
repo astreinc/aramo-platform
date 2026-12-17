@@ -8,7 +8,8 @@ import { PrismaClient } from '../../../prisma/generated/client/client.js';
 // pattern of record).
 //
 // This PrismaService also issues the cross-schema $executeRaw INSERT
-// into metering."UsageEvent" via the @aramo/metering recordUsage helper
+// into ats_usage."UsageOutbox" via the @aramo/usage-outbox recordAtsUsage helper
+// (COMMERCE-OWNER-1 S5; formerly metering."UsageEvent" via recordUsage)
 // composed into the pipeline transition's $transaction array. The
 // single Postgres database means cross-schema writes share the same
 // transaction scope — Ruling 6 same-transaction atomicity.

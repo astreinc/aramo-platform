@@ -23,7 +23,7 @@ import { DOCUMENT_TEMPLATES_PORT, type DocumentTemplatesPort } from '../app/docu
 import { SIGN_TEMPLATES_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';
 
 import { acceptTosV20 } from './fixtures/tos-v20-acceptance.js';
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Amendment M-A6 (LOCKED) §3.5–§3.6 — from-template with role binding, END TO END over
 // HTTP (real AppModule, real sign migrations, real RBAC). The template fill-in (Documents Amendment
@@ -183,6 +183,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
     process.env['AUTH_AUDIENCE'] = AUDIENCE;
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(DOCUMENT_TEMPLATES_PORT)
       .useValue(documents)
@@ -202,6 +204,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('M-A6 from-templat
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {

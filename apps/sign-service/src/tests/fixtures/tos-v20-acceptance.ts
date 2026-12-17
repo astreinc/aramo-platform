@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { LEGAL_DOCUMENTS } from '@aramo/subscription';
+import { LEGAL_DOCUMENTS } from '@aramo/commerce-contracts';
 import type { Client } from 'pg';
 
 // ToS v2.0 (effective 2026-11-02 12:00 EST) — from that instant a Business sender who has not

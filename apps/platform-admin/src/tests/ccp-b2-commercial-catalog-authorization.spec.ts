@@ -22,9 +22,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingProductsService, CommercialCatalogError, CommercialCatalogService, CommercialPolicyUnavailableError } from '@aramo/subscription';
+import { CommercialCatalogError, CommercialPolicyUnavailableError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialCatalogController } from '../app/platform/platform-commercial-catalog.controller.js';
+import { CCP_BILLING_PRODUCTS, CCP_CATALOG } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -140,9 +141,9 @@ describe('CCP-B2 — route gate on /platform/commercial/catalog (real JwtAuthGua
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialCatalogService, useValue: svcMock },
+        { provide: CCP_CATALOG, useValue: svcMock },
         // CCP Billing Products — the version read also carries the plan's billing products.
-        { provide: BillingProductsService, useValue: billingMock },
+        { provide: CCP_BILLING_PRODUCTS, useValue: billingMock },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

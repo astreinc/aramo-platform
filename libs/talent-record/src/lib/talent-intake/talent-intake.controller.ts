@@ -16,7 +16,7 @@ import type { Observable } from 'rxjs';
 import { RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RequireSiteMatch, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { TalentRecordView } from '../dto/talent-record.view.js';
 import {

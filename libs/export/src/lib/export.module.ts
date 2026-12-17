@@ -3,7 +3,7 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CompanyModule } from '@aramo/company';
 import { ContactModule } from '@aramo/contact';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { PipelineModule } from '@aramo/pipeline';
 import { RequisitionModule } from '@aramo/requisition';
 import { TalentRecordModule } from '@aramo/talent-record';
@@ -18,7 +18,7 @@ import { ExportService } from './export.service.js';
 // Reads-only over the 5 ATS-domain entities (the export catalog):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard, RequireScopes, RequireSiteMatch
-//   - EntitlementModule   → EntitlementGuard, RequireCapability
+//   - CommercePlanAccessModule   → EntitlementGuard, RequireCapability
 //   - CompanyModule       → CompanyRepository.list
 //   - ContactModule       → ContactRepository.list
 //   - TalentRecordModule  → TalentRecordRepository.list
@@ -59,7 +59,7 @@ import { ExportService } from './export.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     CompanyModule,
     ContactModule,
     PipelineModule,

@@ -1,131 +1,48 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+  planVersionTerms,
+  regionalPricesOf,
+  type ProviderSubscriptionState,
+  type StoreBillingProviderKey,
+  type VerifiedBillingEvent,
+  isStoreBillingProvider,
+  isWebBillingProvider,
+  isGovernedSubscription,
+  ORGANIZATION_BILLING_PROFILE_PORT,
+  type OrganizationBillingProfilePort,
+  type ApplyResult,
+  type WebhookResult,
+  planMatchesTenantKind,
+  type StorePriceReconciliationEntry,
+  reconcileStorePrices,
+  TENANT_MEMBERSHIP_PORT,
+  TenantMembershipPort,
+  StorePlatform,
+  StoreBillingRefusedError,
+  StoreCaller,
+  StoreAccountView,
+  StorePlanOffer,
+  storeProviderOf,
+  storePurchaseBlock,
+} from '@aramo/commerce-contracts';
 
-import { planVersionTerms, regionalPricesOf } from '../../plan-version.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { assertProductKey, openBaseSubscription, type ProductKey } from '../../product-registry.js';
-import { type ProviderSubscriptionState, type StoreBillingProviderKey, type VerifiedBillingEvent, isStoreBillingProvider, isWebBillingProvider } from '../billing-provider.port.js';
 import { BillingWebhookInboxService } from '../billing-webhook-inbox.service.js';
-import { isGovernedSubscription, takeBillingLock } from '../governed-subscription.js';
-import { ORGANIZATION_BILLING_PROFILE_PORT, type OrganizationBillingProfilePort } from '../organization-billing-profile.port.js';
+import { takeBillingLock } from '../governed-subscription.js';
 import { resolveStoreProductToVersion, storeProductsOfVersion } from '../provider-price.js';
-import { type ApplyResult, SubscriptionLifecycleService, type WebhookResult, planMatchesTenantKind } from '../subscription-lifecycle.service.js';
+import { SubscriptionLifecycleService } from '../subscription-lifecycle.service.js';
+
 
 import type { AppleAppStoreAdapter } from './apple-app-store.adapter.js';
 import type { GooglePlayAdapter, PlayStoreRegionalPrice } from './google-play.adapter.js';
 import { APPLE_MANAGE_SUBSCRIPTIONS_URL, googlePlayManageUrl, storeBillingEnabled } from './store-billing.config.js';
 import { APPLE_APP_STORE_PORT, GOOGLE_PLAY_PORT, StoreVerificationError } from './store-billing.port.js';
 import { playSubscriptionState } from './store-state.js';
-import { type StorePriceReconciliationEntry, reconcileStorePrices } from './store-price-reconciliation.js';
 
-// Aramo Sign Mobile M-A12 W1-G (LOCKED) with Amendment A1 — buying a Sign plan with only the native app.
-//
-//   intent    a purchase intent (subscription."CheckoutIntent", provider APP_STORE | GOOGLE_PLAY) for one
-//             pinned store product of a plan of the caller's tenant kind. Its id is the appAccountToken
-//             (iOS) / obfuscatedExternalAccountId (Android) the app passes to the store, so every store
-//             transaction carries the tenant binding.
-//   verify    server-side and authoritative: Apple — the signed transaction's x5c chain to Apple Root CA
-//             G3, bundle, environment, appAccountToken; Google — subscriptionsv2.get for our package and
-//             the obfuscated account id. The state applied is RE-FETCHED from the store and applied by the
-//             existing lifecycle (one status machine, the activation guards, the subscribing-owner role).
-//             Idempotent on the store reference. A purchase bound to another tenant → bound elsewhere.
-//   restore   the same verification for the transactions / tokens the device holds.
-//   notify    App Store Server Notifications v2 and Google RTDN → the existing webhook inbox; the inbox
-//             re-fetches the store state (never the payload's).
-// A1-2 — the purchaser must manage billing and be the tenant's ONLY active member; PERSONAL buys
-// Personal plans only, BUSINESS Business self-service plans only (A5). W1-G item 5 — an open Stripe or
-// governed subscription refuses a store purchase (billing_managed_elsewhere), and the lifecycle refuses
-// a Stripe checkout while a store subscription is open. Dark unless SIGN_STORE_BILLING_ENABLED=1.
-// Receipts, JWS, purchase tokens and keys are never logged.
-
-export const TENANT_MEMBERSHIP_PORT = 'TENANT_MEMBERSHIP_PORT';
-
-/** A1-2 — the tenant's active members (identity lives in the service layer). */
-export interface TenantMembershipPort {
-  activeMemberCount(tenant_id: string): Promise<number>;
-}
-
-export type StorePlatform = 'ios' | 'android';
-
-export type StorePurchaseBlockReason = 'store_billing_disabled' | 'not_billing_manager' | 'store_purchase_seats_unsupported' | 'billing_managed_elsewhere';
-
-export type StoreRefusalReason =
-  | StorePurchaseBlockReason
-  | 'store_purchase_bound_elsewhere'
-  | 'store_purchase_invalid'
-  | 'store_product_not_available'
-  | 'domain_verification_required';
-
-const STATUS: Record<StoreRefusalReason, number> = {
-  store_billing_disabled: 503,
-  not_billing_manager: 403,
-  store_purchase_seats_unsupported: 409,
-  billing_managed_elsewhere: 409,
-  store_purchase_bound_elsewhere: 409,
-  store_purchase_invalid: 422,
-  store_product_not_available: 409,
-  domain_verification_required: 409,
-};
-
-export class StoreBillingRefusedError extends Error {
-  readonly status: number;
-  constructor(
-    public readonly reason: StoreRefusalReason,
-    public readonly detail?: string,
-  ) {
-    super(`store purchase refused: ${reason}${detail !== undefined ? ` (${detail})` : ''}`);
-    this.name = 'StoreBillingRefusedError';
-    this.status = STATUS[reason];
-  }
-}
-
-export interface StoreCaller {
-  tenant_id: string;
-  user_id: string;
-  tenant_kind: string;
-  /** The caller holds billing management (sign:billing:manage). */
-  can_manage: boolean;
-  /** PERSONAL: Personal authoring is open for the tenant (a bound Personal tenant). */
-  personal_open: boolean;
-}
-
-export interface StoreAccountView {
-  // India Billing §4.8 — RAZORPAY is a web gateway, managed on the web like STRIPE.
-  managed_by: 'STRIPE' | 'RAZORPAY' | 'APP_STORE' | 'GOOGLE_PLAY' | null;
-  store_purchase_eligible: boolean;
-  store_purchase_block_reason: StorePurchaseBlockReason | null;
-  manage_url: string | null;
-}
-
-export interface StorePlanOffer {
-  store_products: { platform: StorePlatform; product_id: string; interval: 'MONTH' | 'YEAR' }[];
-  regional_prices: { country: string; currency: string; amount_minor: number; interval: 'MONTH' | 'YEAR' }[];
-}
-
-export function storeProviderOf(platform: StorePlatform): StoreBillingProviderKey {
-  return platform === 'ios' ? 'APP_STORE' : 'GOOGLE_PLAY';
-}
-
-/** A1-2 / W1-G item 5 — the decision, pure (ordered: disabled, manager, managed elsewhere, seats). */
-export function storePurchaseBlock(input: {
-  enabled: boolean;
-  can_manage: boolean;
-  tenant_kind: string;
-  personal_open: boolean;
-  open: { source: string; billing_provider: string | null } | null;
-  active_members: number | null;
-}): StorePurchaseBlockReason | null {
-  if (!input.enabled) return 'store_billing_disabled';
-  if (!input.can_manage || (input.tenant_kind === 'PERSONAL' && !input.personal_open)) return 'not_billing_manager';
-  if (input.open !== null) {
-    // India Billing §4.8 — any web gateway (Stripe, Razorpay) manages the plan on the web.
-    if (input.open.source === 'SELF_SERVICE' && isWebBillingProvider(input.open.billing_provider)) return 'billing_managed_elsewhere';
-    // An open governed (MANUAL) subscription is managed by Aramo (the rows passed in are open).
-    if (input.open.source === 'MANUAL') return 'billing_managed_elsewhere';
-  }
-  if (input.active_members !== 1) return 'store_purchase_seats_unsupported';
-  return null;
-}
 
 @Injectable()
 export class StoreBillingService {
@@ -159,12 +76,12 @@ export class StoreBillingService {
     }
   }
 
-  private openRow(tenant_id: string, product_key: ProductKey) {
+  private openRow(tenant_id: string, product_key: BillableProductKey) {
     return this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(tenant_id, product_key) });
   }
 
   /** GET account — where the plan is managed and whether the caller may buy in the app. */
-  async accountView(caller: StoreCaller, product_key: ProductKey, web_manage_url: string): Promise<StoreAccountView> {
+  async accountView(caller: StoreCaller, product_key: BillableProductKey, web_manage_url: string): Promise<StoreAccountView> {
     const open = await this.openRow(caller.tenant_id, assertProductKey(product_key));
     const managed_by = open !== null && open.source === 'SELF_SERVICE' && (isWebBillingProvider(open.billing_provider) || isStoreBillingProvider(open.billing_provider)) ? (open.billing_provider as StoreAccountView['managed_by']) : null;
     const reason = storePurchaseBlock({
@@ -187,7 +104,7 @@ export class StoreBillingService {
   }
 
   /** GET plans — the store products and regional prices of each plan's PUBLISHED version (key → offer). */
-  async planOffers(product_key: ProductKey, country: string | null): Promise<Map<string, StorePlanOffer>> {
+  async planOffers(product_key: BillableProductKey, country: string | null): Promise<Map<string, StorePlanOffer>> {
     const versions = await this.prisma.planVersion.findMany({ where: { status: 'PUBLISHED', plan: { product_key: assertProductKey(product_key) } }, include: { plan: { select: { key: true } } } });
     const out = new Map<string, StorePlanOffer>();
     const enabled = this.enabled();
@@ -207,7 +124,7 @@ export class StoreBillingService {
   }
 
   /** A1-2 gate for a NEW purchase (intent): every reason. */
-  private async assertMayPurchase(caller: StoreCaller, product_key: ProductKey): Promise<void> {
+  private async assertMayPurchase(caller: StoreCaller, product_key: BillableProductKey): Promise<void> {
     const reason = storePurchaseBlock({
       enabled: true,
       can_manage: caller.can_manage,
@@ -220,7 +137,7 @@ export class StoreBillingService {
   }
 
   /** POST store/intent — the tenant-bound token for one store purchase. */
-  async createIntent(caller: StoreCaller, product_key: ProductKey, input: { platform: StorePlatform; product_id: string }): Promise<{ intent_id: string; app_account_token: string }> {
+  async createIntent(caller: StoreCaller, product_key: BillableProductKey, input: { platform: StorePlatform; product_id: string }): Promise<{ intent_id: string; app_account_token: string }> {
     assertProductKey(product_key);
     this.assertEnabled(input.platform);
     await this.assertMayPurchase(caller, product_key);
@@ -285,7 +202,7 @@ export class StoreBillingService {
   }
 
   /** Re-check at verify / restore: the caller manages billing and no Stripe or governed plan is open. */
-  private async assertMayBind(caller: StoreCaller, product_key: ProductKey): Promise<void> {
+  private async assertMayBind(caller: StoreCaller, product_key: BillableProductKey): Promise<void> {
     if (!caller.can_manage || (caller.tenant_kind === 'PERSONAL' && !caller.personal_open)) throw new StoreBillingRefusedError('not_billing_manager');
     const open = await this.openRow(caller.tenant_id, product_key);
     if (open !== null && ((open.source === 'SELF_SERVICE' && isWebBillingProvider(open.billing_provider)) || isGovernedSubscription(open))) throw new StoreBillingRefusedError('billing_managed_elsewhere');
@@ -301,7 +218,7 @@ export class StoreBillingService {
   /** POST store/verify — one purchase, verified server-side, then applied from the store's state. */
   async verify(
     caller: StoreCaller,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     input: { platform: StorePlatform; product_id: string; intent_id: string; signed_transaction?: string; purchase_token?: string },
     at: Date = new Date(),
   ): Promise<ApplyResult> {
@@ -319,7 +236,7 @@ export class StoreBillingService {
   /** POST store/restore — the device's transactions / tokens, each verified and applied. */
   async restore(
     caller: StoreCaller,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     input: { platform: StorePlatform; signed_transactions?: string[]; purchase_tokens?: string[] },
     at: Date = new Date(),
   ): Promise<ApplyResult[]> {
@@ -334,7 +251,7 @@ export class StoreBillingService {
     return out;
   }
 
-  private async bindApple(caller: StoreCaller, product_key: ProductKey, jws: string, product_id: string | null, at: Date): Promise<ApplyResult> {
+  private async bindApple(caller: StoreCaller, product_key: BillableProductKey, jws: string, product_id: string | null, at: Date): Promise<ApplyResult> {
     const apple = this.apple as AppleAppStoreAdapter;
     const t = await apple.verifyTransaction(jws);
     if (product_id !== null && t.product_id !== product_id) throw new StoreBillingRefusedError('store_purchase_invalid', 'product_mismatch');
@@ -345,7 +262,7 @@ export class StoreBillingService {
     return this.applyBound(caller, state, product_key, at);
   }
 
-  private async bindGoogle(caller: StoreCaller, product_key: ProductKey, token: string, product_id: string | null, intent_id: string | null, at: Date): Promise<ApplyResult> {
+  private async bindGoogle(caller: StoreCaller, product_key: BillableProductKey, token: string, product_id: string | null, intent_id: string | null, at: Date): Promise<ApplyResult> {
     const google = this.google as GooglePlayAdapter;
     // The state applied is the Android Publisher answer itself (subscriptionsv2.get), never the device's.
     const purchase = await google.getPurchase(token);
@@ -365,28 +282,28 @@ export class StoreBillingService {
     return (await this.prisma.tenantSubscription.count({ where: { billing_provider: provider, billing_subscription_ref: ref, tenant_id } })) > 0;
   }
 
-  private async applyBound(caller: StoreCaller, state: ProviderSubscriptionState, product_key: ProductKey, at: Date): Promise<ApplyResult> {
+  private async applyBound(caller: StoreCaller, state: ProviderSubscriptionState, product_key: BillableProductKey, at: Date): Promise<ApplyResult> {
     const result = await this.lifecycle.applyProviderState(state, product_key, at);
     if (result.tenant_id !== null && result.tenant_id !== caller.tenant_id) throw new StoreBillingRefusedError('store_purchase_bound_elsewhere');
     return result;
   }
 
   /** POST webhook/app-store — a verified notification, into the inbox (state re-fetched there). */
-  async receiveAppleNotification(signedPayload: unknown, product_key: ProductKey): Promise<WebhookResult> {
+  async receiveAppleNotification(signedPayload: unknown, product_key: BillableProductKey): Promise<WebhookResult> {
     if (!this.enabled() || this.apple?.isConfigured() !== true) throw new StoreBillingRefusedError('store_billing_disabled');
     if (typeof signedPayload !== 'string') throw new StoreVerificationError('malformed');
     return this.record(await this.apple.verifyNotification(signedPayload), product_key);
   }
 
   /** POST webhook/google-play — a verified Pub/Sub push, into the inbox (state re-fetched there). */
-  async receiveGooglePush(authorization: string | undefined, body: unknown, product_key: ProductKey): Promise<WebhookResult> {
+  async receiveGooglePush(authorization: string | undefined, body: unknown, product_key: BillableProductKey): Promise<WebhookResult> {
     if (!this.enabled() || this.google?.pushConfigured() !== true) throw new StoreBillingRefusedError('store_billing_disabled');
     const evt = await this.google.verifyPush(authorization, body);
     if (evt === null) return { outcome: 'IGNORED', detail: 'notification carries no subscription', tenant_id: null };
     return this.record(evt, product_key);
   }
 
-  private record(evt: VerifiedBillingEvent, product_key: ProductKey): Promise<WebhookResult> {
+  private record(evt: VerifiedBillingEvent, product_key: BillableProductKey): Promise<WebhookResult> {
     return this.inbox !== undefined ? this.inbox.receive(evt, product_key) : this.lifecycle.handleEvent(evt, product_key);
   }
 
@@ -395,7 +312,7 @@ export class StoreBillingService {
    * regional prices. Read only; nothing is blocked at runtime. Apple prices are not read (the App
    * Store Connect pricing API needs a separate API key): those products report STORE_PRICE_UNAVAILABLE.
    */
-  async priceReconciliation(product_key: ProductKey): Promise<StorePriceReconciliationEntry[]> {
+  async priceReconciliation(product_key: BillableProductKey): Promise<StorePriceReconciliationEntry[]> {
     const pins = await this.prisma.planVersionPrice.findMany({
       where: { provider: { in: ['APP_STORE', 'GOOGLE_PLAY'] }, plan_version: { status: 'PUBLISHED', plan: { product_key: assertProductKey(product_key) } } },
       include: { plan_version: { include: { plan: { select: { key: true } } } } },

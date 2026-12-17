@@ -5,8 +5,8 @@ import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connection
 import { normalizeIdp } from '@aramo/identity-contracts';
 import { ESIGN_SCOPE, type TenantDto } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
-import { SignTemplateEntitlementService } from '@aramo/subscription';
 import { ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
+import { COMMERCE_TEMPLATE_PLANS, type CommerceTemplatePlans } from '@aramo/commerce-contracts';
 
 import { PersonalSendGate } from '../personal/personal-send.gate.js';
 import {
@@ -201,7 +201,7 @@ export class SenderContextService {
     @Optional() private readonly payments?: SignPaymentsGate,
     // TEMPLATE-PRODUCT-1 §8.1 / §8.5 — the template plan (P-6) and the person's live template
     // grants (absent ⇒ template_plan null, no Studio, no "Use as it is").
-    @Optional() private readonly templatePlans?: SignTemplateEntitlementService,
+    @Optional() @Inject(COMMERCE_TEMPLATE_PLANS) private readonly templatePlans?: CommerceTemplatePlans,
     // M-A13 R-4 — Word upload capability (absent ⇒ false).
     @Optional() @Inject(WORD_CONVERSION_PORT) private readonly wordConversion?: WordConversionPort,
     // SIGN-FREE-PARITY-1 S5 — the per-plan WhatsApp entitlement (absent ⇒ launch availability only).

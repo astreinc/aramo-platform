@@ -18,7 +18,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { CalendarEventView } from './dto/calendar-event.view.js';
 import type { CreateCalendarEventRequestDto } from './dto/create-calendar-event-request.dto.js';

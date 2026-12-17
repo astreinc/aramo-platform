@@ -48,7 +48,7 @@ import { MICROSOFT_CALENDAR_PORT, MICROSOFT_GRAPH_PORT, DelegatedAuthorizationSe
 // match for replay; the conflict state-handler seeds an intentionally
 // different hash. Single source of truth keeps the hash semantics
 // aligned between seed + lookup.
-import { hashCanonicalizedBody, resolveAtsDocumentsMigrations } from '@aramo/common';
+import { InMemoryCommerceService, hashCanonicalizedBody, resolveAtsDocumentsMigrations, seededGrants } from '@aramo/common';
 // Phase-3 M-4 / M-8 — the org-service → ats-service S2S read (aramo-org-s2s-v2).
 import {
   ORG_IDENTITY_DIRECTORY,
@@ -67,6 +67,9 @@ import {
   ATS_PRIVACY_S2S_TIMESTAMP_HEADER,
   signAtsPrivacyRequest,
 } from '@aramo/documents-contracts';
+
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner's fixture writers (COMMERCE-OWNER-1 S7 R-14, DV-S7-2; ccp-a3-database precedent)
+import { commerceOwnerStates } from '../../../apps/commerce-service/src/testing/commerce-owner-states.js';
 
 import { PactConfigurableResolver } from './auth-helpers.js';
 import { ATSW_ROLE_ID, orgAdminSharedStateHandlers } from './support/org-admin-fixtures.js';
@@ -406,6 +409,12 @@ const COMMUNICATIONS_S4_SOURCE_INTERACTION_MIGRATION = resolve(
 const METERING_INIT_MIGRATION = resolve(
   ROOT,
   'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
+);
+// COMMERCE-OWNER-1 S5 (R-8) — those write methods now INSERT into the ATS usage
+// outbox (ats_usage."UsageOutbox") instead of metering."UsageEvent".
+const ATS_USAGE_OUTBOX_MIGRATION = resolve(
+  ROOT,
+  'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
 );
 // M4 PR-1 + PR-3 — evidence + submittal migrations applied so the
 // submittal-create pact verification can seed an examination (via
@@ -1997,7 +2006,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // ATI-SEP-1 — Talent Intelligence is OFF by default for every interaction:
       // drop the verifier tenant's `intelligence` capability and reset the TI stub;
       // a TI-backed state re-grants it (grantIntelligence) and programs the stub.
-      await c.query(`DELETE FROM entitlement."TenantEntitlement" WHERE capability = 'intelligence'`);
+      await commerceOwnerStates(c).withdrawCapabilityEverywhere('intelligence');
       tiStub.reset();
       tiConfigured.value = true;
       // Portal P1 PR-2b — portal_identity.PortalUser (id = portalJwt sub) is
@@ -2998,11 +3007,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     // (resetAllRows removes it), so the ATS TI gate answers ENABLED and the
     // surfaces call the stub.
     async function grantAtsWebIntelligence(c: Client): Promise<void> {
-      await c.query(
-        `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-         VALUES ($1::uuid, 'intelligence', 'PROVISIONING') ON CONFLICT DO NOTHING`,
-        [TENANT_ID],
-      );
+      await commerceOwnerStates(c).grantCapabilities(TENANT_ID, ['intelligence']);
     }
 
     // The L1 origin arrival (ingestion.RawPayloadReference) the promote basis
@@ -3832,6 +3837,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         // PR-A1c §4 — metering schema (in-tx UsageEvent INSERT in every
         // selection + submittal state-transition write method).
         METERING_INIT_MIGRATION,
+        // COMMERCE-OWNER-1 S5 — the ATS usage outbox those methods now write.
+        ATS_USAGE_OUTBOX_MIGRATION,
         // Settings S1 — additive substrate for the GET /v1/tenant/settings
         // endpoint AppModule wires post-S1. No current consumer pact targets
         // /v1/tenant/settings; the migration applies harmlessly and keeps
@@ -4011,28 +4018,16 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // SEED_IDS.tenant (01900000-...001); this verifier uses TENANT_ID
       // (11111111-...111), so an explicit row is required for the
       // portal-thin pact interactions to traverse EntitlementGuard.
-      await setup.query(
-        `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-         VALUES ($1::uuid, 'portal', 'PROVISIONING') ON CONFLICT DO NOTHING`,
-        [TENANT_ID],
-      );
+      await commerceOwnerStates(setup).grantCapabilities(TENANT_ID, ['portal']);
       // PC-4 — the 'ats' capability so TENANT_ID traverses EntitlementGuard
       // on the talent-record controller's @RequireCapability('ats'). Additive
       // (mirrors the 'portal' seed above); the selection/submittal/examination
       // interactions don't use EntitlementGuard, so this is inert for them.
-      await setup.query(
-        `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-         VALUES ($1::uuid, 'ats', 'PROVISIONING') ON CONFLICT DO NOTHING`,
-        [TENANT_ID],
-      );
+      await commerceOwnerStates(setup).grantCapabilities(TENANT_ID, ['ats']);
       // PC-4b — the 'core' capability so TENANT_ID traverses EntitlementGuard
       // on the sourcing + advisory-resolution controllers'
       // @RequireCapability('core'). Additive; inert for prior interactions.
-      await setup.query(
-        `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-         VALUES ($1::uuid, 'core', 'PROVISIONING') ON CONFLICT DO NOTHING`,
-        [TENANT_ID],
-      );
+      await commerceOwnerStates(setup).grantCapabilities(TENANT_ID, ['core']);
       await setup.end();
 
       // ADR-0024 PR-4a — publish a default-ALLOW lifecycle package for the
@@ -4660,9 +4655,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         assertEmailContactAllowed: async () => undefined,
       };
 
-      module = await Test.createTestingModule({
+      // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — ats-service's commerce contracts (plan access, allowances, usage) are
+      // answered by the shared commerce fake; plan reads see the grants the owner's fixture writers made in this
+      // database (seededGrants).
+      const commerceFake = new InMemoryCommerceService(null, undefined, seededGrants(() => dbUrl));
+      let builder = Test.createTestingModule({
         imports: [AppModule],
-      })
+      });
+      for (const b of commerceFake.bindings(['planAccess', 'allowances', 'usage'])) builder = builder.overrideProvider(b.provide).useValue(b.useValue);
+      module = await builder
         .overrideProvider(PACT_DRAFT_PROVIDER_TOKEN)
         .useValue(mockDraftProvider)
         .overrideProvider(PACT_DELIVERY_PROVIDER_TOKEN)

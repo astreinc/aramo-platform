@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 
 import { SIGN_REPORTS_FEATURE, SignFeatureGate } from '../app/sign-feature.gate.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';

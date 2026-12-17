@@ -2,9 +2,15 @@ import { Controller, Get, Inject, Param, ParseUUIDPipe, UseGuards } from '@nestj
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementRepository } from '@aramo/entitlement';
 import { ORG_PLATFORM_CONSOLE, type OrgPlatformConsole } from '@aramo/org-connections';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
+import {
+  SIGN_PRODUCT_KEY,
+  COMMERCE_PLAN_ACCESS,
+  type CommercePlanAccess,
+  COMMERCE_ACCOUNTS,
+  type CommerceAccounts,
+} from '@aramo/commerce-contracts';
 
 // Aramo Sign launch — the operator's READ-ONLY view of a tenant's Aramo Sign
 // account (support for the standalone product): product capabilities, the
@@ -19,8 +25,8 @@ import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleServic
 export class PlatformSignController {
   constructor(
     @Inject(ORG_PLATFORM_CONSOLE) private readonly console: OrgPlatformConsole,
-    private readonly entitlements: EntitlementRepository,
-    private readonly lifecycle: SubscriptionLifecycleService,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
+    @Inject(COMMERCE_ACCOUNTS) private readonly lifecycle: CommerceAccounts,
   ) {}
 
   @Get('tenants/:tenant_id/sign')

@@ -185,7 +185,7 @@ function tokenService(opts: {
     }),
     resolveScopesForConsumer: vi.fn(async () => opts.signScopes ?? []),
   };
-  const entitlements = { capabilities: vi.fn(async () => new Set(opts.caps ?? ['core', 'ats', 'sign'])) };
+  const entitlements = { getCapabilities: vi.fn(async () => new Set(opts.caps ?? ['core', 'ats', 'sign'])) };
   return { svc: new SignTokenService(repo as never, jwt as never, entitlements as never, {} as never, {} as never, {} as never, OPEN_GATE as never), repo, jwt };
 }
 const exchange = (over: Record<string, unknown> = {}) => ({
@@ -288,7 +288,7 @@ describe('Sign token endpoint', () => {
 // ── API guard ─────────────────────────────────────────────────────────────────
 function guardWith(row: Record<string, unknown> | null, caps = ['sign']) {
   const repo = { findTokenByHash: vi.fn(async () => row) };
-  const entitlements = { capabilities: vi.fn(async () => new Set(caps)) };
+  const entitlements = { getCapabilities: vi.fn(async () => new Set(caps)) };
   return { guard: new SignApiGuard(repo as never, entitlements as never, OPEN_GATE as never, { touchGrant: vi.fn(async () => undefined) } as never, { consume: vi.fn(async () => undefined) } as never), repo };
 }
 const RAW = 'sgt_0123456789abcdefghijklmnopqrstuvwxyzABCDEF';
@@ -334,13 +334,13 @@ describe('Sign API guard', () => {
     await expect(guard.canActivate(ctxFor(`Bearer ${RAW}`).ctx)).rejects.toMatchObject({ statusCode: 403, code: 'TENANT_CAPABILITY_NOT_ENTITLED' });
   });
 
-  // D-7(b) — PO ruling 2026-12-15: the plan is org-service's (tenants/capabilities); an unreadable answer refuses.
-  it('the plan check reads org-service for the token tenant; an org-service failure refuses the call (fail closed)', async () => {
+  // COMMERCE-OWNER-1 F-7 — the plan is commerce-service's (tenants/capabilities); an unreadable answer refuses.
+  it('the plan check reads commerce-service for the token tenant; a commerce failure refuses the call (fail closed)', async () => {
     const { guard } = guardWith(tokenRow());
-    const down = new Error('ORG_SERVICE_UNAVAILABLE');
+    const down = new Error('COMMERCE_SERVICE_UNAVAILABLE');
     const failing = new SignApiGuard(
       { findTokenByHash: vi.fn(async () => tokenRow()) } as never,
-      { capabilities: vi.fn(async () => { throw down; }) } as never,
+      { getCapabilities: vi.fn(async () => { throw down; }) } as never,
       OPEN_GATE as never,
       { touchGrant: vi.fn(async () => undefined) } as never,
       { consume: vi.fn(async () => undefined) } as never,
@@ -532,7 +532,7 @@ describe('event-bound executed-artifact grant (Addendum S6)', () => {
         return { id: ENVELOPE, status: 'COMPLETED', source_application: 'aramo-ats', installation_id: INST, ...opts.envelope };
       }),
     };
-    const entitlements = { capabilities: vi.fn(async () => new Set(opts.caps ?? ['ats', 'sign'])) };
+    const entitlements = { getCapabilities: vi.fn(async () => new Set(opts.caps ?? ['ats', 'sign'])) };
     const svc = new SignTokenService(repo as never, { verifyAccessToken: vi.fn() } as never, entitlements as never, webhooks as never, envelopes as never, {} as never, OPEN_GATE as never);
     return { svc, repo, webhooks };
   }

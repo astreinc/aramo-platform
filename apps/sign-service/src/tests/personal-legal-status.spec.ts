@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AramoError } from '@aramo/common';
-import { LEGAL_DOCUMENTS, type LegalAcceptanceService, type LegalDocumentVersion } from '@aramo/subscription';
+import type { CommerceLegalAcceptances } from '@aramo/commerce-contracts';
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import { LEGAL_ACCEPTANCE_REQUIRED_REASON, PersonalLegalStatusService, legalAcceptanceRequired } from '../app/legal/personal-legal-status.service.js';
 
@@ -39,7 +40,7 @@ function harness(registry: readonly LegalDocumentVersion[] = LEGAL_DOCUMENTS, cl
       rows.push({ tenant_id: i.tenant_id, user_id: i.user_id, document_key: i.document.key, version: i.document.version, sha256: i.document.sha256, ip: i.ip });
       return 'RECORDED';
     },
-  } as unknown as LegalAcceptanceService;
+  } as unknown as CommerceLegalAcceptances;
   const tenants = { findById: async (id: string) => (kinds.has(id) ? { id, kind: kinds.get(id) } : null) } as never;
   const identity = { findUserById: async () => ({ email: 'pat@gmail.com' }) } as never;
   return { rows, svc: new PersonalLegalStatusService(acceptances, orgDirectoryFrom(tenants, identity) as never, registry, clock) };

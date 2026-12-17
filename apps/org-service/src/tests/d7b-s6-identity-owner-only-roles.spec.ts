@@ -77,7 +77,9 @@ describe('D-7(b) S6 — identity reachable only by aramo_org_rw (aramo-domain-ro
   });
 
   it('aramo_sign_rw is revoked like the others: no exemption left in the postcondition (the S6 HALT is closed)', () => {
-    const generic = block('verify').slice(block('verify').indexOf('-- Every other role:'));
+    // (up to the COMMERCE-OWNER-1 R-13 postcondition, which proves the commerce schemas the same way.)
+    const v = block('verify');
+    const generic = v.slice(v.indexOf('-- Every other role:'), v.indexOf('COMMERCE-OWNER-1 (LOCKED bddec0fe) R-13 (S6)'));
     expect(generic.match(/AND NOT pg_has_role\(ro\.oid, '([a-z_]+)', 'MEMBER'\)/g)).toEqual([
       "AND NOT pg_has_role(ro.oid, 'aramo_org_rw', 'MEMBER')",
     ]);

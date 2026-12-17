@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { ConsentModule } from '@aramo/consent';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IntelligenceIntegrationModule } from '@aramo/intelligence-integration';
 import { TalentRecordModule } from '@aramo/talent-record';
 
@@ -31,7 +31,7 @@ import { VerificationProposalController } from './verification-proposal.controll
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     TalentRecordModule,
     ConsentModule,
     IntelligenceIntegrationModule,

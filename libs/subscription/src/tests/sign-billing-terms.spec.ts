@@ -1,22 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
-
-import type { BillingProviderPort } from '../lib/billing/billing-provider.port.js';
-import { postCommitmentMonthlyPrice } from '../lib/billing/renewal-notice.js';
 import {
+  type BillingProviderPort,
+  postCommitmentMonthlyPrice,
   BillingRefusedError,
   businessCheckoutDisclosure,
   checkoutDisclosureTerms,
   personalCheckoutDisclosure,
-  SubscriptionLifecycleService,
   subscriptionCommitmentMonths,
   subscriptionTerm,
   subscriptionTermPrice,
   termSwitchRefusal,
-} from '../lib/billing/subscription-lifecycle.service.js';
-import { StripeCatalogWriter, lookupKey } from '../lib/billing/sync/stripe-catalog.writer.js';
-import { rolloverVersion, termRolloverDue, type TermRolloverRow } from '../lib/billing/term-rollover.service.js';
-import { applyAnnualCommitPriceEdit, applyCatalogDraftEdits, CatalogDraftEditError, catalogTermsOf } from '../lib/commercial/commercial-catalog.js';
-import {
+  rolloverVersion,
+  termRolloverDue,
+  type TermRolloverRow,
+  applyAnnualCommitPriceEdit,
+  applyCatalogDraftEdits,
+  CatalogDraftEditError,
+  catalogTermsOf,
   billingTermOf,
   defaultBillingTerm,
   hasExplicitTerms,
@@ -27,7 +27,10 @@ import {
   planVersionContentFromRows,
   versionTerms,
   withBillingTerms,
-} from '../lib/plan-version.js';
+} from '@aramo/commerce-contracts';
+
+import { StripeCatalogWriter, lookupKey } from '../lib/billing/sync/stripe-catalog.writer.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 
 // Aramo Sign Monthly and Annual-Commitment Pricing Directive v1.0 (LOCKED 2026-11-15) §3 items 1-4: the
 // version's billing terms, the Stripe price per term, checkout by term, the commitment from the term, the

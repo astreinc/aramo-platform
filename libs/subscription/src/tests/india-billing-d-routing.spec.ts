@@ -1,13 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  BillingCommandError,
+  type BillingProviderPort,
+  type BillingProviderSeatPort,
+  type ProviderSubscriptionState,
+  BillingRefusedError,
+  billingSegmentOf,
+  webActivationCountryOk,
+  type PlanVersionContent,
+  planVersionChecksum,
+  planVersionContentFromRows,
+  withPriceUnit,
+} from '@aramo/commerce-contracts';
 
-import { BillingCommandService, BillingCommandError } from '../lib/billing/billing-command.service.js';
-import type { BillingProviderPort, BillingProviderSeatPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
+import { BillingCommandService } from '../lib/billing/billing-command.service.js';
 import { StaticBillingGatewayRegistry } from '../lib/billing/gateway-registry.js';
 import { BillingRegionService } from '../lib/billing/region/billing-region.service.js';
 import type { BillingCountryPort } from '../lib/billing/region/billing-country.port.js';
 import { SeatBillingService } from '../lib/billing/seat-billing.service.js';
-import { BillingRefusedError, SubscriptionLifecycleService, billingSegmentOf, webActivationCountryOk } from '../lib/billing/subscription-lifecycle.service.js';
-import { type PlanVersionContent, planVersionChecksum, planVersionContentFromRows, withPriceUnit } from '../lib/plan-version.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
+
 
 // Aramo India Billing Regions + Razorpay Implementation Directive v1.0 (LOCKED) — WS-D:
 //   §4.4 / Q6   checkout routes by the account's country: US → Stripe (the bound port, unchanged);

@@ -21,7 +21,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { CreateTaskRequestDto } from './dto/create-task-request.dto.js';
 import { isTaskOwnerType, type TaskOwnerType } from './dto/task-owner-type.js';

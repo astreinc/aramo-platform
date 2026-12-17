@@ -4,9 +4,11 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BillingCommandError,
+  BILLING_COMMAND_MAX_ATTEMPTS,
+} from '@aramo/commerce-contracts';
 
-import { BillingCommandError } from '../lib/billing/billing-command.service.js';
-import { BILLING_COMMAND_MAX_ATTEMPTS } from '../lib/billing/billing-provider-command.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

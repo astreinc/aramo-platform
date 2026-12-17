@@ -18,16 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  CommercialApprovalRefusedError,
-  CommercialChangeRequestCursorError,
-  CommercialChangeRequestError,
-  CommercialChangeRequestService,
-  CommercialNotBootstrappedError,
-  CommercialPolicyUnavailableError,
-} from '@aramo/subscription';
+import { CommercialApprovalRefusedError, CommercialChangeRequestCursorError, CommercialChangeRequestError, CommercialNotBootstrappedError, CommercialPolicyUnavailableError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
+import { CCP_CHANGE_REQUESTS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -163,7 +157,7 @@ describe('CCP-A3 — route gate on /platform/commercial/change-requests (real Jw
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialChangeRequestService, useValue: svcMock },
+        { provide: CCP_CHANGE_REQUESTS, useValue: svcMock },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

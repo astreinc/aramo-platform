@@ -26,6 +26,7 @@ import { MAILER_PORT, type MailerPort, type SendEmailInput } from '@aramo/mailer
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Domain-Enforcement P3 (LOCKED) §7 items 12–14, through the REAL apps/org-service module
 // graph + real PostgreSQL + the STUB DNS resolver:
@@ -191,7 +192,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // consumer session (sign host → nginx exception → apps/org-service; Phase 3 M-6).
       jwt['B_SIGN'] = await signJwt(key, ADMIN_B, TENANT_B, ['tenant:admin:domain'], 'sign');
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

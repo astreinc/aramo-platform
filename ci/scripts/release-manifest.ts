@@ -38,6 +38,8 @@ export const REQUIRED_COMPONENTS = [
   'org-service',
   // Aramo-Documents-Service-Directive-v1_0-LOCKED R-1 — the documents service image.
   'documents-service',
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 — the commerce service image.
+  'commerce-service',
   'platform-admin',
   'sign-service',
   'talent-intelligence-service',

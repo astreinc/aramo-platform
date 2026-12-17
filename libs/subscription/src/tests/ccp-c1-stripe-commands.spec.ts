@@ -3,17 +3,19 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { BillingProviderUnavailableError } from '../lib/billing/billing-provider.port.js';
 import {
+  BillingProviderUnavailableError,
   BILLING_COMMAND_STATES,
   BILLING_COMMAND_TRANSITIONS,
   billingCommandBackoffMs,
   billingCommandIdempotencyKey,
   canTransitionBillingCommand,
   subscriptionCancelConfirmed,
-} from '../lib/billing/billing-provider-command.js';
-import { StripeBillingProvider, stripeCheckoutSessionState, stripeEventCheckoutSessionRef } from '../lib/billing/stripe-billing.provider.js';
+  BILLING_PROVIDER_COMMAND_PORT,
+} from '@aramo/commerce-contracts';
+
+import { stripeCheckoutSessionState, stripeEventCheckoutSessionRef } from '../lib/billing/stripe-billing.provider.js';
+import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 
 // CCP-C1 — the Stripe command port (cancel, expire, session read) against a LOCAL stand-in
 // (127.0.0.1; a sk_test_ placeholder key; no network), the retryable / permanent error split, the
@@ -167,7 +169,6 @@ describe('CCP-C1 module wiring', () => {
     const { SubscriptionLifecycleService } = await import('../lib/billing/subscription-lifecycle.service.js');
     const { BillingCommandService } = await import('../lib/billing/billing-command.service.js');
     const { BillingWebhookInboxService } = await import('../lib/billing/billing-webhook-inbox.service.js');
-    const { BILLING_PROVIDER_COMMAND_PORT } = await import('../lib/billing/billing-provider.port.js');
     for (const mod of [SubscriptionModule, SubscriptionModule.forRoot()]) {
       const ref = await Test.createTestingModule({ imports: [mod] }).compile();
       const lifecycle = ref.get(SubscriptionLifecycleService) as unknown as { providerCommands?: unknown };

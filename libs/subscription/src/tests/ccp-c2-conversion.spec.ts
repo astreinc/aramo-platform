@@ -1,23 +1,21 @@
 import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
-
 import {
   COMMERCIAL_A3_TRANSITIONS,
   COMMERCIAL_CHANGE_REQUEST_STATES,
   type CommercialChangeRequestState,
   canTransitionFor,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import {
   CONVERSION_RELEASE_STATES,
   CONVERSION_RELEASE_TRANSITIONS,
   conversionPayloadErrors,
   effectiveReleaseState,
   releaseConsumable,
-} from '../lib/commercial/commercial-conversion.js';
-import { applyActionable } from '../lib/commercial/commercial-change-request.service.js';
-import { COMMERCIAL_POLICY_OPTIONAL_KEYS, parseCommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
+  applyActionable,
+  COMMERCIAL_POLICY_OPTIONAL_KEYS,
+  parseCommercialPolicyContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-C2 — the pure half of the conversion: the TS mirrors of the DB guard (CONVERSION apply pairs)
 // and the release trigger, the closed payload schema per direction, the half-open release window,
@@ -115,7 +113,7 @@ describe('CCP-C2 conversion (pure)', () => {
       expect(ref.get(CommercialConversionService)).toBeInstanceOf(CommercialConversionService);
       await ref.close();
     }
-  });
+  }, 30_000);
 
   it('B3-U-1 (CCP-B3 C-2) apply_actionable covers CONVERSION under the A6-R rule: the requester holding platform:subscription:request on an APPROVED / APPLY_FAILED conversion reads true; another user, a DRAFT and a scope-less session read false', () => {
     const requester = randomUUID();

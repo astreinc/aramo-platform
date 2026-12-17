@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ActivityModule } from '@aramo/activity';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { RequisitionModule } from '@aramo/requisition';
 import { ConsentModule } from '@aramo/consent';
 import { PolicyStore, PrismaService as PolicyStorePrismaService } from '@aramo/policy-store';
@@ -17,7 +17,7 @@ import { AddTalentPolicyService } from './policy/add-talent-policy.service.js';
 // Leaf import set (lint:nx-boundaries — directional edges only):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //   - ActivityModule      → directional dependency (pipeline → activity).
 //                           The actual in-tx Activity write goes through
 //                           the @aramo/activity `insertActivityInTx`
@@ -39,7 +39,7 @@ import { AddTalentPolicyService } from './policy/add-talent-policy.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ActivityModule,
     RequisitionModule,
     ConsentModule,

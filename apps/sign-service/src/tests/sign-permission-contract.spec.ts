@@ -4,7 +4,6 @@ import { AramoError } from '@aramo/common';
 import { ESIGN_ROLE_KEYS, ESIGN_ROLE_PERMISSIONS, ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { canManageBilling } from '../app/billing/esign-billing.controller.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
 import { EsignSenderController } from '../app/sender/esign-sender.controller.js';
@@ -184,14 +183,8 @@ describe('sender context — permissions reflect the role, BUSINESS-only organiz
 
 // ROLES-1 PR-2 (§3.4, F-3) — billing is sign:billing:manage ONLY (the tenant_owner bundle);
 // the tenant:admin:settings fallback is removed.
-describe('billing administration — sign:billing:manage only', () => {
-  it('only sign:billing:manage authorizes; organization settings authority alone is refused', () => {
-    expect(canManageBilling([ESIGN_SCOPE.BILLING_MANAGE])).toBe(true);
-    expect(canManageBilling(['tenant:admin:settings'])).toBe(false);
-    expect(canManageBilling(ESIGN_ROLE_PERMISSIONS.sign_admin)).toBe(false);
-    expect(canManageBilling([])).toBe(false);
-  });
-});
+// COMMERCE-OWNER-1 S4a — the billing administration check (sign:billing:manage only) moved with the billing
+// controller: apps/commerce-service/src/tests/sign-billing-permission.spec.ts.
 
 // ORG-UX-1 (Directive v1.0 LOCKED §6, P7, Lead Correction C) — Sign's member role
 // administration is retired: Organization → Users & product access is the single

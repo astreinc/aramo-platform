@@ -31,6 +31,7 @@ import { ORG_MICROSOFT_APP_CREDENTIAL_SOURCE } from '../app/microsoft/microsoft-
 import { ORG_MICROSOFT_FETCH } from '../app/microsoft/microsoft-http.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Amendment-A2-Close-Out-v1_0-LOCKED D-5 (a) — ONE org-service
 // DB-backed spec, limited to what A2-1 / A2-2 / A2-3 touch, against real Postgres 17 with every repo
@@ -82,6 +83,8 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'a2-itest-org-s2s-key-documents',
   auth: 'a2-itest-org-s2s-key-auth',
   platform: 'a2-itest-org-s2s-key-platform',
+  // COMMERCE-OWNER-1 S6b — commerce-service is an org caller (roles/replace, region-lock, account holders).
+  commerce: 'a2-itest-org-s2s-key-commerce',
   org: 'a2-itest-org-to-ats-key',
 };
 
@@ -178,7 +181,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Org Phase 3 Amend
     // Nothing reaches Microsoft or Secrets Manager: the Graph token endpoint answers a fixed
     // app-only token and the "Aramo" app credential is a key generated for this run.
     const testKey = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } }).privateKey;
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(new ConfigurableTestResolver())
       .overrideProvider(ORG_MICROSOFT_FETCH)

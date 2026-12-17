@@ -1,10 +1,12 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialBillingRegionReadService, type BillingRegionConsoleDetail } from '@aramo/subscription';
+import { type BillingRegionConsoleDetail } from '@aramo/commerce-contracts';
+import { type CcpBillingRegionsPort } from '@aramo/commerce-contracts';
 
 import type { BillingRegionDto, BillingRegionListDto } from './dto/commercial-billing-regions.dto.js';
+import { CCP_BILLING_REGIONS } from './commerce-ccp.module.js';
 
 // India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.10, ruling Q3 — Commercial › Billing regions.
 // Platform consumer only. Route gate `platform:catalog:read` (the 6 CCP roles; never super_admin).
@@ -23,7 +25,7 @@ import type { BillingRegionDto, BillingRegionListDto } from './dto/commercial-bi
 @Controller('platform/commercial/billing-regions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialBillingRegionsController {
-  constructor(private readonly regions: CommercialBillingRegionReadService) {}
+  constructor(@Inject(CCP_BILLING_REGIONS) private readonly regions: CcpBillingRegionsPort) {}
 
   @Get()
   @RequireScopes('platform:catalog:read')

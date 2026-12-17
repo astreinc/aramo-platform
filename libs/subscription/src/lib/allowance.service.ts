@@ -1,96 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { recordUsage } from '@aramo/metering';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  assertMeteredKeyOf,
+  openBaseSubscription,
+  type BillableProductKey,
+  type AllowanceReadResult,
+  type AllowanceStatus,
+  type AllowanceThreshold,
+  type AllowanceWindowStatus,
+  type ReserveResult,
+  type UnsubscribedState,
+  billingPeriodAt,
+  type BillingPeriod,
+  planVersionTerms,
+  DAY_WINDOW_MS,
+  subscriptionSends,
+  thresholdOf,
+} from '@aramo/commerce-contracts';
 
-import { billingPeriodAt, type BillingPeriod } from './billing-period.js';
-import { planVersionTerms } from './plan-version.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { assertMeteredKeyOf, openBaseSubscription, type ProductKey } from './product-registry.js';
-
-// Multi-Provider directive §B/§C — the tenant allowance authority.
-//
-// Protocol (dispatch crosses a process/DB boundary, so no distributed transaction):
-//   reserve  → under a per-(tenant, allowance) advisory lock, count CONSUMED +
-//              RESERVED rows of the current period; refuse at the limit, else
-//              insert a RESERVED row keyed by the stable send identity.
-//   consume  → RESERVED → CONSUMED once the provider ACCEPTED the send (and the
-//              usage event is written to the metering stream in the same tx).
-//   release  → RESERVED → RELEASED when the send definitively failed before
-//              acceptance. A CONSUMED row is never released (void/decline/expiry
-//              after a send still count).
-// A RESERVED row past `reserved_until` stays counted until the caller resolves it
-// (resolveStale), so an unknown outcome can never let the tenant exceed the limit.
-// The send identity is unique per tenant/allowance: retries and duplicate events
-// never charge twice.
-//
-// CCP-A4 (MP-A2 N-11) — every operation takes the product explicitly (a required
-// ProductKey, no defaulting overload) and resolves ONLY that product's open BASE
-// subscription. The allowance key must belong to that product (sign.envelopes → sign).
-//
-// CCP-A5 (MP-A2 N-3(c), N-18) — the limit and the day window come from the subscription's
-// PINNED plan version (checksum-verified, fail closed), so publishing a later version never
-// changes an existing subscriber's allowance (grandfathering). v1 = the live rows (N-19).
-
-// Personal Free v1.1 §4 — DAILY_LIMIT_REACHED: the plan's day-window cap (a plan
-// without a window row never returns it).
-export type AllowanceUnavailableReason = 'NOT_SUBSCRIBED' | 'LIMIT_REACHED' | 'DAILY_LIMIT_REACHED';
-
-/** Personal Free v1.1 §4 — the day window: any 24 hours, counted from the same ledger. */
-export const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-export interface AllowanceWindowStatus {
-  readonly window: 'DAY';
-  readonly limit: number;
-  readonly used: number;
-  readonly remaining: number;
-  // When the oldest counted send leaves the window (null while under the cap).
-  readonly next_available_at: Date | null;
-}
-export type AllowanceThreshold = 'OK' | 'WARNING' | 'EXHAUSTED';
-
-export interface AllowanceStatus {
-  readonly subscribed: true;
-  readonly plan_key: string;
-  readonly allowance_key: string;
-  // A1 — null when the plan is unlimited (no numeric ceiling; usage still metered).
-  readonly limit: number | null;
-  readonly unlimited: boolean;
-  readonly used: number;
-  readonly remaining: number | null;
-  readonly period_start: Date;
-  readonly period_end: Date;
-  readonly threshold: AllowanceThreshold;
-  // Personal Free v1.1 §4 — present only when the plan has a day-window cap.
-  readonly daily?: AllowanceWindowStatus;
-}
-
-// Aramo Sign launch — why a tenant cannot send: no open subscription, or the open
-// one is not in a sending state (payment past due beyond grace, incomplete, ended).
-export type UnsubscribedState = 'NONE' | 'PAST_DUE' | 'INCOMPLETE' | 'CANCELED';
-
-export type AllowanceReadResult =
-  | AllowanceStatus
-  | { readonly subscribed: false; readonly allowance_key: string; readonly state?: UnsubscribedState };
-
-// Aramo Sign launch — the effective-entitlement rule (Aramo authoritative):
-// TRIALING / ACTIVE send; PAST_DUE sends only until its grace ends; INCOMPLETE and
-// CANCELED never send. Signing of already-sent envelopes is never gated here.
-export function subscriptionSends(sub: { status: string; grace_until: Date | null }, at: Date): boolean {
-  if (sub.status === 'TRIALING' || sub.status === 'ACTIVE') return true;
-  if (sub.status === 'PAST_DUE') return sub.grace_until !== null && sub.grace_until.getTime() > at.getTime();
-  return false;
-}
-
-export type ReserveResult =
-  | { readonly ok: true; readonly already: boolean; readonly status: AllowanceStatus }
-  | { readonly ok: false; readonly reason: AllowanceUnavailableReason; readonly status: AllowanceReadResult };
-
-/** Warning at 80% of the allowance, exhausted at 100%. */
-export function thresholdOf(used: number, limit: number): AllowanceThreshold {
-  if (used >= limit) return 'EXHAUSTED';
-  if (limit > 0 && used * 5 >= limit * 4) return 'WARNING';
-  return 'OK';
-}
 
 const DEFAULT_RESERVATION_TTL_MS = 10 * 60 * 1000;
 
@@ -111,7 +40,7 @@ type PlanLookup = { ok: true; plan: ActivePlan } | { ok: false; state: Unsubscri
 export class AllowanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async activePlan(db: Tx | PrismaService, tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date): Promise<PlanLookup> {
+  private async activePlan(db: Tx | PrismaService, tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date): Promise<PlanLookup> {
     assertMeteredKeyOf(product_key, allowance_key);
     const sub = await db.tenantSubscription.findFirst({
       where: openBaseSubscription(tenant_id, product_key),
@@ -189,7 +118,7 @@ export class AllowanceService {
   }
 
   /** Backend-owned read of the effective plan, period and consumption. */
-  async getStatus(tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date = new Date()): Promise<AllowanceReadResult> {
+  async getStatus(tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date = new Date()): Promise<AllowanceReadResult> {
     const found = await this.activePlan(this.prisma, tenant_id, product_key, allowance_key, at);
     if (!found.ok) return { subscribed: false, allowance_key, state: found.state };
     const plan = found.plan;
@@ -199,7 +128,7 @@ export class AllowanceService {
 
   async reserve(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     allowance_key: string;
     send_key: string;
     at?: Date;
@@ -252,7 +181,7 @@ export class AllowanceService {
   }
 
   /** The provider accepted the send. Idempotent; writes the usage event once. */
-  async consume(input: { tenant_id: string; product_key: ProductKey; allowance_key: string; send_key: string; usage_event_type: string; at?: Date }): Promise<'CONSUMED' | 'ALREADY' | 'MISSING'> {
+  async consume(input: { tenant_id: string; product_key: BillableProductKey; allowance_key: string; send_key: string; usage_event_type: string; at?: Date }): Promise<'CONSUMED' | 'ALREADY' | 'MISSING'> {
     assertMeteredKeyOf(input.product_key, input.allowance_key);
     const at = input.at ?? new Date();
     return this.prisma.$transaction(async (tx) => {
@@ -272,7 +201,7 @@ export class AllowanceService {
   }
 
   /** The send definitively failed before acceptance. Never releases a CONSUMED row. */
-  async release(input: { tenant_id: string; product_key: ProductKey; allowance_key: string; send_key: string; at?: Date }): Promise<boolean> {
+  async release(input: { tenant_id: string; product_key: BillableProductKey; allowance_key: string; send_key: string; at?: Date }): Promise<boolean> {
     assertMeteredKeyOf(input.product_key, input.allowance_key);
     const n = await this.prisma.allowanceUsage.updateMany({
       where: { tenant_id: input.tenant_id, allowance_key: input.allowance_key, send_key: input.send_key, state: 'RESERVED' },
@@ -282,7 +211,7 @@ export class AllowanceService {
   }
 
   /** RESERVED rows whose outcome is overdue; the caller resolves each one. */
-  async staleReservations(tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date = new Date()): Promise<string[]> {
+  async staleReservations(tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date = new Date()): Promise<string[]> {
     assertMeteredKeyOf(product_key, allowance_key);
     const rows = await this.prisma.allowanceUsage.findMany({
       where: { tenant_id, allowance_key, state: 'RESERVED', reserved_until: { lt: at } },
@@ -297,7 +226,7 @@ export class AllowanceService {
    */
   async resolveStale(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     allowance_key: string;
     usage_event_type: string;
     outcome: (send_key: string) => Promise<'ACCEPTED' | 'NOT_ACCEPTED' | 'UNKNOWN'>;
@@ -322,7 +251,7 @@ export class AllowanceService {
    * Reconcile an already-sent record (sent before metering existed) into its own
    * period. Only real sent records may be passed; nothing is invented. Idempotent.
    */
-  async recordHistorical(input: { tenant_id: string; product_key: ProductKey; allowance_key: string; send_key: string; sent_at: Date }): Promise<boolean> {
+  async recordHistorical(input: { tenant_id: string; product_key: BillableProductKey; allowance_key: string; send_key: string; sent_at: Date }): Promise<boolean> {
     assertMeteredKeyOf(input.product_key, input.allowance_key);
     const sub = await this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(input.tenant_id, input.product_key) });
     if (sub === null) return false;

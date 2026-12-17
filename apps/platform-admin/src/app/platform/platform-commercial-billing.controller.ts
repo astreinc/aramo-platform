@@ -1,18 +1,9 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  BillingCommandError,
-  BillingCommandService,
-  BillingWebhookInboxQueryError,
-  BillingWebhookInboxService,
-  FINANCE_AMOUNT_WITHHELD,
-  isFinancialCommandKind,
-  withholdMonetaryAmounts,
-  type BillingCommandRow,
-  type BillingWebhookInboxRow,
-} from '@aramo/subscription';
+import { BillingCommandError, BillingWebhookInboxQueryError, FINANCE_AMOUNT_WITHHELD, isFinancialCommandKind, withholdMonetaryAmounts, type BillingCommandRow, type BillingWebhookInboxRow } from '@aramo/commerce-contracts';
+import { type CcpBillingCommandsPort, type CcpWebhookInboxPort } from '@aramo/commerce-contracts';
 
 import { amountAccess } from './finance-amount-access.js';
 import {
@@ -23,6 +14,7 @@ import {
   type BillingWebhookInboxEventDto,
   type BillingWebhookInboxListResponseDto,
 } from './dto/commercial-billing.dto.js';
+import { CCP_BILLING_COMMANDS, CCP_WEBHOOK_INBOX } from './commerce-ccp.module.js';
 
 // CCP-C1 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C1 "operator-visible failure
 // states"; Conversion Rule C-22, C-23) — READ-ONLY operator views of the Stripe command outbox and
@@ -108,8 +100,8 @@ export function billingWebhookInboxDto(row: BillingWebhookInboxRow): BillingWebh
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialBillingController {
   constructor(
-    private readonly commands: BillingCommandService,
-    private readonly inbox: BillingWebhookInboxService,
+    @Inject(CCP_BILLING_COMMANDS) private readonly commands: CcpBillingCommandsPort,
+    @Inject(CCP_WEBHOOK_INBOX) private readonly inbox: CcpWebhookInboxPort,
   ) {}
 
   @Get('billing-commands')

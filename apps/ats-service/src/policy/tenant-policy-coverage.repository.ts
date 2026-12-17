@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional, OnModuleDestroy } from '@nestjs/common';
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_DIRECTORY,
   type OrgIdentityDirectory,
@@ -12,15 +13,14 @@ import { Pool, type PoolClient } from 'pg';
 // tenant ids lacking an active package, and each one's is_active + name is read
 // through ORG_IDENTITY_DIRECTORY (GET /internal/org/tenants/by-id).
 //
-// Read-only cross-schema anti-join: ACTIVE identity tenants that hold the ATS
-// product (an unrevoked entitlement.TenantEntitlement 'ats' row — the same
-// presence-as-entitled read EntitlementGuard gates every ATS route on) with NO
-// active requisition-lifecycle policy package. A tenant without the ATS product
-// (a Sign-only Business tenant, a Personal tenant) never reaches add-talent, so
-// a missing package there is not a gap and is not reported. Implemented with `pg` directly (not a
-// per-module Prisma client) because the query spans two schemas (identity +
-// policy_store) and no single Prisma client owns both — the same rationale as
-// libs/common/cross-schema-consistency.repository.ts. Read-only; never mutates.
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) S6 (R-13) — the entitlement side moved behind the commerce contract too:
+// the ATS-entitled tenants (an unrevoked 'ats' grant — the same presence-as-entitled read EntitlementGuard gates
+// every ATS route on) come from commerce-service (COMMERCE_PLAN_ACCESS.listTenantIdsWithCapability, GET
+// /internal/commerce/capabilities/tenants, caller ats); ats-service holds no entitlement grant. The SQL below is
+// a policy_store-only read: which of those tenants has NO active requisition-lifecycle policy package. A tenant
+// without the ATS product (a Sign-only Business tenant, a Personal tenant) never reaches add-talent, so a missing
+// package there is not a gap and is not reported. Implemented with `pg` directly (the ats-service policy_store
+// read, as before). Read-only; never mutates.
 //
 // Lazy validation (mirrors cross-schema-consistency.repository + libs/consent's
 // PrismaService): the constructor does NOT read process.env; the first query
@@ -29,19 +29,16 @@ import { Pool, type PoolClient } from 'pg';
 // The requisition-lifecycle package name. The canonical constant lives in
 // @aramo/pipeline (the retrieval side); this raw-SQL predicate uses the literal.
 const REQUISITION_LIFECYCLE_PACKAGE_NAME = 'requisition-lifecycle';
-// The entitlement capability that marks a tenant as holding the ATS product
-// (entitlement.Capability 'ats').
-const ATS_CAPABILITY = 'ats';
+// The capability that marks a tenant as holding the ATS product.
+const ATS_CAPABILITY = 'ats' as const;
 
 // Active ATS tenants lacking an active requisition-lifecycle package. The
 // active-window predicate mirrors libs/policy-store/src/lib/window.ts
 // (effective_from <= now AND (effective_to IS NULL OR now < effective_to)).
 const UNCOVERED_TENANTS_SQL =
-  'SELECT DISTINCT e."tenant_id"::text AS tenant_id ' +
-  'FROM "entitlement"."TenantEntitlement" e ' +
-  'WHERE e."capability"::text = $2 AND e."revoked_at" IS NULL ' +
-  '  AND NOT EXISTS (SELECT 1 FROM "policy_store"."StoredPolicyVersion" v ' +
-  '                  WHERE v."tenant_id" = e."tenant_id" ' +
+  'SELECT t.tenant_id FROM unnest($2::uuid[]) AS t(tenant_id) ' +
+  'WHERE NOT EXISTS (SELECT 1 FROM "policy_store"."StoredPolicyVersion" v ' +
+  '                  WHERE v."tenant_id" = t.tenant_id ' +
   '                    AND v."package_name" = $1 ' +
   '                    AND v."effective_from" <= now() ' +
   '                    AND (v."effective_to" IS NULL OR now() < v."effective_to")) ' +
@@ -62,6 +59,9 @@ export class TenantPolicyCoverageRepository implements OnModuleDestroy {
     @Optional()
     @Inject(ORG_IDENTITY_DIRECTORY)
     private readonly directory?: OrgIdentityDirectory,
+    @Optional()
+    @Inject(COMMERCE_PLAN_ACCESS)
+    private readonly planAccess?: Pick<CommercePlanAccess, 'listTenantIdsWithCapability'>,
   ) {
     this.explicitUrl = databaseUrl;
   }
@@ -72,12 +72,18 @@ export class TenantPolicyCoverageRepository implements OnModuleDestroy {
       // be applied. The guard catches + logs this (never fail-boot).
       throw new Error('ORG_IDENTITY_DIRECTORY is not bound');
     }
+    if (this.planAccess === undefined) {
+      // Fail closed likewise: without commerce the ATS-entitled set is unknown.
+      throw new Error('COMMERCE_PLAN_ACCESS is not bound');
+    }
+    const entitled = await this.planAccess.listTenantIdsWithCapability(ATS_CAPABILITY);
+    if (entitled.length === 0) return [];
     const client = await this.acquireClient();
     let ids: string[];
     try {
       const { rows } = await client.query<{ tenant_id: string }>(
         UNCOVERED_TENANTS_SQL,
-        [REQUISITION_LIFECYCLE_PACKAGE_NAME, ATS_CAPABILITY],
+        [REQUISITION_LIFECYCLE_PACKAGE_NAME, entitled],
       );
       ids = rows.map((r) => r.tenant_id);
     } finally {

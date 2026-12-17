@@ -7,7 +7,7 @@ import { type AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
 import type { CloudConnectionRow, CloudOAuthStateRow, CloudOwner } from '@aramo/sign';
 import { sha256Hex } from '@aramo/sign-cloud-storage';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { cloudProviderOffered, googlePickerConfig } from '../app/cloud-storage/cloud-storage.config.js';

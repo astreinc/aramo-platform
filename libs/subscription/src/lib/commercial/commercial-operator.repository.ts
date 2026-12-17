@@ -1,12 +1,20 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  type RosterEntry,
+  COMMERCIAL_ORG_DIRECTORY,
+  requireCommercialOrg,
+  type CommercialOrgDirectory,
+  CommercialOperatorAttestationRow,
+  LiveOperator,
+  D9_STATEMENT_VERSION,
+} from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import type { RosterEntry } from './commercial-approval-eligibility.js';
 import { CommercialPolicyRepository } from './commercial-policy.repository.js';
-import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
+
 
 // CCP-A3 — the LIVE platform-operator roster and the D9 attestation store.
 //
@@ -27,26 +35,6 @@ import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirec
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 type Client = PrismaService | Tx;
-
-export interface CommercialOperatorAttestationRow {
-  id: string;
-  user_id: string;
-  human_ref_hash: string;
-  statement_version: string;
-  method: string;
-  attested_by: string;
-  attested_at: Date;
-  revoked_at: Date | null;
-  revoked_by: string | null;
-  revoke_reason: string | null;
-}
-
-/** A roster entry plus the id of the active attestation backing it. */
-export interface LiveOperator extends RosterEntry {
-  attestation_id: string | null;
-}
-
-export const D9_STATEMENT_VERSION = 'D9-v1';
 
 @Injectable()
 export class CommercialOperatorRepository {

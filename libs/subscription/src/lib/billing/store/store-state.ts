@@ -1,4 +1,4 @@
-import type { ProviderSubscriptionState } from '../billing-provider.port.js';
+import { type ProviderSubscriptionState } from '@aramo/commerce-contracts';
 
 import type { AppleRenewalInfoPayload, AppleTransactionPayload } from './apple-jws.verifier.js';
 import { StoreVerificationError } from './store-billing.port.js';

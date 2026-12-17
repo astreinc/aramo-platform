@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 
 import { describe, expect, it, vi } from 'vitest';
-import { FEATURE_AVAILABILITY, type FeatureAvailability } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY, type FeatureAvailability } from '@aramo/commerce-contracts';
 import { TrustedTimestampService } from '@aramo/sign';
 
 import {

@@ -7,7 +7,7 @@ import { CommunicationsModule } from '@aramo/communications';
 import { CompanyModule } from '@aramo/company';
 import { ConsentModule } from '@aramo/consent';
 import { AtsDocumentsModule } from '@aramo/ats-documents';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { PipelineModule } from '@aramo/pipeline';
 import { RequisitionModule } from '@aramo/requisition';
@@ -40,7 +40,7 @@ import { TalentEducationModule } from './talent-education.module.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     TalentRecordModule,
     PipelineModule,
     RequisitionModule,

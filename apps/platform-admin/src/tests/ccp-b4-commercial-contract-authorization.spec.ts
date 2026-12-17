@@ -18,9 +18,9 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { ContractRepository } from '@aramo/subscription';
 
 import { PlatformCommercialContractController } from '../app/platform/platform-commercial-contract.controller.js';
+import { CCP_CONTRACTS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -136,7 +136,7 @@ describe('CCP-B4 — per-role authorization on the contract read routes (real Jw
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: ContractRepository, useValue: repo },
+        { provide: CCP_CONTRACTS, useValue: repo },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

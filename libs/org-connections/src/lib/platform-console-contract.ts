@@ -481,6 +481,11 @@ export const isOrgPlatformPersonalInviteV1 = (v: unknown): v is OrgPlatformPerso
 // ── the HTTP client ─────────────────────────────────────────────────────────────────────────────────
 
 export interface OrgPlatformConsoleClientOptions {
+  /**
+   * Who signs (default `platform`). COMMERCE-OWNER-1 S4c: commerce-service signs as `commerce` for the two reads the
+   * CCP console's services make there (users batch, operator roster); every other route of this family refuses it.
+   */
+  caller?: 'platform' | 'commerce';
   fetchFn?: OrgCommandFetch;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
@@ -493,7 +498,7 @@ export interface OrgPlatformConsoleClientOptions {
 
 const DEFAULT_URL = 'http://org-service:3005';
 
-/** platform-admin's OrgPlatformConsole: every call is one signed request to org-service as `platform`. Never caches. */
+/** platform-admin's OrgPlatformConsole: every call is one signed request to org-service as `platform` (or `commerce`, see options). Never caches. */
 export class OrgPlatformConsoleHttpClient implements OrgPlatformConsole {
   private readonly fetchFn: OrgCommandFetch;
   private readonly env: NodeJS.ProcessEnv;
@@ -625,8 +630,12 @@ export class OrgPlatformConsoleHttpClient implements OrgPlatformConsole {
     return this.env['ORG_SERVICE_URL'] ?? DEFAULT_URL;
   }
 
+  private caller(): 'platform' | 'commerce' {
+    return this.options.caller ?? 'platform';
+  }
+
   private secret(what: string, requestId: string): string {
-    const s = orgS2sKey('platform', this.env);
+    const s = orgS2sKey(this.caller(), this.env);
     if (s === undefined) throw this.fail(what, 'not_configured', requestId);
     return s;
   }
@@ -637,12 +646,12 @@ export class OrgPlatformConsoleHttpClient implements OrgPlatformConsole {
   }
 
   private get(path: string, query: Record<string, string | undefined>, requestId: string, what: string, notFoundIsNull: boolean): Promise<unknown | null> {
-    const req = buildOrgDirectoryGet({ baseUrl: this.baseUrl(), path, query, caller: 'platform', secret: this.secret(what, requestId), nowSec: nowSec() });
+    const req = buildOrgDirectoryGet({ baseUrl: this.baseUrl(), path, query, caller: this.caller(), secret: this.secret(what, requestId), nowSec: nowSec() });
     return this.send(req, requestId, what, notFoundIsNull);
   }
 
   private post(path: string, body: object, requestId: string, what: string): Promise<unknown> {
-    const req = buildOrgCommandRequest({ baseUrl: this.baseUrl(), path, body, caller: 'platform', secret: this.secret(what, requestId), nowSec: nowSec() });
+    const req = buildOrgCommandRequest({ baseUrl: this.baseUrl(), path, body, caller: this.caller(), secret: this.secret(what, requestId), nowSec: nowSec() });
     return this.send(req, requestId, what, false);
   }
 

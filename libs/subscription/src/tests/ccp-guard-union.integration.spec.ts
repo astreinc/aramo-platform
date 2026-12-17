@@ -2,15 +2,16 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
 import {
   COMMERCIAL_ACTION_TYPES,
   COMMERCIAL_CHANGE_REQUEST_KINDS,
   COMMERCIAL_CHANGE_REQUEST_STATES,
   canTransitionFor,
   isApplyExpirable,
-} from '../lib/commercial/commercial-change-request.js';
-import { CommercialChangeRequestService, type CommercialChangeRequestRow } from '../lib/commercial/commercial-change-request.service.js';
+  type CommercialChangeRequestRow,
+} from '@aramo/commerce-contracts';
+
+import { CommercialChangeRequestService } from '../lib/commercial/commercial-change-request.service.js';
 
 import { POLICY_V1, applyCcpA6Schema } from './support/ccp-a3-database.js';
 

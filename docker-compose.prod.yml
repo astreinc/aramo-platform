@@ -125,6 +125,9 @@ services:
       - org-service
       # Aramo-Documents-Service-Directive-v1_0-LOCKED R-7 — the template routes proxy to documents-service.
       - documents-service
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) S1 — the aramo_commerce upstream (its billing routes and webhooks
+      # proxy there from S4, R-6).
+      - commerce-service
       # E-Sign OC v2 (OC-4) — nginx bakes the sign.aramo.ai block with
       # `proxy_pass http://sign-service:3003` and resolves that upstream at
       # config-load, so sign-service must be started before nginx or the front
@@ -276,6 +279,11 @@ services:
       # (GET /internal/ats/settings/audit-financials; same value as org-service's). REQUIRED —
       # ats-service refuses to start without either.
       - ORG_S2S_KEY_ATS
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_ATS (same
+      # value as commerce-service's). REQUIRED — ats-service refuses to start without it.
+      - COMMERCE_S2S_KEY_ATS
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       - ORG_TO_ATS_S2S_KEY
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       # Documents-Service Amendment A1-2 (LOCKED) — the ATS gets the approved RTR template ONLY through
@@ -352,6 +360,10 @@ services:
       # drained by the talent-intake-worker ONLY; the API just writes it. Pinned
       # explicitly (env-passthrough literal manifest) so the API never drains.
       - ATS_TALENT_EVENTS_DRAIN_ENABLED=0
+      # COMMERCE-OWNER-1 (LOCKED) S5 (R-8) — the usage relay: ats_usage."UsageOutbox" (written by the ATS
+      # metering sites in their domain transactions) → commerce usage ingest. ON unless =0 (off: usage waits).
+      - USAGE_OUTBOX_RELAY_ENABLED
+      - USAGE_OUTBOX_RELAY_INTERVAL_MS
     depends_on:
       postgres:
         condition: service_healthy
@@ -394,6 +406,11 @@ services:
       - INTELLIGENCE_ATS_CLIENT_SECRET
       - INTELLIGENCE_ENTITLEMENT_SYNC_INTERVAL_MS=${INTELLIGENCE_ENTITLEMENT_SYNC_INTERVAL_MS:-900000}
       - INTELLIGENCE_INBOUND_SYNC_INTERVAL_MS=${INTELLIGENCE_INBOUND_SYNC_INTERVAL_MS:-5000}
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_ATS (same
+      # value as commerce-service's). REQUIRED — talent-intake-worker refuses to start without it.
+      - COMMERCE_S2S_KEY_ATS
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       # Extraction reads the résumé from S3 and the tenant-LLM key from Secrets
       # Manager — the SAME credentials/config the API uses.
       - S3_RESUME_BUCKET
@@ -554,57 +571,21 @@ services:
       # outbox keeps recording events and the worker resumes from them when re-enabled.
       - SIGN_NOTIFICATION_WORKER_ENABLED
       - SIGN_NOTIFICATION_INTERVAL_MS
-      # Aramo Sign launch — self-service billing (Stripe). Unset key ⇒ billing is
-      # unavailable (503) and nothing is charged; live keys need separate
-      # authorization. STRIPE_PLAN_PRICES maps sellable plan keys to provider price
-      # ids; the reconcile sweep is opt-in.
-      - STRIPE_SECRET_KEY
-      # Stripe API Upgrade directive v1.0 §4 Q2 — exactly 1 releases live Stripe billing (commands,
-      # status reads, usage reports) with a live-mode key; unset ⇒ a live key stays held.
-      - SIGN_STRIPE_LIVE_BILLING_ENABLED
-      # CCP Refund Execution Release directive v1.0 §3.1 (Charter A2 RX-5) — refund gate 1, the operational
-      # switch; exactly 1 releases new refund execution, together with an ACTIVE approved refund policy
-      # (gate 2). Unset ⇒ refunds refused (REFUND_EXECUTION_NOT_RELEASED). Same value as platform-admin.
-      - CCP_REFUND_EXECUTION_ENABLED
-      - STRIPE_WEBHOOK_SECRET
-      - STRIPE_PLAN_PRICES
-      # India Billing Regions + Razorpay (directive v1.0 LOCKED §4.5, §6) — the Razorpay gateway. Dark:
-      # the webhook route is 404 unless SIGN_RAZORPAY_BILLING_ENABLED=1, and the gateway reports not
-      # configured unless all three secrets are set. Secrets enter only via the box .env (pipe).
-      - RAZORPAY_KEY_ID
-      - RAZORPAY_KEY_SECRET
-      - RAZORPAY_WEBHOOK_SECRET
-      - RAZORPAY_API_BASE
-      - SIGN_RAZORPAY_BILLING_ENABLED
-      - BILLING_PAST_DUE_GRACE_DAYS
-      - SIGN_BILLING_RECONCILE_ENABLED
-      - SIGN_BILLING_RECONCILE_INTERVAL_MS
-      # CCP-C1 — the Stripe command outbox + webhook inbox worker (opt-in; unset ⇒ off).
-      - SIGN_BILLING_COMMANDS_ENABLED
-      - SIGN_BILLING_COMMANDS_INTERVAL_MS
+      # COMMERCE-OWNER-1 (LOCKED) S4a (R-6) — the Stripe / Razorpay billing secrets, the CCP refund switch, the
+      # billing reconcile and CCP-C1 command workers moved to commerce-service with the billing flows.
       # Sign Feature Parity D-2 — metered usage billing (UsageRecorder + usage reporting worker).
       # Unset ⇒ off: every metered feature call is refused and nothing is reported.
       - SIGN_USAGE_BILLING_ENABLED
-      # Remaining-Work A3 — the Aramo renewal notice job (commitment-end email). Unset ⇒ off.
-      # SIGN_RENEWAL_NOTICE_DAYS: days before the commitment end (default 30, 1 to 90).
-      - SIGN_RENEWAL_NOTICES_ENABLED
-      - SIGN_RENEWAL_NOTICE_DAYS
+      # COMMERCE-OWNER-1 (LOCKED) S5 (R-8 + F-3) — the Sign usage relay: sign."UsageOutbox" → commerce (ledger).
+      # ON unless =0 (off: usage waits in the outbox).
+      - USAGE_OUTBOX_RELAY_ENABLED
+      - USAGE_OUTBOX_RELAY_INTERVAL_MS
       # FIELD-PARITY-1 P3 S-5 (ruling R-3) — sender-filled fields (PUT …/fields and template →
       # envelope). Dark: unset ⇒ off (a sender_filled field is refused, sender_filled_not_available).
       - SIGN_SENDER_FILLED_FIELDS_ENABLED
-      # Aramo Sign Mobile M-A12 W1-G — in-app store billing (App Store, Google Play). Dark unless
-      # SIGN_STORE_BILLING_ENABLED=1; a store whose values are unset is off (no defaults). Live store
-      # billing needs separate PO authorization. Secrets enter only via the box .env (pipe), never the repo.
-      - SIGN_STORE_BILLING_ENABLED
-      - SIGN_APPLE_IAP_ISSUER_ID
-      - SIGN_APPLE_IAP_KEY_ID
-      - SIGN_APPLE_IAP_PRIVATE_KEY_B64
+      # COMMERCE-OWNER-1 (LOCKED) S4a (R-6) — in-app store billing (App Store, Google Play) and the renewal
+      # notice moved to commerce-service. SIGN_APPLE_BUNDLE_ID stays here too: Sign in with Apple's iOS client_id.
       - SIGN_APPLE_BUNDLE_ID
-      - SIGN_APPLE_ENVIRONMENT
-      - SIGN_GOOGLE_PLAY_PACKAGE
-      - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
-      - SIGN_GOOGLE_PLAY_RTDN_AUDIENCE
-      - SIGN_GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT
       # Apple Go-Live R-8 / W6 — Sign in with Apple token revocation on account deletion (best effort).
       # Unset ⇒ "apple revoke unavailable" (no Apple call). iOS reuses SIGN_APPLE_BUNDLE_ID above as its client_id.
       - SIGN_APPLE_SIWA_TEAM_ID
@@ -624,15 +605,9 @@ services:
       # the signer disclosure version (default v1; v2 = the legal-pending draft),
       # the post-termination export window (unset until the retention policy is
       # approved) and the Enterprise "Contact sales" link.
+      # (COMMERCE-OWNER-1 S4a — the export window, the "Contact sales" link, Business Professional eligibility
+      # and the Stripe portal configuration moved to commerce-service with the billing flows.)
       - SIGN_DISCLOSURE_VERSION
-      - SIGN_POST_TERMINATION_EXPORT_DAYS
-      - SIGN_SALES_CONTACT_URL
-      # A1 review — Business Professional eligibility stays OFF until the PO
-      # confirms the qualifying rule (ATS_ENTITLEMENT = live ats + ACTIVE tenant);
-      # commitment plans use only an explicit Stripe portal configuration whose
-      # cancellation settings match the approved terms (unset ⇒ portal refused).
-      - SIGN_PROFESSIONAL_ELIGIBILITY
-      - STRIPE_PORTAL_CONFIGURATION
       # The aramo-sign-s2s-v1 key of the documents-service template routes. Documents Amendment
       # A3-4 — the legacy single webhook target to the ATS (SIGN_WEBHOOK_TARGET_URL) is retired:
       # the ATS receives Sign events through its own public-v1 webhook subscription.
@@ -735,9 +710,7 @@ services:
       # `1`; unset keeps today's routing of the step-up to manual review. Switch on only after
       # the US 10DLC / India DLT registrations and a separate PO authorization.
       - SIGN_SENDER_PHONE_STEP_UP
-      # Sign Catalog v2 §4.3 (P-4) — the Personal paid (Standard) checkout. Dark unless
-      # exactly `1`: no upgrade offer, no purchasable Personal plan, checkout refused 403.
-      - SIGN_PERSONAL_PAID_CHECKOUT_ENABLED
+      # (COMMERCE-OWNER-1 S4a — SIGN_PERSONAL_PAID_CHECKOUT_ENABLED moved to commerce-service with the checkout.)
       - SIGN_SMS_PROVIDER
       # Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.7 / §1.8 / §1.9 (Amendment
       # A1) — SMS / WhatsApp signer delivery and SMS one-time codes. DARK: the features are
@@ -824,6 +797,11 @@ services:
       # SIGN_SHAREPOINT_FILING_INTERVAL_MS default 30000.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_SIGN
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_SIGN (same
+      # value as commerce-service's). REQUIRED — sign-service refuses to start without it.
+      - COMMERCE_S2S_KEY_SIGN
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       # D-7(b) (LOCKED) R-2 — the "Signed in with …" provider comes from auth-service's sign-in link read
       # (AUTH_SERVICE_URL, private network), signed aramo-auth-s2s-v1 with sign-service's own key
       # AUTH_S2S_KEY_SIGN (same value as auth-service's). REQUIRED — sign-service refuses to start without it.
@@ -1017,21 +995,19 @@ services:
       - SIGN_SENDER_WEB_BASE_URL
       - MAILER_PROVIDER
       - SES_FROM_ADDRESS
-      # CCP-D3 — opt-in operational alert scanner (unset ⇒ off; the register is derived)
-      # and its operational thresholds (unset ⇒ documented defaults).
-      - CCP_ALERTS_ENABLED
-      - CCP_ALERTS_INTERVAL_MS
-      - CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES
-      - CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES
-      # CCP-D1 — opt-in usage roll-up worker (unset ⇒ off; roll-ups are derived).
-      - CCP_USAGE_ROLLUP_ENABLED
-      - CCP_USAGE_ROLLUP_INTERVAL_MS
+      # COMMERCE-OWNER-1 (LOCKED) S4b (R-6) — the CCP-D3 alert scanner and the CCP-D1 usage roll-up workers (and
+      # their switches / thresholds) moved to commerce-service.
       # Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — every operator request's
       # authorization is resolved by org-service's authorization endpoint (private network,
       # ORG_SERVICE_URL), signed aramo-org-s2s-v2 with platform-admin's own key ORG_S2S_KEY_PLATFORM
       # (same value as org-service's). REQUIRED — platform-admin refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_PLATFORM
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_PLATFORM (same
+      # value as commerce-service's). REQUIRED — platform-admin refuses to start without it.
+      - COMMERCE_S2S_KEY_PLATFORM
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       # D-7(b) (LOCKED) R-5 (S4b) — the operator's Personal risk console reads and acts through sign-service
       # (SIGN_SERVICE_URL, private network), signed aramo-sign-s2s-v1 with platform-admin's own key
       # SIGN_S2S_KEY_PLATFORM (same value as sign-service's). REQUIRED — platform-admin refuses to start without it.
@@ -1042,36 +1018,9 @@ services:
       # whether SMS is configured, so these two stay here as well (same values as org-service's).
       - SIGN_PERSONAL_PILOT_CAP
       - SIGN_SMS_PROVIDER
-      # Aramo Sign Mobile M-A12 A1-3 — the store price reconciliation report reads the Play base-plan
-      # prices (same values as sign-service; unset ⇒ Play prices reported unavailable).
-      - SIGN_STORE_BILLING_ENABLED
-      - SIGN_GOOGLE_PLAY_PACKAGE
-      - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
-      # CCP Billing Products Directive v1.0 (LOCKED) BP-13 — the console's billing-product sync. OFF unless
-      # CCP_BILLING_SYNC_ENABLED=1; each provider is additionally dark until its own credentials are set:
-      # App Store Connect team key (CCP_ASC_*), Google Play (SIGN_GOOGLE_PLAY_* above), Stripe (the existing
-      # key, read only through the Stripe adapter's reader). Unset ⇒ nothing is ever sent to a provider.
-      - CCP_BILLING_SYNC_ENABLED
-      - CCP_BILLING_SYNC_INTERVAL_MS
-      - CCP_ASC_API_ISSUER_ID
-      - CCP_ASC_API_KEY_ID
-      - CCP_ASC_API_PRIVATE_KEY_B64
-      - CCP_ASC_APP_ID
-      - CCP_ASC_SUBSCRIPTION_GROUP_ID
-      - STRIPE_SECRET_KEY
-      # Stripe API Upgrade directive v1.0 §4 Q2 — the live-billing switch (same value as sign-service).
-      - SIGN_STRIPE_LIVE_BILLING_ENABLED
-      # CCP Refund Execution Release directive v1.0 §3.1 (Charter A2 RX-5) — refund gate 1 (same value
-      # as sign-service); unset ⇒ refunds refused.
-      - CCP_REFUND_EXECUTION_ENABLED
-      - STRIPE_API_BASE
-      # India Billing (directive v1.0 §4.6, G-2/G-4) — the Razorpay catalog writer and the region switch's
-      # gateway check (same values as sign-service; unset ⇒ Razorpay not configured, nothing is sent).
-      - RAZORPAY_KEY_ID
-      - RAZORPAY_KEY_SECRET
-      - RAZORPAY_WEBHOOK_SECRET
-      - RAZORPAY_API_BASE
-      - SIGN_RAZORPAY_BILLING_ENABLED
+      # COMMERCE-OWNER-1 (LOCKED) S4c (R-7) — the CCP console's services (store price reconciliation, billing
+      # products, Stripe and Razorpay reads, refunds) run in commerce-service: their provider env (Play, App Store
+      # Connect CCP_ASC_*, Stripe, the refund gate, Razorpay) is commerce-service's alone now.
     depends_on:
       postgres:
         condition: service_healthy
@@ -1128,6 +1077,14 @@ services:
       - ORG_S2S_KEY_DOCUMENTS
       - ORG_S2S_KEY_AUTH
       - ORG_S2S_KEY_PLATFORM
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) F-5 — commerce-service is an organization caller with its own key
+      # (same value as commerce-service's). REQUIRED — org-service refuses to start without it.
+      - ORG_S2S_KEY_COMMERCE
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_ORG (same
+      # value as commerce-service's). REQUIRED — org-service refuses to start without it.
+      - COMMERCE_S2S_KEY_ORG
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
       - ORG_TO_ATS_S2S_KEY
       # D-7(b) (LOCKED) PO ruling H1 — account retirement: org-service removes the retired user's sign-in
       # links through auth-service (AUTH_SERVICE_URL, private network), signed aramo-auth-s2s-v1 with its
@@ -1274,11 +1231,137 @@ services:
       # and audit-event calls). REQUIRED — documents-service refuses to start without it.
       - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
       - ORG_S2S_KEY_DOCUMENTS
+      # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-2 / R-3 — plan access is a signed commerce call
+      # (aramo-commerce-s2s-v1, COMMERCE_SERVICE_URL) with this service's own key COMMERCE_S2S_KEY_DOCUMENTS (same
+      # value as commerce-service's). REQUIRED — documents-service refuses to start without it.
+      - COMMERCE_S2S_KEY_DOCUMENTS
+      - COMMERCE_SERVICE_URL=${COMMERCE_SERVICE_URL:-http://commerce-service:3007}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_started
+
+  # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / S1 — the commerce service: the only owner of the entitlement,
+  # subscription and metering schemas. Every other service reaches plans, subscriptions, plan access,
+  # allowances, seats and usage through its signed aramo-commerce-s2s-v1 contracts (R-2), on the private
+  # network (commerce-service:3007). S1 is the skeleton; its routes land in S2–S5, and nginx's
+  # aramo_commerce upstream gets the billing routes and webhooks in S4 (R-6), with the billing secrets.
+  commerce-service:
+    logging: *aramo-logging
+    image: ${ARAMO_COMMERCE_IMAGE:-aramo/commerce-service:local}
+    container_name: aramo-prod-commerce
+    restart: unless-stopped
+    environment:
+      - PORT=3007
+      - NODE_ENV=production
+      # Own login role (aramo_commerce_rw, deploy/db-roles/aramo-domain-roles.sql) — never the owner.
+      - DATABASE_URL=postgresql://${COMMERCE_DB_USER:?COMMERCE_DB_USER must be set}:${COMMERCE_DB_PASSWORD:?COMMERCE_DB_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-aramo}?schema=public
+      - ARAMO_ENV
+      # R-2 — one key per caller (same value as that caller's). commerce-service verifies each caller with
+      # its own key. REQUIRED — commerce-service refuses to start without any of the five.
+      - COMMERCE_S2S_KEY_ATS
+      - COMMERCE_S2S_KEY_SIGN
+      - COMMERCE_S2S_KEY_ORG
+      - COMMERCE_S2S_KEY_DOCUMENTS
+      - COMMERCE_S2S_KEY_PLATFORM
+      # F-5 — commerce-service calls org-service (roles/replace and the directory reads, from S4), signed
+      # aramo-org-s2s-v2 with its own key ORG_S2S_KEY_COMMERCE (same value as org-service's). REQUIRED.
+      - ORG_SERVICE_URL=${ORG_SERVICE_URL:-http://org-service:3005}
+      - ORG_S2S_KEY_COMMERCE
+      # S4a (R-6) — the Sign billing routes (/v1/sign/billing/*, nginx upstream aramo_commerce) take the Sign
+      # session: the access-token audience and public key, as sign-service.
+      - AUTH_AUDIENCE
+      - AUTH_PUBLIC_KEY
+      # S4a (PO ruling RQ-3) — the renewal notice sends through the standing SES mailer path (same values as
+      # sign-service: without the SES credentials the SDK falls back to the instance role, which may not send).
+      - MAILER_PROVIDER
+      - SES_FROM_ADDRESS
+      - AWS_REGION
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      # S4a — the one Aramo Sign origin for the billing return URLs and the renewal-notice link (same values as
+      # sign-service; ARAMO_SIGN_BASE_URL wins, the two older names are fallbacks).
+      - ARAMO_SIGN_BASE_URL
+      - SIGN_WEB_BASE_URL
+      - SIGN_SENDER_WEB_BASE_URL
+      # S4a — Personal Free / Personal paid: the signup mode (same value as sign-service and org-service) and the
+      # Personal paid (Standard) checkout. Dark unless exactly `1`: no upgrade offer, checkout refused 403.
+      - SIGN_PERSONAL_SIGNUP_MODE
+      - SIGN_PERSONAL_PAID_CHECKOUT_ENABLED
+      # S4a (R-6) — self-service billing (Stripe), moved from sign-service. Unset key ⇒ billing is unavailable
+      # (503) and nothing is charged; live keys need separate authorization. STRIPE_PLAN_PRICES maps sellable
+      # plan keys to provider price ids. Stripe API Upgrade §4 Q2 — exactly 1 releases live Stripe billing
+      # with a live-mode key. CCP Refund Execution §3.1 — refund gate 1 (same value as platform-admin).
+      - STRIPE_SECRET_KEY
+      - SIGN_STRIPE_LIVE_BILLING_ENABLED
+      - CCP_REFUND_EXECUTION_ENABLED
+      - STRIPE_WEBHOOK_SECRET
+      - STRIPE_PLAN_PRICES
+      # A1 review — Business Professional eligibility (OFF until the PO confirms the rule) and the explicit
+      # Stripe portal configuration for commitment plans (unset ⇒ portal refused); Commercial Plans A1 —
+      # the post-termination export window and the Enterprise "Contact sales" link.
+      - SIGN_PROFESSIONAL_ELIGIBILITY
+      - STRIPE_PORTAL_CONFIGURATION
+      - SIGN_POST_TERMINATION_EXPORT_DAYS
+      - SIGN_SALES_CONTACT_URL
+      # India Billing Regions + Razorpay (§4.5, §6) — the Razorpay gateway. Dark: the webhook is 404 unless
+      # SIGN_RAZORPAY_BILLING_ENABLED=1. Secrets enter only via the box .env (pipe).
+      - RAZORPAY_KEY_ID
+      - RAZORPAY_KEY_SECRET
+      - RAZORPAY_WEBHOOK_SECRET
+      - RAZORPAY_API_BASE
+      - SIGN_RAZORPAY_BILLING_ENABLED
+      - BILLING_PAST_DUE_GRACE_DAYS
+      # S4a (R-6) — the 4 Sign billing workers moved from sign-service: provider reconcile (opt-in), CCP-C1
+      # command outbox + webhook inbox (opt-in), metered usage reporting (SIGN_USAGE_BILLING_ENABLED, same
+      # value as sign-service, whose usage recorder reads it) and the renewal notice (opt-in; days 1 to 90).
+      - SIGN_BILLING_RECONCILE_ENABLED
+      - SIGN_BILLING_RECONCILE_INTERVAL_MS
+      - SIGN_BILLING_COMMANDS_ENABLED
+      - SIGN_BILLING_COMMANDS_INTERVAL_MS
+      - SIGN_USAGE_BILLING_ENABLED
+      - SIGN_RENEWAL_NOTICES_ENABLED
+      - SIGN_RENEWAL_NOTICE_DAYS
+      # S4a (R-6) — in-app store billing (App Store, Google Play), moved from sign-service. Dark unless
+      # SIGN_STORE_BILLING_ENABLED=1; live store billing needs separate PO authorization. Secrets enter only via
+      # the box .env (pipe). SIGN_APPLE_BUNDLE_ID: same value as sign-service (Sign in with Apple's client_id).
+      - SIGN_STORE_BILLING_ENABLED
+      - SIGN_APPLE_IAP_ISSUER_ID
+      - SIGN_APPLE_IAP_KEY_ID
+      - SIGN_APPLE_IAP_PRIVATE_KEY_B64
+      - SIGN_APPLE_BUNDLE_ID
+      - SIGN_APPLE_ENVIRONMENT
+      - SIGN_GOOGLE_PLAY_PACKAGE
+      - SIGN_GOOGLE_PLAY_CREDENTIALS_B64
+      - SIGN_GOOGLE_PLAY_RTDN_AUDIENCE
+      - SIGN_GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT
+      # S4b (R-6) — the 3 platform-admin commercial workers moved here. Each OFF unless its switch is exactly 1.
+      # CCP-D3 alert scanner (the register is derived) and its operational thresholds (unset ⇒ documented defaults);
+      # CCP-D1 usage roll-up (roll-ups are derived); CCP Billing Products BP-13 provider sync — each provider is
+      # additionally dark until its own credentials are set: App Store Connect team key (CCP_ASC_*, same values as
+      # platform-admin), Google Play (SIGN_GOOGLE_PLAY_* above), Stripe (STRIPE_SECRET_KEY above; STRIPE_API_BASE
+      # an optional override, same as platform-admin). Unset ⇒ nothing is ever sent to a provider.
+      - CCP_ALERTS_ENABLED
+      - CCP_ALERTS_INTERVAL_MS
+      - CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES
+      - CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES
+      - CCP_USAGE_ROLLUP_ENABLED
+      - CCP_USAGE_ROLLUP_INTERVAL_MS
+      - CCP_BILLING_SYNC_ENABLED
+      - CCP_BILLING_SYNC_INTERVAL_MS
+      # COMMERCE-OWNER-1 S4d (RQ-1) — the governed role change's retry worker: ON unless 0; interval (default 60000).
+      - CCP_ROLE_SYNC_ENABLED
+      - CCP_ROLE_SYNC_INTERVAL_MS
+      - CCP_ASC_API_ISSUER_ID
+      - CCP_ASC_API_KEY_ID
+      - CCP_ASC_API_PRIVATE_KEY_B64
+      - CCP_ASC_APP_ID
+      - CCP_ASC_SUBSCRIPTION_GROUP_ID
+      - STRIPE_API_BASE
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   postgres:
     logging: *aramo-logging

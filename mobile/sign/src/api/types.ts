@@ -3,8 +3,16 @@
 //
 //   const env = await workspace.call('/v1/sign/sender/envelopes/{id}', 'get', { path: { id } });
 //
-import type { paths as SignPaths } from './generated/sign';
+import type { paths as SignServicePaths } from './generated/sign';
+import type { paths as SignBillingPaths } from './generated/sign-billing';
 import type { paths as AuthPaths } from './generated/auth';
+
+/**
+ * The Sign workspace paths: sign-service's (openapi/sign.yaml) and the self-service billing paths
+ * /v1/sign/billing/* (openapi/commerce.yaml — commerce-service's since COMMERCE-OWNER-1; same public origin,
+ * nginx routes the prefix, so the transport is unchanged).
+ */
+type SignPaths = SignServicePaths & SignBillingPaths;
 
 export type { SignPaths, AuthPaths };
 

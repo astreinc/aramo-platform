@@ -5,14 +5,20 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type BillingProviderPort,
+  type CheckoutSessionRequest,
+  type ProviderSubscriptionState,
+  BillingProviderUnavailableError,
+  BillingRefusedError,
+  AramoSignStandardBusinessPlanKey,
+  FreePersonalPlanKey,
+} from '@aramo/commerce-contracts';
 
-import { AllowanceService } from '../lib/allowance.service.js';
+import { FreePersonalSubscriptionService } from '../lib/free-personal-subscription.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../lib/capacity.service.js';
-import type { BillingProviderPort, CheckoutSessionRequest, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
-import { BillingProviderUnavailableError } from '../lib/billing/billing-provider.port.js';
-import { BillingRefusedError, SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
-import { AramoSignStandardBusinessPlanKey } from '../lib/development-subscription.js';
-import { FreePersonalPlanKey, FreePersonalSubscriptionService } from '../lib/free-personal-subscription.js';
+import { AllowanceService } from '../lib/allowance.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { FakeOrganizationBillingProfile } from './fixtures/organization-billing-profile.fake.js';

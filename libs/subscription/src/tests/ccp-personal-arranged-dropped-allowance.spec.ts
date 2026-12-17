@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-
-import { changedTerms, undefinedTermTreatment } from '../lib/commercial/commercial-apply.service.js';
-import type { PlanVersionContent } from '../lib/plan-version.js';
+import {
+  changedTerms,
+  undefinedTermTreatment,
+  type PlanVersionContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-PERSONAL-ARRANGED-1 P-1 — the dropped-allowance treatment of a FREE replacement (typed divergence from
 // recon §2.2: the published Free Personal version carries sign.forms, which Personal Standard does not).

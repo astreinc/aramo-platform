@@ -3,7 +3,7 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { ClientSelectionModule } from '@aramo/client-selection';
 import { CompanyModule } from '@aramo/company';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { RequisitionModule } from '@aramo/requisition';
 import { TalentRecordModule } from '@aramo/talent-record';
 
@@ -21,7 +21,7 @@ import { InterviewsService } from './interviews.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ClientSelectionModule,
     RequisitionModule,
     TalentRecordModule,

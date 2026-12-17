@@ -1,12 +1,14 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialAuditCursorError, CommercialAuditRepository, type CommercialAuditEventRow, withholdAuditPayloadAmounts } from '@aramo/subscription';
+import { CommercialAuditCursorError, type CommercialAuditEventRow, withholdAuditPayloadAmounts } from '@aramo/commerce-contracts';
+import { type CcpAuditPort } from '@aramo/commerce-contracts';
 
 import type { CommercialAuditEventDto, CommercialAuditListResponseDto } from './dto/commercial-audit.dto.js';
 import { CommercialAuditQueryDto } from './dto/commercial-audit.dto.js';
 import { amountAccess } from './finance-amount-access.js';
+import { CCP_AUDIT } from './commerce-ccp.module.js';
 
 // CCP-A2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A2) — the READ-ONLY
 // commercial audit explorer feed over subscription."CommercialAuditEvent" (append-only at
@@ -22,7 +24,7 @@ import { amountAccess } from './finance-amount-access.js';
 @Controller('platform/commercial')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialAuditController {
-  constructor(private readonly audit: CommercialAuditRepository) {}
+  constructor(@Inject(CCP_AUDIT) private readonly audit: CcpAuditPort) {}
 
   @Get('audit-events')
   @RequireScopes('platform:commercial:audit:read')

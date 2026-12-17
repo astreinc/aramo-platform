@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-
-import { isWebBillingProvider, WEB_BILLING_PROVIDERS } from '../lib/billing/billing-provider.port.js';
-import { BILLING_GATEWAY_CONFIGURED, type BillingRegionView } from '../lib/billing/region/billing-region.view.js';
-import { BillingRegionChangeError, BillingRegionService } from '../lib/billing/region/billing-region.service.js';
-import { billingRegionChangeErrors, regionEnableRefusal, registrationErrors } from '../lib/billing/region/region-guard.js';
 import {
+  WEB_BILLING_PROVIDERS,
+  type BillingRegionView,
+  isWebBillingProvider,
+  BILLING_GATEWAY_CONFIGURED,
+  BillingRegionChangeError,
+  billingRegionChangeErrors,
+  regionEnableRefusal,
+  registrationErrors,
   COMMERCIAL_ACTIONS,
   COMMERCIAL_ACTION_TYPES,
   CommercialPayloadError,
@@ -12,8 +15,10 @@ import {
   isApplyExpirable,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import type { CommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
+  type CommercialPolicyContent,
+} from '@aramo/commerce-contracts';
+
+import { BillingRegionService } from '../lib/billing/region/billing-region.service.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 
 // Aramo India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.1, §4.2, §5, §6, ruling Q3 — the

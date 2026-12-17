@@ -1,6 +1,10 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { PRODUCT_KEYS, REVENUE_PIPELINE_MAX_MONTHS, type ProductKey } from '@aramo/subscription';
+import {
+  REVENUE_PIPELINE_MAX_MONTHS,
+  BILLABLE_PRODUCT_KEYS,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 // CCP-D2 — GET /platform/commercial/finance/revenue (platform:billing:read): platform-wide revenue
 // reporting, derived from the commercial records (no ledger). READ-ONLY.
@@ -12,7 +16,7 @@ import { PRODUCT_KEYS, REVENUE_PIPELINE_MAX_MONTHS, type ProductKey } from '@ara
 // There is no tenant filter and no per-tenant row (per-tenant revenue is FA-1 scope material).
 
 export class FinanceRevenueQueryDto {
-  @IsOptional() @IsIn([...PRODUCT_KEYS]) product_key?: ProductKey;
+  @IsOptional() @IsIn([...BILLABLE_PRODUCT_KEYS]) product_key?: BillableProductKey;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(REVENUE_PIPELINE_MAX_MONTHS) months?: number;
 }
 

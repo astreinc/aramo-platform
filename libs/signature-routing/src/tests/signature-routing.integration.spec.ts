@@ -14,6 +14,8 @@ import { SignatureRoutingRepository } from '../lib/signature-routing.repository.
 
 const MIGRATIONS = [
   '../../../metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  '../../../usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
   '../../prisma/migrations/20261018130000_init_signature_routing/migration.sql',
   '../../prisma/migrations/20261018140500_provider_oauth_state/migration.sql',
 ].map((p) => resolve(__dirname, p));
@@ -98,7 +100,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('signature routing
 
   it('an accepted external send is recorded in the usage stream (operational, not a quota)', async () => {
     await repo.recordExternalSend(T1, 'docusign');
-    const r = await pg.query(`SELECT event_type FROM metering."UsageEvent" WHERE tenant_id = $1`, [T1]);
+    // COMMERCE-OWNER-1 S5 — the ATS usage outbox (the relay delivers it to commerce; formerly metering."UsageEvent").
+    const r = await pg.query(`SELECT event_type FROM ats_usage."UsageOutbox" WHERE tenant_id = $1`, [T1]);
     expect(r.rows.map((x) => x.event_type)).toEqual(['sign.external.envelope.sent.docusign']);
   });
 });

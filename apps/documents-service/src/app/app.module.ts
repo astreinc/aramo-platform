@@ -3,9 +3,9 @@ import { APP_FILTER, APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import { AuthModule, PORTAL_SESSION_SCOPES, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/common';
+import { CommerceCallerModule, CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { DocumentTemplatesModule } from '@aramo/documents';
 import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/documents-runtime';
-import { EntitlementModule } from '@aramo/entitlement';
 import { TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import { ObjectStorageModule } from '@aramo/object-storage';
@@ -43,7 +43,7 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
 //     AramoError would surface as a 500 (the Phase 3a lesson);
 //   - EffectiveAuthorizationResolverModule.forRoot — the @Global compact-token resolver (D-7(b) R-1:
 //     org-service's authorization endpoint), so JwtAuthGuard hydrates AuthContext.scopes identically; AuthModule / AuthorizationModule /
-//     EntitlementModule supply JwtAuthGuard, RolesGuard and EntitlementGuard;
+//     CommercePlanAccessModule supply JwtAuthGuard, RolesGuard and EntitlementGuard;
 //   - TenantWriteFreezeInterceptor (APP_INTERCEPTOR, first) — a SUSPENDED / CLOSED tenant's write
 //     is refused 403 before the handler, exactly as in ats-service; Documents Amendment A3 (LOCKED)
 //     A3-9 / D-8: the tenant lifecycle comes from org-service's tenant-status contract
@@ -61,6 +61,9 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
 @Module({
   imports: [
     CommonModule,
+    // COMMERCE-OWNER-1 (LOCKED) S2 — this service's commerce identity: plan access is a signed commerce call
+    // (aramo-commerce-s2s-v1, caller `documents`, COMMERCE_S2S_KEY_DOCUMENTS).
+    CommerceCallerModule.forRoot('documents'),
     AuthModule,
     // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — the compact-token authorization
     // resolver is org-service's authorization endpoint (signed aramo-org-s2s-v2 as `documents`, 1 s, no
@@ -74,7 +77,7 @@ import { TemplateCapabilitiesModule } from './template-engine/rtr-template-capab
         }),
     ),
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ObjectStorageModule,
     DocumentTemplatesModule,
     TemplateCapabilitiesModule,

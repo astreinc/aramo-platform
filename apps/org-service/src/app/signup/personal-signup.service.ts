@@ -3,7 +3,19 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { verifySignupProof } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { EntitlementRepository, isCapability } from '@aramo/entitlement';
+import {
+  isCapability,
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  PERSONAL_LEGAL_DOCUMENT_KEYS,
+  effectivePersonalLegalDocument,
+  legalEffectiveFrom,
+  type LegalDocumentVersion,
+  COMMERCE_PLAN_ACCESS,
+  type CommercePlanAccess,
+  COMMERCE_LEGAL_ACCEPTANCES,
+  type CommerceLegalAcceptances,
+} from '@aramo/commerce-contracts';
 import {
   IdentityProviderPolicyService,
   IdentityRepository,
@@ -52,15 +64,6 @@ import {
   type SmsVerificationPort,
 } from '@aramo/identity-contracts';
 import { MAILER_PORT, type MailerPort } from '@aramo/mailer';
-import {
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
-  PERSONAL_LEGAL_DOCUMENT_KEYS,
-  effectivePersonalLegalDocument,
-  legalEffectiveFrom,
-  type LegalDocumentVersion,
-} from '@aramo/subscription';
 
 import { LegalTextSource } from './legal-text.source.js';
 import { SignupBudget, federatedSignInLinks } from './sign-signup.service.js';
@@ -284,9 +287,9 @@ export class PersonalSignupService {
     private readonly identityRepo: IdentityRepository,
     private readonly tenants: TenantRepository,
     private readonly tenantSvc: TenantService,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     private readonly idpPolicy: IdentityProviderPolicyService,
-    private readonly acceptances: LegalAcceptanceService,
+    @Inject(COMMERCE_LEGAL_ACCEPTANCES) private readonly acceptances: CommerceLegalAcceptances,
     private readonly budget: SignupBudget,
     @Inject(MAILER_PORT) private readonly mailer: MailerPort,
     @Inject(GEO_IP_PORT) private readonly geo: GeoIpPort,

@@ -9,7 +9,7 @@ import {
   readRememberedReturnContext,
   type ProductAvailability,
   type ProductAvailabilityView,
-  type ProductKey,
+  type AppHomeProductKey,
 } from '@aramo/fe-foundation';
 import { ORG_DENIED_NOTICE, useMe, useOrgAccess } from '@aramo/org-admin-web';
 
@@ -34,9 +34,9 @@ export interface AppAttention {
   readonly text: string;
 }
 
-const ATTENTION_DOT: Record<Exclude<ProductKey, 'org'>, string> = { ats: '#946011', sign: '#022AC0', intelligence: '#0B7A5C' };
+const ATTENTION_DOT: Record<Exclude<AppHomeProductKey, 'org'>, string> = { ats: '#946011', sign: '#022AC0', intelligence: '#0B7A5C' };
 
-function AttentionChip({ product, href, attention }: { readonly product: Exclude<ProductKey, 'org'>; readonly href: string; readonly attention: AppAttention }) {
+function AttentionChip({ product, href, attention }: { readonly product: Exclude<AppHomeProductKey, 'org'>; readonly href: string; readonly attention: AppAttention }) {
   return (
     <a className="home-attn" href={href} data-testid={`home-attention-${product}`}>
       <span className="home-attn__dot" style={{ background: ATTENTION_DOT[product] }} aria-hidden="true" />
@@ -52,7 +52,7 @@ interface ProductCopy {
   readonly icon: JSX.Element;
 }
 
-const PRODUCT_COPY: Record<Exclude<ProductKey, 'org'>, ProductCopy> = {
+const PRODUCT_COPY: Record<Exclude<AppHomeProductKey, 'org'>, ProductCopy> = {
   ats: { name: 'Aramo ATS', short: 'ATS', blurb: 'Requisitions, talent, submittals and placements', icon: <IconBriefcase /> },
   sign: { name: 'Aramo Sign', short: 'Sign', blurb: 'Send and track documents for e-signature', icon: <IconPencil /> },
   // ATI-SEP-1 T9 — its insights open inside Aramo ATS.
@@ -61,7 +61,7 @@ const PRODUCT_COPY: Record<Exclude<ProductKey, 'org'>, ProductCopy> = {
 
 // ATI-SEP-1 T9 — products App Home shows ONLY when the organization subscribes
 // (never listed under "Other Aramo products").
-const SUBSCRIBED_ONLY: ReadonlySet<ProductKey> = new Set<ProductKey>(['intelligence']);
+const SUBSCRIBED_ONLY: ReadonlySet<AppHomeProductKey> = new Set<AppHomeProductKey>(['intelligence']);
 
 function greeting(now: Date): string {
   const h = now.getHours();
@@ -80,7 +80,7 @@ interface Props {
 }
 
 function AppCard({ product, org, attention = null }: { readonly product: ProductAvailability; readonly org: string; readonly attention?: AppAttention | null }) {
-  const key = product.key as Exclude<ProductKey, 'org'>;
+  const key = product.key as Exclude<AppHomeProductKey, 'org'>;
   const copy = PRODUCT_COPY[key];
   const href = productEntryHref(product);
   const status = href !== null ? 'ready' : product.authorized ? 'inactive' : 'noaccess';
@@ -198,7 +198,7 @@ export function AppHomeView({ fetchFn, now }: Props = {}) {
               <div className="home-label">Other Aramo products</div>
               <div className="home-others">
                 {notSubscribed.map((p) => {
-                  const copy = PRODUCT_COPY[p.key as Exclude<ProductKey, 'org'>];
+                  const copy = PRODUCT_COPY[p.key as Exclude<AppHomeProductKey, 'org'>];
                   return (
                     <div key={p.key} className="home-other" data-testid={`home-other-${p.key}`}>
                       <span className="home-other__icon" aria-hidden="true">

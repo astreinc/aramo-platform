@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 
 import { DocumentTypesController } from './documents.controller.js';
 import { DocumentTemplatesController } from './templates.controller.js';
@@ -20,11 +20,11 @@ import { PrismaService } from './prisma/prisma.service.js';
 //   /v1/document-types        DocumentTypesController (R-7 names it a template prefix)
 //   /v1/document-templates    DocumentTemplateLibraryController + DocumentTemplatesController
 // Same guard-dependency modules as DocumentsModule (AuthModule → JwtAuthGuard, AuthorizationModule
-// → RolesGuard, EntitlementModule → EntitlementGuard + the entitlement store E). The template ports
+// → RolesGuard, CommercePlanAccessModule → EntitlementGuard + the entitlement store E). The template ports
 // (TEMPLATE_CAPABILITIES / _AUDIT / _TENANT_LOGO / _TENANT_BRANDING) come from documents-service's
 // @Global TemplateCapabilitiesModule.
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule],
   controllers: [
     DocumentTypesController,
     // DOC-TEMPLATE-LIB-1 T-4 — BEFORE DocumentTemplatesController: its static paths

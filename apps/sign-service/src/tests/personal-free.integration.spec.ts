@@ -17,13 +17,16 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
-import { EsignBillingController } from '../app/billing/esign-billing.controller.js';
 import { PersonalLegalStatusService } from '../app/legal/personal-legal-status.service.js';
 import { ReportBudget, SignReportService } from '../app/personal/sign-report.service.js';
 import { SenderContextService } from '../app/sender/sender-context.service.js';
 import { SenderEnvelopeService } from '../app/sender/sender-envelope.service.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: commerce-service's controller on the in-process owner (COMMERCE-OWNER-1 S7-C1)
+import { EsignBillingController } from '../../../commerce-service/src/app/sign-billing/esign-billing.controller.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import type { CommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §4 / §6 — END TO END on real
 // Postgres 17 with the real AppModule and every module's real migrations:
@@ -62,12 +65,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   let app: NestExpressApplication;
   let envelopes: SenderEnvelopeService;
   let ctx: SenderContextService;
-  let billing: EsignBillingController;
   let risk: PersonalRiskService;
   let reports: AbuseReportService;
   const saved: Record<string, string | undefined> = {};
   // D-7(b) R-8 (S7) — the organization facts live in the shared contract fake (in-memory org-service).
   const fake = signOrgContractFake();
+  /** commerce-service's Sign billing controller, on the in-process owner (COMMERCE-OWNER-1 S7-C1). */
+  const billing = (): EsignBillingController => (fake.commerceOwner as CommerceOwner).get(EsignBillingController);
   const { org } = fake;
   const owned = new Map<string, Uint8Array>();
   const mails: Mail[] = [];
@@ -181,6 +185,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     // D-7(b) R-3 / R-8 (S7) — users, tenants and memberships come from org-service's contracts; this spec has no
     // org-service, so every org binding (incl. the A3-9 user display-name operation the Personal workspace
     // label reads) is answered by the shared contract fake.
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(DOCUMENT_STORAGE_PORT)
       .useValue(storage)
@@ -205,13 +211,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await app.init();
     envelopes = module.get(SenderEnvelopeService);
     ctx = module.get(SenderContextService);
-    billing = module.get(EsignBillingController);
     risk = module.get(PersonalRiskService);
     reports = module.get(AbuseReportService);
   }, 240_000);
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {
@@ -236,11 +242,13 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     const refusal = { statusCode: 403, code: 'INSUFFICIENT_PERMISSIONS', message: 'Sending from a personal account is not enabled', context: { details: { reason: 'personal_sending_not_enabled' } } };
     await expect(envelopes.create(p.a, { subject: 'x' }, 'r')).rejects.toMatchObject(refusal);
     await expect(ctx.assertCanAuthor(p.a, 'r')).rejects.toMatchObject(refusal);
-    await expect(billing.checkout(p.a, 'r', { plan_key: 'aramo-sign-standard-business-v1' })).rejects.toMatchObject(refusal);
+    // COMMERCE-OWNER-1 S7-C1 (DV-S7-4) — the billing account view and checkout are commerce-service's (S4a, R-6): asserted on
+    // the real owner's controller, in-process on this database.
+    await expect(billing().checkout(p.a, 'r', { plan_key: 'aramo-sign-standard-business-v1' })).rejects.toMatchObject(refusal);
+    const account = await billing().account(p.a, 'r');
+    expect(account).toMatchObject({ subscription: null, allowance: { subscribed: false, state: 'NONE' }, self_service_eligible: false, can_manage_billing: false });
     const view = await ctx.context(p.a, 'r');
     expect(view).toMatchObject({ workspace: 'personal', can_send: false, personal_sending_enabled: false });
-    const account = await billing.account(p.a, 'r');
-    expect(account).toMatchObject({ subscription: null, allowance: { subscribed: false, state: 'NONE' }, self_service_eligible: false, can_manage_billing: false });
     const n = await db.query(`SELECT count(*)::int AS n FROM subscription."TenantSubscription" WHERE tenant_id = $1`, [p.id]);
     expect(n.rows[0].n).toBe(0);
     // 'off' spelled out behaves the same.
@@ -253,20 +261,25 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
   it('FREE opens only for an ACTIVE PERSONAL tenant, with no billing linkage; checkout stays refused', async () => {
     const provisioned = await tenant('PERSONAL', 'PROVISIONED');
     await expect(envelopes.create(provisioned.a, { subject: 'x' }, 'r')).rejects.toMatchObject({ context: { details: { reason: 'personal_sending_not_enabled' } } });
-    expect((await billing.account(provisioned.a, 'r')).subscription).toBeNull();
+    // COMMERCE-OWNER-1 S7-C1 (DV-S7-4) — the billing account view and checkout are commerce-service's (S4a, R-6): asserted on
+    // the real owner's controller, in-process on this database.
+    expect((await billing().account(provisioned.a, 'r')).subscription).toBeNull();
 
     const p = await tenant('PERSONAL');
-    const account = await billing.account(p.a, 'r');
+    // Personal Free v1.1 §4 — the sender context opens the FREE subscription lazily.
+    await ctx.context(p.a, 'r');
+    const row = await db.query(`SELECT billing_provider, billing_account_ref, billing_subscription_ref, activated_by FROM subscription."TenantSubscription" WHERE tenant_id = $1`, [p.id]);
+    expect(row.rows).toEqual([{ billing_provider: null, billing_account_ref: null, billing_subscription_ref: null, activated_by: null }]);
+    expect((await ctx.context(p.a, 'r'))).toMatchObject({ can_send: true, personal_sending_enabled: true });
+    // COMMERCE-OWNER-1 S7-C1 (DV-S7-4) — the owner's account view of the FREE row.
+    const account = await billing().account(p.a, 'r');
     expect(account.subscription).toMatchObject({ plan_key: 'aramo-sign-free-personal-v1', source: 'FREE', status: 'ACTIVE', sending: true, billing_managed: false });
     expect(account.allowance).toMatchObject({ subscribed: true, limit: 5, used: 0, remaining: 5, daily: { window: 'DAY', limit: 2, used: 0, remaining: 2, next_available_at: null } });
     expect(account.storage).toMatchObject({ limit: 15728640 });
     // Sign Catalog v2 §4.3 (P-4) — a bound PERSONAL owner self-serves (the paid Standard plan).
     expect(account).toMatchObject({ tenant_kind: 'PERSONAL', self_service_eligible: true, can_manage_billing: true });
-    const row = await db.query(`SELECT billing_provider, billing_account_ref, billing_subscription_ref, activated_by FROM subscription."TenantSubscription" WHERE tenant_id = $1`, [p.id]);
-    expect(row.rows).toEqual([{ billing_provider: null, billing_account_ref: null, billing_subscription_ref: null, activated_by: null }]);
     // Sign Catalog v2 §4.3 — Personal paid checkout is dark by default (SIGN_PERSONAL_PAID_CHECKOUT_ENABLED unset).
-    await expect(billing.checkout(p.a, 'r', { plan_key: 'aramo-sign-standard-business-v1' })).rejects.toMatchObject({ context: { details: { reason: 'personal_paid_checkout_not_enabled' } } });
-    expect((await ctx.context(p.a, 'r'))).toMatchObject({ can_send: true, personal_sending_enabled: true });
+    await expect(billing().checkout(p.a, 'r', { plan_key: 'aramo-sign-standard-business-v1' })).rejects.toMatchObject({ context: { details: { reason: 'personal_paid_checkout_not_enabled' } } });
   });
 
   // ── the risk gate ─────────────────────────────────────────────────────────────
@@ -341,7 +354,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await expect(send(p.a, third)).rejects.toMatchObject({ code: 'ESIGN_ALLOWANCE_EXHAUSTED', statusCode: 409, context: { details: { reason: 'DAILY_LIMIT_REACHED', window: 'DAY', limit: 2, used: 2 } } });
     const rows = await db.query(`SELECT state, count(*)::int AS n FROM subscription."AllowanceUsage" WHERE tenant_id = $1 GROUP BY state ORDER BY state`, [p.id]);
     expect(rows.rows).toEqual([{ state: 'CONSUMED', n: 2 }]);
-    const account = await billing.account(p.a, 'r');
+    // COMMERCE-OWNER-1 S7-C1 (DV-S7-4) — the billing account view and checkout are commerce-service's (S4a, R-6): asserted on
+    // the real owner's controller, in-process on this database.
+    const account = await billing().account(p.a, 'r');
     expect(account.allowance).toMatchObject({ used: 2, remaining: 3, daily: { used: 2, remaining: 0 } });
   });
 
@@ -538,7 +553,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     await expect(module.get(SignReportService).submitFromInbox(user, binding, { reason: 'spam' }, 'r')).resolves.toEqual({ received: true });
     await expect(module.get(SignReportService).submitFromInbox(user, binding, { reason: 'spam' }, 'r')).rejects.toMatchObject({ statusCode: 409 });
     expect((await reports.listQueue({ outcome: 'OPEN' })).filter((r) => r.tenant_id === b.id)).toHaveLength(4);
-    const account = await billing.account(b.a, 'r');
+    // COMMERCE-OWNER-1 S7-C1 (DV-S7-4) — the billing account view and checkout are commerce-service's (S4a, R-6): asserted on
+    // the real owner's controller, in-process on this database.
+    const account = await billing().account(b.a, 'r');
     expect(account.allowance).toMatchObject({ subscribed: true, limit: 100, used: 4 });
     expect('daily' in account.allowance).toBe(false);
     expect(await db.query(`SELECT count(*)::int AS n FROM sign."TenantRiskState" WHERE tenant_id = $1`, [b.id]).then((r) => r.rows[0].n)).toBe(0);

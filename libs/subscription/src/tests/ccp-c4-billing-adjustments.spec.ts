@@ -1,10 +1,12 @@
 import { createHmac } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import { ADJUSTMENT_PARAM_KEYS, BILLING_COMMAND_KINDS, BILLING_COMMAND_KINDS_BY_ACTION, adjustmentParamErrors, adjustmentRequestOf } from '../lib/billing/billing-provider-command.js';
-import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 import {
+  ADJUSTMENT_PARAM_KEYS,
+  BILLING_COMMAND_KINDS,
+  BILLING_COMMAND_KINDS_BY_ACTION,
+  adjustmentParamErrors,
+  adjustmentRequestOf,
   ADJUSTMENT_STEP,
   REFUND_EXECUTION_FLAG,
   adjustmentOperationOf,
@@ -14,9 +16,7 @@ import {
   refundCannotComplete,
   refundExecutionEnabled,
   refundReconciliationOutcome,
-} from '../lib/commercial/commercial-billing-adjustment.js';
-import { APPLY_EXPLANATIONS } from '../lib/commercial/commercial-apply-records.js';
-import {
+  APPLY_EXPLANATIONS,
   COMMERCIAL_ACTIONS,
   COMMERCIAL_ACTION_TYPES,
   REFUND_CATEGORIES,
@@ -26,12 +26,20 @@ import {
   isApplyExpirable,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import type { CommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
-import { accountingPeriodOf, refundReportState } from '../lib/commercial/commercial-refund-report.service.js';
-import { FINANCE_AMOUNT_WITHHELD, financeAmountAccess, withholdChangeRequestAmounts, withholdMonetaryAmounts } from '../lib/billing/finance-amount-withholding.js';
-import { assessRefundAmount, refundableRemainder } from '../lib/commercial/refund-remainder.js';
-import type { ProviderPaymentPicture } from '../lib/billing/billing-provider.port.js';
+  type CommercialPolicyContent,
+  accountingPeriodOf,
+  refundReportState,
+  FINANCE_AMOUNT_WITHHELD,
+  financeAmountAccess,
+  withholdChangeRequestAmounts,
+  withholdMonetaryAmounts,
+  assessRefundAmount,
+  refundableRemainder,
+  type ProviderPaymentPicture,
+  BILLING_PROVIDER_ADJUSTMENT_PORT,
+} from '@aramo/commerce-contracts';
+
+import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 
@@ -348,7 +356,6 @@ describe('CCP-C4 module wiring', () => {
     const { SubscriptionModule } = await import('../lib/subscription.module.js');
     const { SubscriptionLifecycleService } = await import('../lib/billing/subscription-lifecycle.service.js');
     const { BillingCommandService } = await import('../lib/billing/billing-command.service.js');
-    const { BILLING_PROVIDER_ADJUSTMENT_PORT } = await import('../lib/billing/billing-provider.port.js');
     const { CommercialBillingAdjustmentLedger } = await import('../lib/commercial/commercial-billing-adjustment.ledger.js');
     const { CommercialBillingAdjustmentService } = await import('../lib/commercial/commercial-billing-adjustment.service.js');
     for (const mod of [SubscriptionModule, SubscriptionModule.forRoot()]) {

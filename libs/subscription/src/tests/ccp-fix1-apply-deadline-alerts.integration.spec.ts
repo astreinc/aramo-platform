@@ -4,11 +4,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type CommercialApplyFaultPoint,
+  payloadChecksum,
+  commercialPolicyChecksum,
+  CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES_DEFAULT,
+  commercialAlertThresholds,
+} from '@aramo/commerce-contracts';
 
-import type { CommercialApplyFaultPoint } from '../lib/commercial/commercial-apply.service.js';
-import { payloadChecksum } from '../lib/commercial/commercial-change-request.js';
-import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
-import { CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES_DEFAULT, commercialAlertThresholds } from '../lib/observability/commercial-alert.js';
 import { CommercialAlertService } from '../lib/observability/commercial-alert.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

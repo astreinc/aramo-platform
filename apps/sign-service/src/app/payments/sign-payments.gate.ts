@@ -1,7 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { SIGN_PAYMENT_PROVIDER_PORT, type PaymentProviderPort } from '@aramo/sign';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
+import { SIGN_PRODUCT_KEY, COMMERCE_ACCOUNTS, type CommerceAccounts } from '@aramo/commerce-contracts';
 
 import { SignFeatureGate } from '../sign-feature.gate.js';
 
@@ -30,7 +31,7 @@ export interface SignPaymentsPlanSource {
 
 @Injectable()
 export class SubscriptionPlanSource implements SignPaymentsPlanSource {
-  constructor(private readonly lifecycle: SubscriptionLifecycleService) {}
+  constructor(@Inject(COMMERCE_ACCOUNTS) private readonly lifecycle: CommerceAccounts) {}
 
   async openPlan(tenant_id: string): Promise<{ plan_key: string; features: { feature_key: string; enabled: boolean }[] } | null> {
     const account = await this.lifecycle.account(tenant_id, SIGN_PRODUCT_KEY, ESIGN_ENVELOPE_ALLOWANCE);

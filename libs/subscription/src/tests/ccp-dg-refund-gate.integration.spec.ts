@@ -4,15 +4,18 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BillingCommandError,
+  BillingAdjustmentRefusedError,
+  REFUND_EXECUTION_FLAG,
+  CommercialChangeRequestError,
+  REFUND_DISPATCH_REFUSED_EVENT,
+} from '@aramo/commerce-contracts';
 
-import { BillingCommandError } from '../lib/billing/billing-command.service.js';
-import { BillingAdjustmentRefusedError, REFUND_EXECUTION_FLAG } from '../lib/commercial/commercial-billing-adjustment.js';
 import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { CommercialChangeRequestError } from '../lib/commercial/commercial-change-request.service.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
 import { CommercialPolicyGovernanceService } from '../lib/commercial/commercial-policy-governance.service.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
-import { REFUND_DISPATCH_REFUSED_EVENT } from '../lib/commercial/refund-execution-gate.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { POLICY_V1, addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

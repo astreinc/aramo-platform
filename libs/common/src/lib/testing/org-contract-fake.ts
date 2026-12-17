@@ -20,7 +20,6 @@ import {
   type OrgSignInDirectory,
   type OrgSignRetentionDirectory,
   type OrgTenantBrandingV1,
-  type OrgTenantCapabilitiesReader,
   type OrgTenantProfileV1,
   type OrgTenantStatusV1,
   type OrgTenantUserV1,
@@ -42,7 +41,7 @@ import type { ErrorCode } from '../errors/error-codes.js';
 //          consumer scope policy (a hook: libs/common cannot import @aramo/identity-contracts, so the spec's
 //          harness passes `filterScopesForConsumer`), and the live `sign` capability for consumer `sign`;
 //   - R-3  the read contracts (`directory`, `tenantStatus`, `branding`, `displayName`, `signRetention`,
-//          `tenantCapabilities`, `verifiedEmail`, `signIn` reads, and the platform console reads in org-contract-fake-platform.ts);
+//          `planAccess` (COMMERCE_PLAN_ACCESS), `verifiedEmail`, `signIn` reads, and the platform console reads in org-contract-fake-platform.ts);
 //   - R-4  the commands (`commands(caller)`, `audit(caller)`, `signIn` writes, the platform commands and the
 //          privacy commands in org-contract-fake-privacy.ts).
 // The org-service owner specs cover the real behaviour of every route (R-8 owner coverage); this fake keeps
@@ -182,6 +181,13 @@ const sorted = (xs: Iterable<string>): string[] => [...new Set(xs)].sort();
 /** The refusal a consumer's client re-raises (same code, status and details as org-service's envelope). */
 export function orgFakeRefusal(code: ErrorCode, message: string, status: number, details: Record<string, unknown> = {}, requestId = 'org-contract-fake'): AramoError {
   return new AramoError(code, message, status, { requestId, details });
+}
+
+/** The structural CommercePlanAccess (@aramo/commerce-contracts) the fake serves. */
+export interface FakeCommercePlanAccess {
+  getCapabilities(tenant_id: string): Promise<Set<string>>;
+  listTenantIdsWithCapability(capability: string): Promise<string[]>;
+  grantCapabilities(req: { tenant_id: string; capabilities: readonly string[]; granted_source: string; granted_by?: string | null }): Promise<{ granted: string[]; already_held: string[]; withheld_revoked: string[] }>;
 }
 
 export class InMemoryOrgService {
@@ -463,7 +469,7 @@ export class InMemoryOrgService {
   // ── R-1: the effective authorization ────────────────────────────────────────────────────────────
 
   readonly authorization = {
-    resolve: async (input: { tenant_id: string; principal_id: string; consumer_type: string; site_id?: string; token_authz_version: number | null }): Promise<{ status: 'ok'; scopes: string[] } | { status: 'stale' } | { status: 'unresolvable' }> => {
+    resolve: async (input: { tenant_id: string; principal_id: string; consumer_type: string; site_id?: string; token_authz_version: number | null }): Promise<{ status: 'ok'; scopes: string[]; capabilities?: string[] } | { status: 'stale' } | { status: 'unresolvable' }> => {
       this.calls.push({ port: 'authorization', method: 'resolve', args: input });
       if (input.consumer_type === 'portal') {
         return input.token_authz_version === 1 ? { status: 'ok', scopes: [...this.portalScopes] } : { status: 'stale' };
@@ -473,7 +479,10 @@ export class InMemoryOrgService {
       let scopes = this.scopesOf(input.tenant_id, input.principal_id, input.site_id);
       if (input.consumer_type === 'sign') scopes = sorted([...scopes, ...this.signCustomScopesOf(input.tenant_id, input.principal_id)]);
       const tenantHasEsign = input.consumer_type === 'sign' && (this.tenants.get(input.tenant_id)?.capabilities.has('sign') ?? false);
-      return { status: 'ok', scopes: this.consumerScopes({ consumer: input.consumer_type, scopes, tenantHasEsign }) };
+      const out = this.consumerScopes({ consumer: input.consumer_type, scopes, tenantHasEsign });
+      if (input.consumer_type !== 'sign') return { status: 'ok', scopes: out };
+      // COMMERCE-OWNER-1 R-4 — consumer sign: the plan capabilities ride along (as the real resolver).
+      return { status: 'ok', scopes: out, capabilities: sorted([...(this.tenants.get(input.tenant_id)?.capabilities ?? [])]) };
     },
     /** sign-service's delegated-grant refresh: the current version, no token. */
     resolveCurrent: async (input: { tenant_id: string; principal_id: string; consumer_type: string; site_id?: string }) =>
@@ -656,16 +665,41 @@ export class InMemoryOrgService {
   };
 
   /**
-   * ORG_TENANT_CAPABILITIES (sign-service's API-token plan check): the tenant's granted capabilities. org-service
-   * answers the tenant's non-revoked entitlement rows (an unknown tenant has none: an empty set, not a refusal); the
-   * fake answers the tenant's seeded capability set. An unavailable fake throws (the client fails closed).
+   * COMMERCE-OWNER-1 F-14 (pulled forward in S2) — the commerce plan-access port (COMMERCE_PLAN_ACCESS, the
+   * structural shape of @aramo/commerce-contracts CommercePlanAccess; libs/common takes no commerce edge). It
+   * shares the tenants' capability sets with the org fake, so R-1's sign esign check, the R-4 capabilities and
+   * every plan read agree. An unknown tenant has none (an empty set, not a refusal). `commerceUnavailable`
+   * (independent of `unavailable`) makes every call refuse 503 COMMERCE_SERVICE_UNAVAILABLE (fail closed).
+   * Grants never clear a revoked capability: the fake models none (withheld_revoked is always empty).
    */
-  readonly tenantCapabilities: OrgTenantCapabilitiesReader = {
-    capabilities: async (tenant_id: string): Promise<ReadonlySet<string>> => {
-      this.record('tenantCapabilities', 'capabilities', { tenant_id });
+  readonly planAccess: FakeCommercePlanAccess = {
+    getCapabilities: async (tenant_id: string): Promise<Set<string>> => {
+      this.recordCommerce('getCapabilities', { tenant_id });
       return new Set(this.tenants.get(tenant_id)?.capabilities ?? []);
     },
+    listTenantIdsWithCapability: async (capability: string): Promise<string[]> => {
+      this.recordCommerce('listTenantIdsWithCapability', { capability });
+      return sorted([...this.tenants.values()].filter((t) => t.capabilities.has(capability)).map((t) => t.tenant_id));
+    },
+    grantCapabilities: async (req) => {
+      this.recordCommerce('grantCapabilities', req);
+      const held = this.tenants.get(req.tenant_id)?.capabilities;
+      const granted = sorted(req.capabilities.filter((c) => held === undefined || !held.has(c)));
+      const already_held = sorted(req.capabilities.filter((c) => held !== undefined && held.has(c)));
+      for (const c of granted) held?.add(c);
+      return { granted, already_held, withheld_revoked: [] };
+    },
   };
+
+  /** COMMERCE-OWNER-1 — when set, the plan-access fake refuses every call (commerce-service down). */
+  commerceUnavailable = false;
+
+  private recordCommerce(method: string, args: unknown): void {
+    this.calls.push({ port: 'planAccess', method, args });
+    if (this.commerceUnavailable) {
+      throw orgFakeRefusal('COMMERCE_SERVICE_UNAVAILABLE', 'The plan could not be read; try again shortly.', 503, { reason: 'commerce_unreachable' }, 'commerce-contract-fake');
+    }
+  }
 
   /** ORG_SIGN_RETENTION_DIRECTORY (sign-service). */
   readonly signRetention: OrgSignRetentionDirectory = {

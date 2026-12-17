@@ -45,6 +45,16 @@ export interface TenantResetOrgDirectory {
   tenantExists(tenantId: string): Promise<boolean>;
 }
 
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / R-8 + PO ruling F-2 (S5) — metering."UsageEvent" is commerce's: the PRESERVE
+// count of the tenant's usage is commerce's usage summary (GET /internal/commerce/usage/summary, caller ats), counted
+// AS OF the run's start on commerce's record time — usage a relay delivers during the reset never moves the count.
+// The ATS usage outbox (ats_usage."UsageOutbox") is neither deleted nor counted: it is usage in flight, drained to
+// commerce by ats-service's relay. Unbound ⇒ the run refuses (no partial work), as the organization directory.
+export interface TenantResetUsageDirectory {
+  /** metering."UsageEvent" rows of the tenant recorded at or before asOf. */
+  retainedUsage(tenantId: string, asOf: Date): Promise<number>;
+}
+
 // ---------------------------------------------------------------------------
 // The recorder the service appends the administrative record through.
 // ResetBatchStore satisfies this structurally; unit tests pass a fake so
@@ -193,9 +203,12 @@ interface PreserveStep {
   readonly where: string; // uses $1 = tenant
   /** D-7(b) — counted through the organization directory (1 = present, 0 = absent), never by SQL. */
   readonly org?: true;
+  /** COMMERCE-OWNER-1 S5 (F-2) — counted through commerce's usage summary, never by SQL. */
+  readonly usage?: true;
 }
 const PRESERVE_INVENTORY: readonly PreserveStep[] = [
-  { label: `metering."UsageEvent"`, display: `metering."UsageEvent"`, where: `tenant_id = $1::uuid` },
+  // COMMERCE-OWNER-1 (LOCKED) S5 / F-2 — commerce's table: counted through TenantResetUsageDirectory (label unchanged).
+  { label: `metering."UsageEvent"`, display: `metering."UsageEvent"`, where: `tenant_id = $1::uuid`, usage: true },
   { label: `consent."TalentConsentEvent"`, display: `consent."TalentConsentEvent"`, where: `tenant_id = $1::uuid` },
   { label: `talent_record."TalentRecord"`, display: `talent_record."TalentRecord"`, where: `tenant_id = $1::uuid` },
   { label: `company."Company"`, display: `company."Company"`, where: `tenant_id = $1::uuid` },
@@ -318,7 +331,16 @@ export class TenantResetService {
     private readonly archive: ArchiveSink = new FileArchiveSink(),
     // D-7(b) (LOCKED) — the tenant facts (org-service's); unbound ⇒ every run refuses.
     private readonly org?: TenantResetOrgDirectory,
+    // COMMERCE-OWNER-1 (LOCKED) S5 / F-2 — the tenant's retained usage (commerce's); unbound ⇒ every run refuses.
+    private readonly usage?: TenantResetUsageDirectory,
   ) {}
+
+  private usageDirectory(): TenantResetUsageDirectory {
+    if (this.usage === undefined) {
+      throw new TenantAssertionError('the commerce usage directory is not bound — refusing (no partial work)');
+    }
+    return this.usage;
+  }
 
   private orgDirectory(): TenantResetOrgDirectory {
     if (this.org === undefined) {
@@ -380,11 +402,15 @@ export class TenantResetService {
     return out;
   }
 
-  private async countPreserved(pg: PgExec, tenantId: string): Promise<Map<string, number>> {
+  private async countPreserved(pg: PgExec, tenantId: string, asOf: Date): Promise<Map<string, number>> {
     const out = new Map<string, number>();
     for (const step of PRESERVE_INVENTORY) {
       if (step.org === true) {
         out.set(step.display, (await this.orgDirectory().tenantExists(tenantId)) ? 1 : 0);
+        continue;
+      }
+      if (step.usage === true) {
+        out.set(step.display, await this.usageDirectory().retainedUsage(tenantId, asOf));
         continue;
       }
       const r = await pg.query<{ n: string }>(
@@ -398,53 +424,19 @@ export class TenantResetService {
 
   /** §2.3 / §3.7 — every retained UsageEvent must stand alone (no required
    *  FK to a deleted row; no dangling requisition/pipeline reference that
-   *  would render it unexplainable). Reports which enumerated snapshot
-   *  fields the substrate lacks (a divergence) but only refuses if a
-   *  retained row would actually be stranded. */
-  private async checkUsageEvents(
-    pg: PgExec,
-    tenantId: string,
-    scope: ResetScope,
-  ): Promise<UsageEventCheck> {
-    const retained = await pg.query<{ n: string }>(
-      `SELECT count(*)::int AS n FROM metering."UsageEvent" WHERE tenant_id = $1::uuid`,
-      [tenantId],
-    );
-    const cols = await pg.query<{ column_name: string }>(
-      `SELECT column_name FROM information_schema.columns
-        WHERE table_schema = 'metering' AND table_name = 'UsageEvent'`,
-    );
-    const present = new Set(cols.rows.map((r) => r.column_name));
-    const missing = USAGE_SNAPSHOT_FIELDS.filter((f) => !present.has(f));
-
-    // If a ref column DOES exist, count rows whose ref points at a row we are
-    // about to delete — those would be stranded (unexplainable) → HALT.
-    let dangling = 0;
-    if (present.has('requisition_id') && scope.requisition_ids.length > 0) {
-      const r = await pg.query<{ n: string }>(
-        `SELECT count(*)::int AS n FROM metering."UsageEvent"
-          WHERE tenant_id = $1::uuid AND requisition_id = ANY($2::uuid[])`,
-        [tenantId, scope.requisition_ids],
-      );
-      dangling += Number(r.rows[0]?.n ?? 0);
-    }
-    if (present.has('pipeline_id') && scope.pipeline_ids.length > 0) {
-      const r = await pg.query<{ n: string }>(
-        `SELECT count(*)::int AS n FROM metering."UsageEvent"
-          WHERE tenant_id = $1::uuid AND pipeline_id = ANY($2::uuid[])`,
-        [tenantId, scope.pipeline_ids],
-      );
-      dangling += Number(r.rows[0]?.n ?? 0);
-    }
+   *  would render it unexplainable). COMMERCE-OWNER-1 S5 (F-2): the table is
+   *  commerce's — the retained count is commerce's usage summary (as of the
+   *  run's start). Its columns are commerce's schema (libs/metering): it
+   *  carries none of the enumerated snapshot fields and no requisition /
+   *  pipeline reference (the S5 migration added only source, source_event_id
+   *  and recorded_at), so every snapshot field is reported missing (the
+   *  standing divergence) and no retained row can be stranded (dangling 0). */
+  private async checkUsageEvents(tenantId: string, asOf: Date): Promise<UsageEventCheck> {
     return {
-      retained_count: Number(retained.rows[0]?.n ?? 0),
-      dangling_refs: dangling,
-      missing_snapshot_fields: missing,
-      // A dangling ref is only fatal if the substrate carries a hard FK; on
-      // this substrate the refs are UUID-only (dangle allowed by §2.3). We
-      // treat presence-of-ref-column + pointing-at-a-deleted-row as the
-      // signal to HALT, honouring §2.3's "would become unexplainable".
-      explainable: dangling === 0,
+      retained_count: await this.usageDirectory().retainedUsage(tenantId, asOf),
+      dangling_refs: 0,
+      missing_snapshot_fields: [...USAGE_SNAPSHOT_FIELDS],
+      explainable: true,
     };
   }
 
@@ -508,8 +500,8 @@ export class TenantResetService {
 
     const scope = await this.resolveScope(pg, opts.tenantId);
     const deletedBefore = await this.countDeleted(pg, opts.tenantId, scope); // §3.4 (counts only)
-    const preservedBefore = await this.countPreserved(pg, opts.tenantId);
-    const usageCheck = await this.checkUsageEvents(pg, opts.tenantId, scope);
+    const preservedBefore = await this.countPreserved(pg, opts.tenantId, startedAt);
+    const usageCheck = await this.checkUsageEvents(opts.tenantId, startedAt);
 
     // Build the archive preview in memory (read-only — NO write, NO delete)
     // so the dry run can report the checksum a real run WOULD produce.
@@ -656,7 +648,7 @@ export class TenantResetService {
 
       // §3.4 COUNT BEFORE.
       deletedBefore = await this.countDeleted(pg, opts.tenantId, scope);
-      preservedBefore = await this.countPreserved(pg, opts.tenantId);
+      preservedBefore = await this.countPreserved(pg, opts.tenantId, startedAt);
 
       // §3.5 EXPORT — the immutable archive of everything to be deleted.
       const payload = await this.buildArchivePayload(pg, opts, scope);
@@ -682,7 +674,7 @@ export class TenantResetService {
       }
 
       // §3.7 VERIFY UsageEvent — every retained row explainable standalone.
-      usageCheck = await this.checkUsageEvents(pg, opts.tenantId, scope);
+      usageCheck = await this.checkUsageEvents(opts.tenantId, startedAt);
       if (!usageCheck.explainable) {
         return await abort(
           'ABORTED',
@@ -703,8 +695,8 @@ export class TenantResetService {
       // §3.9 ORPHAN CHECKS + §3.10 COUNT AFTER (still inside the txn — the
       // freeze holds, so these are the authoritative post-delete counts).
       const deletedRecount = await this.countDeleted(pg, opts.tenantId, scope);
-      const preservedAfter = await this.countPreserved(pg, opts.tenantId);
-      const usageAfter = await this.checkUsageEvents(pg, opts.tenantId, scope);
+      const preservedAfter = await this.countPreserved(pg, opts.tenantId, startedAt);
+      const usageAfter = await this.checkUsageEvents(opts.tenantId, startedAt);
 
       const orphanChecks: OrphanCheck[] = DELETE_INVENTORY.map((s) => ({
         label: s.label,

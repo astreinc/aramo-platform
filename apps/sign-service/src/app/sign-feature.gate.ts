@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
-import { FEATURE_AVAILABILITY, isFeatureAvailable, type FeatureAvailability } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY, isFeatureAvailable, type FeatureAvailability } from '@aramo/commerce-contracts';
 
 // DOC-TEMPLATE-LIB-1 T-5 (Implementation Directive v1.0 LOCKED §7.4) — Sign plan
 // capabilities that are entitled in the catalog but gated by LAUNCH AVAILABILITY

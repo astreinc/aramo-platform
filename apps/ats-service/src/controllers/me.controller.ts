@@ -9,7 +9,7 @@ import {
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory, type OrgMeV1, type OrgMeViewV1 } from '@aramo/org-connections';
 
 // Aramo-Identity-Me-Endpoint-UserMenu-Directive-v1_0 — GET /v1/me.

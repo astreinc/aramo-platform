@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule } from '@aramo/common';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IdentityCoreModule } from '@aramo/identity';
 import { OrgIntegrationPrismaService } from '@aramo/org-connections-store';
 
@@ -26,7 +26,7 @@ import { OrgS2sRequestGuard } from './org-service-request.guard.js';
 // endpoint and (Amendment A2-2) the private connection read for Sign. org_integration is read and
 // written here only (aramo_org_rw, the schema's one role).
 @Module({
-  imports: [CommonModule, AuthModule, AuthorizationModule, EntitlementModule, IdentityCoreModule],
+  imports: [CommonModule, AuthModule, AuthorizationModule, CommercePlanAccessModule, IdentityCoreModule],
   controllers: [OrgMicrosoftConnectionController, OrgMicrosoftCallbackController, OrgMicrosoftInternalTokenController, OrgMicrosoftInternalConnectionController],
   providers: [
     OrgIntegrationPrismaService,

@@ -8,7 +8,7 @@ import {
   ZoomPhoneAdapter,
 } from '@aramo/communications';
 import { ConsentModule } from '@aramo/consent';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IntegrationModule } from '@aramo/integration';
 import { PipelineModule } from '@aramo/pipeline';
 import { RequisitionModule } from '@aramo/requisition';
@@ -59,7 +59,7 @@ const ZOOM_VOICE_PROVIDER_REGISTRAR = Symbol('ZOOM_VOICE_PROVIDER_REGISTRAR');
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     CommunicationsModule,
     IntegrationModule,
     // COMM-B5 composition-root reads: consent gate + platform idempotency

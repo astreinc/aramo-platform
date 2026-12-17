@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { createAramoLogger } from '@aramo/common';
 import { ConsentModule } from '@aramo/consent';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { EvidenceModule } from '@aramo/evidence';
 import { ExaminationModule } from '@aramo/examination';
 
@@ -33,7 +33,7 @@ import { TalentSubmittalEventRepository } from './talent-submittal-event.reposit
 //   - ExaminationModule (M4 PR-4 §4.5) — ExaminationRepository.findByIdFull
 //     + findLatestByTenantTalentJob, both consumed by confirmSubmittal's
 //     pinned-examination re-validation.
-//   - EntitlementModule (INC-1b) — provides EntitlementGuard + EntitlementRepository
+//   - CommercePlanAccessModule (INC-1b) — provides EntitlementGuard + the commerce plan-access client
 //     for the class-level @UseGuards(...EntitlementGuard...) + @RequireCapability('ats')
 //     on the lifecycle routes (confirm / mark-ready / confirm-ats / revoke).
 // M4 PR-9 §4.5 — two AramoLogger providers (substrate-natural choice
@@ -49,7 +49,7 @@ import { TalentSubmittalEventRepository } from './talent-submittal-event.reposit
 // selection-event substrate). Exported so PR-8b2+ wire-in consumers
 // can inject it into the existing SubmittalRepository write methods.
 @Module({
-  imports: [AuthModule, EvidenceModule, ConsentModule, ExaminationModule, EntitlementModule],
+  imports: [AuthModule, EvidenceModule, ConsentModule, ExaminationModule, CommercePlanAccessModule],
   controllers: [SubmittalController],
   providers: [
     PrismaService,

@@ -2,14 +2,18 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-import { buildAuditCsv, csvField } from '../lib/commercial/commercial-audit-export.service.js';
-import type { CommercialAuditEventRow } from '../lib/commercial/commercial-audit.repository.js';
-import type { RosterEntry } from '../lib/commercial/commercial-approval-eligibility.js';
-import { CommercialPayloadError, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { chainFulfillability } from '../lib/commercial/commercial-operator-roster.service.js';
-import { POLICY_EDIT_RANGES, policyRangeErrors } from '../lib/commercial/commercial-policy-governance.service.js';
-import { parseCommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
+import {
+  buildAuditCsv,
+  csvField,
+  type CommercialAuditEventRow,
+  type RosterEntry,
+  CommercialPayloadError,
+  validatePayload,
+  chainFulfillability,
+  POLICY_EDIT_RANGES,
+  policyRangeErrors,
+  parseCommercialPolicyContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-B5 — the pure parts: the POLICY_ACTIVATE payload (snapshot key), the audit CSV, the
 // policy edit ranges and the chain-fulfillability panel. Test IDs are cited by
@@ -146,14 +150,15 @@ describe('CCP-B5 no grant path outside the governed request (PBD §5.3 B5 "Out: 
   ];
   const WRITES = /grantPlatformRole|revokePlatformRole|INSERT INTO identity|DELETE FROM identity|UPDATE identity|commercialOperatorAttestation\.(create|update)/;
 
-  it('B5-U-8 no B5 source writes an identity row, a role or an attestation; the identity role writers are called only by the governed apply and the one-time bootstrap', () => {
+  it('B5-U-8 no B5 source writes an identity row, a role or an attestation; the change-request service writes no identity row at all (COMMERCE-OWNER-1 S4d: the governed apply reaches org-service through the role-sync port)', () => {
     for (const f of B5_SOURCES) expect(WRITES.test(readFileSync(resolve(REPO, f), 'utf8')), f).toBe(false);
     const svc = readFileSync(resolve(REPO, 'libs/subscription/src/lib/commercial/commercial-change-request.service.ts'), 'utf8');
-    // In the change-request service the writers appear only inside applyRoleChange (the A9 governed apply).
-    const body = svc.slice(svc.indexOf('async applyRoleChange('), svc.indexOf('/** CCP-B5: fills the NC-5 target snapshot'));
-    expect(body).toContain('grantPlatformRole(');
-    expect(body).toContain('revokePlatformRole(');
-    const rest = svc.replace(body, '');
-    expect(/grantPlatformRole\(|revokePlatformRole\(/.test(rest.replace(/^import[\s\S]*?from '.\/commercial-role-change.js';/m, ''))).toBe(false);
+    // The identity role writers are gone from the change-request service: the platform role is org-service's.
+    expect(/grantPlatformRole\(|revokePlatformRole\(|INSERT INTO identity|DELETE FROM identity|UPDATE identity/.test(svc)).toBe(false);
+    // The governed apply reaches the identity side only through the role-sync port: the precheck inside the
+    // transaction, the sync after it.
+    const body = svc.slice(svc.indexOf('async applyRoleChange('), svc.indexOf('async syncRoleChange('));
+    expect(body).toContain('this.requireRoleSync().replace(roleSyncInput(req, ctx, actor.user_id, true))');
+    expect(body).toContain('this.syncRoleChange(id,');
   });
 });

@@ -2,12 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, it, expect } from 'vitest';
-
-import {
-  CAPABILITY_VALUES,
-  DEFAULT_TENANT_CAPABILITIES,
-  isCapability,
-} from '../lib/capability.js';
+import { CAPABILITY_VALUES, DEFAULT_TENANT_CAPABILITIES, isCapability } from '@aramo/commerce-contracts';
 
 // T2-E1-HF2 tests A/B/J — the canonical default tenant capability bundle is the
 // single authoritative source and is exactly {core, ats, portal} with sourcing

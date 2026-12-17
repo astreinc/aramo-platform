@@ -18,7 +18,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { ExportEntityPathDto, ExportQueryDto } from './dto/export-entity-type.js';
 import { ExportService } from './export.service.js';

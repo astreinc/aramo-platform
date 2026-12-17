@@ -16,22 +16,19 @@ import {
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
 import { IdentityCoreModule, PrismaService as IdentityPrismaService } from '@aramo/identity';
 import { MAILER_PORT } from '@aramo/mailer';
-import {
-  LEGAL_DOCUMENTS,
-  LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
-  SubscriptionPrismaService,
-  type LegalDocumentVersion,
-} from '@aramo/subscription';
+import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 import { AddressSuggestService } from '../app/signup/address-suggest.service.js';
 import { SignSignupController } from '../app/signup/sign-signup.controller.js';
 import { SIGN_SIGNUP_AUDIT_SOURCE, SignupBudget, SignSignupService } from '../app/signup/sign-signup.service.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import { type CommerceOwner, commerceOwnerLegalRegistry, startCommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 
 import { ConfigurableTestResolver, generateTestKeyPair } from './support/test-auth-harness.js';
+ 
 
 // Aramo Sign launch — self-service BUSINESS signup (provisioning integrity), on
 // real Postgres 17 with a capturing mailer (D-7(b) D-5 (a): moved from platform-admin with the signup; the
@@ -55,6 +52,7 @@ const useRegistry = (docs: readonly LegalDocumentVersion[]) => registryDocs.spli
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — Aramo Sign self-service signup (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
   let module: TestingModule;
+  let owner: CommerceOwner | undefined;
   let app: INestApplication;
   let db: IdentityPrismaService;
   const saved = { ...process.env };
@@ -84,15 +82,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — A
     db = new IdentityPrismaService(url);
     await db.$connect();
 
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — plan grants and legal acceptances are commerce-service's: the real owner,
+
+    // in-process on this database, reached over the signed wire as caller `org` (as org-service's AppModule binds it).
+
+    owner = await startCommerceOwner({ imports: [commerceOwnerLegalRegistry(registryDocs)] });
+
     module = await Test.createTestingModule({
-      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, EntitlementModule],
+      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, CommerceCallerModule.forRoot('org'), CommercePlanAccessModule, CommerceSubscriptionsModule],
       controllers: [SignSignupController],
       providers: [
         SignSignupService,
         SignupBudget,
         AddressSuggestService,
-        LegalAcceptanceService,
-        SubscriptionPrismaService,
         { provide: LEGAL_DOCUMENT_REGISTRY, useValue: registryDocs },
         { provide: MAILER_PORT, useValue: { send: async (m: { to: string; subject: string; html: string }) => (mail.push(m), { message_id: 'm' }) } },
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new ConfigurableTestResolver() },
@@ -106,6 +108,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — A
 
   afterAll(async () => {
     await app?.close();
+    await owner?.close();
     await db?.$disconnect();
     await container?.stop();
     process.env = saved;

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { createAramoLogger } from '@aramo/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { AiDraftModule } from '@aramo/ai-draft';
 import { IntegrationModule } from '@aramo/integration';
 import { SettingsModule } from '@aramo/settings';
@@ -18,9 +18,9 @@ import { TenantLlmKeyService } from './tenant-llm-key.service.js';
 //   - SettingsModule provides TenantSettingService for the active-provider
 //     KnownSetting (select/read).
 @Module({
-  // AuthModule (JwtAuthGuard) + AuthorizationModule (RolesGuard) + EntitlementModule
+  // AuthModule (JwtAuthGuard) + AuthorizationModule (RolesGuard) + CommercePlanAccessModule
   // (EntitlementGuard) supply the ATS three-axis guard chain the controller uses.
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, IntegrationModule, AiDraftModule, SettingsModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, IntegrationModule, AiDraftModule, SettingsModule],
   controllers: [TenantLlmController],
   providers: [
     TenantLlmKeyService,

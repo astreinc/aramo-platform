@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-
-import { applyCatalogDraftEdits } from '../lib/commercial/commercial-catalog.js';
-import { ADOPT_FREE_SUBSCRIPTIONS_KEY, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { freeAdoptionRefusals } from '../lib/commercial/free-version-adoption.js';
-import type { PlanVersionContent } from '../lib/plan-version.js';
+import {
+  applyCatalogDraftEdits,
+  ADOPT_FREE_SUBSCRIPTIONS_KEY,
+  validatePayload,
+  freeAdoptionRefusals,
+  type PlanVersionContent,
+} from '@aramo/commerce-contracts';
 
 // SIGN-FREE-PARITY-1 S1 (LOCKED 2026-11-27; typed divergence D-1) — moving the open FREE subscriptions
 // to a newly published version is admissible only when no term is lowered; a dropped allowance needs

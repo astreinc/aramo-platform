@@ -36,6 +36,7 @@ import { PlatformCommercialChangeRequestController } from '../app/platform/platf
 import { PlatformCommercialSupportExtensionController } from '../app/platform/platform-commercial-support-extension.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent)
 import { CCP_BUNDLES, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_APPLY, CCP_CHANGE_REQUESTS, CCP_SUPPORT_EXTENSION } from '../app/platform/commerce-ccp.module.js';
 
 import { addFakeOperator, ccpOrgDirectory, seedCcpOrg, seedFakeTenant } from './support/ccp-org-fake.js';
 import { newPlatformOrgFake } from './support/org-contract-fake.js';
@@ -130,9 +131,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A8 — the su
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialChangeRequestService, useValue: service },
-        { provide: CommercialApplyService, useValue: apply },
-        { provide: SupportExtensionService, useValue: extensions },
+        { provide: CCP_CHANGE_REQUESTS, useValue: service },
+        { provide: CCP_APPLY, useValue: apply },
+        { provide: CCP_SUPPORT_EXTENSION, useValue: extensions },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

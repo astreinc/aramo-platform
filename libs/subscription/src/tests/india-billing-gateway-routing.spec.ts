@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  type BillingProviderPort,
+  type ProviderSubscriptionState,
+  type VerifiedBillingEvent,
+  type BillingWebhookInboxRow,
+  BILLING_PRICE_PROVIDER,
+} from '@aramo/commerce-contracts';
 
-import type { BillingProviderPort, ProviderSubscriptionState, VerifiedBillingEvent } from '../lib/billing/billing-provider.port.js';
-import { BillingWebhookInboxService, type BillingWebhookInboxRow } from '../lib/billing/billing-webhook-inbox.service.js';
+import { BillingWebhookInboxService } from '../lib/billing/billing-webhook-inbox.service.js';
 import { StaticBillingGatewayRegistry } from '../lib/billing/gateway-registry.js';
-import { BILLING_PRICE_PROVIDER, effectiveProviderPrice, resolvePriceToVersion } from '../lib/billing/provider-price.js';
+import { effectiveProviderPrice, resolvePriceToVersion } from '../lib/billing/provider-price.js';
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 
 // India Billing Regions + Razorpay (Implementation Directive v1.0 LOCKED §4.3) — routing by the row's

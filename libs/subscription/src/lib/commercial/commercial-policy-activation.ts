@@ -1,9 +1,15 @@
 import { v7 as uuidv7 } from 'uuid';
+import {
+  POLICY_TARGET_CHECKSUM_KEY,
+  commercialPolicyChecksum,
+  parseCommercialPolicyContent,
+  PolicyActivationRefusedError,
+  PolicyActivationSnapshot,
+  PolicyActivationResult,
+} from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../prisma/prisma.service.js';
-
-import { POLICY_TARGET_CHECKSUM_KEY } from './commercial-change-request.js';
-import { commercialPolicyChecksum, parseCommercialPolicyContent } from './commercial-policy.js';
+import { POLICY_LOCK_SQL } from '../commerce-sql.js';
 
 // CCP-B5 (TD-A9-16; Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B5) — the policy
 // write of an APPROVED POLICY_ACTIVATE, run INSIDE the caller's apply transaction after the
@@ -26,44 +32,6 @@ import { commercialPolicyChecksum, parseCommercialPolicyContent } from './commer
 // one-ACTIVE partial unique index satisfied), plus the policy-governance audit rows.
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-export type PolicyActivationRefusalReason =
-  | 'TARGET_SNAPSHOT_MISSING'
-  | 'TARGET_NOT_FOUND'
-  | 'TARGET_NOT_ACTIVATABLE'
-  | 'TARGET_CHANGED'
-  | 'TARGET_MALFORMED'
-  | 'POLICY_ACTIVE_CHANGED';
-
-export class PolicyActivationRefusedError extends Error {
-  constructor(
-    readonly reason: PolicyActivationRefusalReason,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(`policy activation not applied (${reason})`);
-    this.name = 'PolicyActivationRefusedError';
-  }
-}
-
-/** One lock for every policy write (the CCP-A2 repository's key). */
-export const POLICY_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtext('subscription.commercial_policy'))`;
-
-export interface PolicyActivationSnapshot {
-  /** The ACTIVE version the request was created under, and its checksum. */
-  policy_version_id: string;
-  policy_checksum: string;
-  payload: unknown;
-}
-
-export interface PolicyActivationResult {
-  from_version_id: string;
-  from_version_number: number;
-  to_version_id: string;
-  to_version_number: number;
-  to_content_checksum: string;
-  /** DRAFT (an activation) or RETIRED (a rollback). */
-  to_previous_status: 'DRAFT' | 'RETIRED';
-}
 
 interface VersionRow {
   id: string;

@@ -2013,7 +2013,7 @@ paths:
           description: Only alerts of this type (a type of this route's family).
           schema:
             type: string
-            enum: [APPLY_FAILED, APPROVAL_NEARING_EXPIRY, APPROVAL_PAST_EXPIRY, APPLY_DEADLINE_NEARING, APPLY_DEADLINE_PASSED]
+            enum: [APPLY_FAILED, APPROVAL_NEARING_EXPIRY, APPROVAL_PAST_EXPIRY, APPLY_DEADLINE_NEARING, APPLY_DEADLINE_PASSED, ROLE_SYNC_REFUSED]
         - name: tenant_id
           in: query
           required: false
@@ -9970,7 +9970,7 @@ components:
           format: uuid
         alert_type:
           type: string
-          enum: [COMMAND_PENDING_PROVIDER_STUCK, COMMAND_FAILED, HELD_ACTIVATION, WEBHOOK_INBOX_FAILED, USAGE_NOT_RECONCILED, ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION, APPLY_FAILED, APPROVAL_NEARING_EXPIRY, APPROVAL_PAST_EXPIRY, APPLY_DEADLINE_NEARING, APPLY_DEADLINE_PASSED, PAYMENT_RECEIPT_UNLINKED]
+          enum: [COMMAND_PENDING_PROVIDER_STUCK, COMMAND_FAILED, HELD_ACTIVATION, WEBHOOK_INBOX_FAILED, USAGE_NOT_RECONCILED, ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION, APPLY_FAILED, APPROVAL_NEARING_EXPIRY, APPROVAL_PAST_EXPIRY, APPLY_DEADLINE_NEARING, APPLY_DEADLINE_PASSED, PAYMENT_RECEIPT_UNLINKED, ROLE_SYNC_REFUSED]
           description: |
             CCP-R3 (TD-A7-5): `ENTITLEMENT_WITHOUT_ACTIVE_SUBSCRIPTION` (BILLING, subject_kind
             `product_entitlement`, subject_id `<tenant_id>:<product_key>`) — a live product
@@ -9981,6 +9981,10 @@ components:
             the receipt id) — an applied, uncorrected prepaid INITIAL receipt not linked to a contract.
             It never expires; it resolves when a SUBSCRIPTION_OPEN links it or a governed CORRECT
             supersedes it. No amount is carried.
+            COMMERCE-OWNER-1 S4d: `ROLE_SYNC_REFUSED` (APPROVAL, subject_kind `change_request`) — an
+            APPLIED governed ROLE_GRANT / ROLE_REVOKE whose platform role change the organization
+            refused for good; the role is unchanged and nothing is reverted automatically. It stays
+            open (the condition is terminal).
         family:
           type: string
           enum: [BILLING, APPROVAL]
@@ -10184,7 +10188,7 @@ components:
         open_alerts_by_type:
           type: object
           additionalProperties: false
-          required: [APPLY_FAILED, APPROVAL_NEARING_EXPIRY, APPROVAL_PAST_EXPIRY, APPLY_DEADLINE_NEARING, APPLY_DEADLINE_PASSED]
+          required: [APPLY_FAILED, APPROVAL_NEARING_EXPIRY, APPROVAL_PAST_EXPIRY, APPLY_DEADLINE_NEARING, APPLY_DEADLINE_PASSED, ROLE_SYNC_REFUSED]
           properties:
             APPLY_FAILED:
               type: integer
@@ -10199,6 +10203,9 @@ components:
               type: integer
               minimum: 0
             APPLY_DEADLINE_PASSED:
+              type: integer
+              minimum: 0
+            ROLE_SYNC_REFUSED:
               type: integer
               minimum: 0
         thresholds:
@@ -11094,12 +11101,17 @@ components:
             null when applied; else APPROVER_NO_LONGER_ELIGIBLE | APPROVER_NOT_DISTINCT |
             APPROVALS_INCOMPLETE | NOT_APPROVED | ROLE_ALREADY_HELD | ROLE_NOT_HELD |
             SUBJECT_NOT_PLATFORM_MEMBER | ROLE_NOT_IN_CATALOG | PLATFORM_LAST_OWNER |
-            ATTESTATION_CONFLICT | INTEGRITY | APPLY_ERROR; CCP-B5 (POLICY_ACTIVATE, the NC-5
-            snapshot re-check) POLICY_ACTIVE_CHANGED | TARGET_CHANGED | TARGET_NOT_ACTIVATABLE |
-            TARGET_NOT_FOUND | TARGET_SNAPSHOT_MISSING | TARGET_MALFORMED.
+            ATTESTATION_CONFLICT | ROLE_CHANGE_REFUSED | INTEGRITY | APPLY_ERROR; CCP-B5
+            (POLICY_ACTIVATE, the NC-5 snapshot re-check) POLICY_ACTIVE_CHANGED | TARGET_CHANGED |
+            TARGET_NOT_ACTIVATABLE | TARGET_NOT_FOUND | TARGET_SNAPSHOT_MISSING | TARGET_MALFORMED.
         detail:
           type: object
           additionalProperties: true
+          description: |
+            COMMERCE-OWNER-1 S4d — for an applied ROLE_GRANT / ROLE_REVOKE: `role_sync` DONE (the
+            organization applied the role) | PENDING (not yet confirmed; the retry worker completes it) |
+            REFUSED (the organization refused for good; a ROLE_SYNC_REFUSED alert is raised, the request
+            stays APPLIED), and `role_sync_error` when not DONE.
 
     CommercialChangeRequestListResponse:
       type: object

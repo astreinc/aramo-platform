@@ -20,7 +20,7 @@ import {
   type PortalConsentTextResponseDto,
   type TalentConsentStateResponseDto,
 } from '@aramo/consent';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { TalentRecordService } from '@aramo/talent-record';
 

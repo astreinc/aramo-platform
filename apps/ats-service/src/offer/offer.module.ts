@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import {
   PolicyStore,
   PrismaService as PolicyStorePrismaService,
@@ -27,7 +27,7 @@ import { OfferClientSelectionGate } from './offer-client-selection-gate.service.
 // add-talent version-pinning invariant). Leaf import set (guards only) keeps
 // lint:nx-boundaries acyclic.
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule],
   controllers: [OfferController],
   providers: [
     PrismaService,

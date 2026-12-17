@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import {
   FixedFormsRepository,
   PrismaService as DocumentsPrismaService,
@@ -29,7 +29,7 @@ const FF_PRISMA = 'TP6_FIXED_FORMS_DOCS_PRISMA';
 const FF_STORAGE = 'TP6_FIXED_FORMS_DOCS_STORAGE';
 
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, ObjectStorageModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, ObjectStorageModule],
   controllers: [PlatformFixedFormsController, TenantFixedFormsController],
   providers: [
     { provide: FF_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },

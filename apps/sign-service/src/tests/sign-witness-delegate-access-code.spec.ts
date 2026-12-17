@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { AramoError } from '@aramo/common';
 import { type AuthContextType } from '@aramo/auth';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import { DelegationRefusedError, SignerAccessCodeLockedError, SignerAccessCodeRequiredError, SignerNotYetEligibleError } from '@aramo/sign';
 import { describe, expect, it, vi } from 'vitest';
 

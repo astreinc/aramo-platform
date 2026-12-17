@@ -7,6 +7,9 @@
 //     (/v1/signup/sign/personal/*, Sign Mobile Amendment M-A11 §4; served by org-service since
 //     D-7(b) D-5, formerly platform-admin) and the components they reference
 //                                   -> src/api/generated/platform-signup.ts
+//   ../../openapi/commerce.yaml, ONLY the Sign self-service billing paths (/v1/sign/billing/*,
+//     served by commerce-service since COMMERCE-OWNER-1 S4a; moved out of sign.yaml in S4e)
+//     and the components they reference -> src/api/generated/sign-billing.ts
 //
 //   npm run generate:api     regenerate (commit the result)
 //   npm run check:api        CI drift check: exit 1 if a checked-in file is stale
@@ -30,6 +33,11 @@ const SPECS = [
     name: 'platform-signup',
     spec: resolve(repo, 'openapi/org.yaml'),
     pathPrefix: '/v1/signup/sign/personal/',
+  },
+  {
+    name: 'sign-billing',
+    spec: resolve(repo, 'openapi/commerce.yaml'),
+    pathPrefix: '/v1/sign/billing/',
   },
 ];
 

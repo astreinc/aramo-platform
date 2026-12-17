@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SignatureProviderPort } from '@aramo/documents-contracts';
-import type { EntitlementRepository } from '@aramo/entitlement';
+import type { CommerceAllowances, CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { SignatureRoutingRepository, SignatureProviderKey } from '@aramo/signature-routing';
-import type { AllowanceService } from '@aramo/subscription';
 
 import { SignatureAvailabilityService } from '../document-signing/signature-availability.service.js';
 import { SignatureRoutingService } from '../document-signing/signature-routing.service.js';
@@ -19,8 +18,8 @@ function make(opts: { provider?: SignatureProviderKey; caps?: string[]; allowanc
     findRoute: vi.fn(async () => null),
     recordRoute: vi.fn(async () => undefined),
   } as unknown as SignatureRoutingRepository;
-  const entitlements = { getCapabilities: vi.fn(async () => new Set(opts.caps ?? ['core', 'ats', 'sign'])) } as unknown as EntitlementRepository;
-  const allowance = { getStatus: vi.fn(async () => opts.allowance ?? status(3)) } as unknown as AllowanceService;
+  const entitlements = { getCapabilities: vi.fn(async () => new Set(opts.caps ?? ['core', 'ats', 'sign'])) } as unknown as CommercePlanAccess;
+  const allowance = { getStatus: vi.fn(async () => opts.allowance ?? status(3)) } as unknown as CommerceAllowances;
   const port = { name: 'aramo' } as unknown as SignatureProviderPort;
   const registry = new Map<SignatureProviderKey, SignatureProviderPort>((opts.registry ?? ['aramo_sign']).map((k) => [k, port]));
   const availability = new SignatureAvailabilityService(routing, entitlements, allowance, registry);

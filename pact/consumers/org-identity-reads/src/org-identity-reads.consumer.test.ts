@@ -15,7 +15,6 @@ import {
   ORG_TENANT_BY_SLUG_PATH,
   ORG_TENANT_SEATS_PATH,
   ORG_TENANT_IDP_POLICY_PATH,
-  ORG_TENANT_CAPABILITIES_PATH,
   ORG_TENANT_STATUS_PATH,
   ORG_TENANT_USERS_PATH,
   ORG_USER_BY_EMAIL_PATH,
@@ -25,7 +24,6 @@ import {
   ORG_VISIBILITY_PATH,
   OrgIdentityDirectoryHttpClient,
   OrgVerifiedEmailHttpClient,
-  OrgTenantCapabilitiesHttpClient,
   buildOrgVerifiedByEmailRequest,
   buildOrgDirectoryGet,
   buildOrgTenantStatusRequest,
@@ -47,10 +45,11 @@ const { regex, like, integer } = MatchersV3;
 //                     tenants/users, visibility, teams, me, tenants/status (the write freeze)
 //   sign-service      users/by-id, users/batch, users/by-email, tenants/by-id, memberships,
 //                     tenants/users, tenants/seats, users/verified-by-email (S4b part 2, PO ruling
-//                     2026-12-15: the verified-email lookup), tenants/capabilities (PO ruling 2026-12-15: the
-//                     Sign API token plan check)
+//                     2026-12-15: the verified-email lookup); tenants/capabilities retired by COMMERCE-OWNER-1
+//                     F-7 (the Sign API token plan check reads commerce-service)
 //   documents-service memberships (template authority)
-//   platform-admin    account-holders (legal change notices) — a new pact file
+//   commerce-service  account-holders (legal change notices; COMMERCE-OWNER-1 S6 moved the CLI from platform-admin)
+//                     — a new pact file
 // Provider: aramo-org-service (apps/org-service directory controllers behind OrgS2sRequestGuard;
 // verified by pact/provider/src/verify-org.ts).
 //
@@ -78,17 +77,17 @@ const IDS = ORG_DIRECTORY_PACT_IDS;
 const STATE = 'an organization directory with an owner, a report and a team exists';
 
 const PACT_DIR = resolve(__dirname, '../../../pacts');
-const pacts: Record<'ats' | 'sign' | 'documents' | 'platform', PactV4> = {
+const pacts: Record<'ats' | 'sign' | 'documents' | 'commerce', PactV4> = {
   ats: new PactV4({ consumer: 'ats-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
   sign: new PactV4({ consumer: 'sign-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
   documents: new PactV4({ consumer: 'documents-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
-  platform: new PactV4({ consumer: 'platform-admin', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
+  commerce: new PactV4({ consumer: 'commerce-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
 };
-const KEY_ENV: Record<'ats' | 'sign' | 'documents' | 'platform', string> = {
+const KEY_ENV: Record<'ats' | 'sign' | 'documents' | 'commerce', string> = {
   ats: 'ORG_S2S_KEY_ATS',
   sign: 'ORG_S2S_KEY_SIGN',
   documents: 'ORG_S2S_KEY_DOCUMENTS',
-  platform: 'ORG_S2S_KEY_PLATFORM',
+  commerce: 'ORG_S2S_KEY_COMMERCE',
 };
 
 function signedHeaders(headers: Record<string, string>, caller: OrgS2sProductCaller, json: boolean) {
@@ -105,7 +104,7 @@ function getHeaders(caller: OrgS2sProductCaller, path: string, query: Record<str
   return signedHeaders(signed.headers, caller, false);
 }
 
-function client(caller: 'ats' | 'sign' | 'documents' | 'platform', mockUrl: string): OrgIdentityDirectoryHttpClient {
+function client(caller: 'ats' | 'sign' | 'documents' | 'commerce', mockUrl: string): OrgIdentityDirectoryHttpClient {
   return new OrgIdentityDirectoryHttpClient({ caller, env: { ORG_SERVICE_URL: mockUrl, [KEY_ENV[caller]]: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
 }
 
@@ -176,7 +175,7 @@ const rosterBody = {
 };
 
 async function readGet(
-  caller: 'ats' | 'sign' | 'documents' | 'platform',
+  caller: 'ats' | 'sign' | 'documents' | 'commerce',
   description: string,
   path: string,
   query: Record<string, string | number | null>,
@@ -423,9 +422,10 @@ describe('sign-service → org identity reads (R-3)', () => {
     });
   });
 
+  // COMMERCE-OWNER-1 S4a — the seat count is read by commerce-service's Sign billing (org admits caller `commerce` only).
   it('tenants/seats: the used Sign seats', async () => {
     const q = { tenant_id: IDS.tenant, product: 'sign' };
-    await readGet('sign', 'a seats read from sign-service', ORG_TENANT_SEATS_PATH, q, { tenant_id: IDS.tenant, product: 'sign', used: integer(0) }, async (c) => {
+    await readGet('commerce', 'a seats read from commerce-service', ORG_TENANT_SEATS_PATH, q, { tenant_id: IDS.tenant, product: 'sign', used: integer(0) }, async (c) => {
       expect(typeof (await c.seats({ tenant_id: IDS.tenant, product: 'sign' })).used).toBe('number');
     });
   });
@@ -435,26 +435,6 @@ describe('sign-service → org identity reads (R-3)', () => {
     await readGet('sign', 'an idp-policy read from sign-service', ORG_TENANT_IDP_POLICY_PATH, q, { tenant_id: IDS.tenant, enforced: like(false), pin: null }, async (c) => {
       expect((await c.idpPolicy({ tenant_id: IDS.tenant })).tenant_id).toBe(IDS.tenant);
     });
-  });
-
-  // PO ruling 2026-12-15 — the Sign API / MCP token plan check (a token has no user): the tenant's granted,
-  // non-revoked capabilities.
-  it('tenants/capabilities: the plan check of a Sign API token', async () => {
-    const q = { tenant_id: IDS.tenant };
-    await pacts.sign
-      .addInteraction()
-      .given(STATE)
-      .uponReceiving('a tenant capabilities read from sign-service')
-      .withRequest('GET', ORG_TENANT_CAPABILITIES_PATH, (b) => {
-        b.query(stringQuery(q)).headers(getHeaders('sign', ORG_TENANT_CAPABILITIES_PATH, q));
-      })
-      .willRespondWith(200, (b) => {
-        b.jsonBody({ tenant_id: IDS.tenant, capabilities: ['core', 'sign'] });
-      })
-      .executeTest(async (mock) => {
-        const c = new OrgTenantCapabilitiesHttpClient({ env: { ORG_SERVICE_URL: mock.url, [KEY_ENV.sign]: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
-        expect([...(await c.capabilities(IDS.tenant))]).toEqual(['core', 'sign']);
-      });
   });
 });
 
@@ -468,13 +448,13 @@ describe('documents-service → org identity reads (R-3)', () => {
   });
 });
 
-// ── platform-admin ────────────────────────────────────────────────────────────────────────────────
-describe('platform-admin → org identity reads (R-3)', () => {
+// ── commerce-service ──────────────────────────────────────────────────────────────────────────────
+describe('commerce-service → org identity reads (R-3; COMMERCE-OWNER-1 S6)', () => {
   it('account-holders: the legal change notice audience', async () => {
     const q = { audience: 'ALL', limit: 1000 };
     await readGet(
-      'platform',
-      'an account-holders page read from platform-admin',
+      'commerce',
+      'an account-holders page read from commerce-service',
       ORG_ACCOUNT_HOLDERS_PATH,
       q,
       {

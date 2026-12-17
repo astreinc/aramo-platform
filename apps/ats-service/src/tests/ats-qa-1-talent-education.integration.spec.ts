@@ -46,6 +46,8 @@ const migrationsFor = (lib: string): string[] => {
 const MIGRATION_FILES: string[] = [
   ...migrationsFor('entitlement'),
   ...migrationsFor('metering'),
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  ...migrationsFor('usage-outbox'),
   ...migrationsFor('policy-store'),
   ...migrationsFor('consent'),
   ...migrationsFor('company'),

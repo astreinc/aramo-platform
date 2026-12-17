@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { assertAuthS2sKeys } from '@aramo/auth-connections';
 import { assertSignS2sKeys } from '@aramo/identity-contracts';
+import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
@@ -14,6 +15,9 @@ async function bootstrap(): Promise<void> {
   // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
   // unset key is never treated as "skip".
   assertOrgS2sKeys('sign-service');
+  // COMMERCE-OWNER-1 (LOCKED) S2 — this service's own commerce key (aramo-commerce-s2s-v1): plan access is a
+  // signed commerce call on every guarded request. A missing key refuses boot.
+  assertCommerceS2sKeys('sign-service');
   // D-7(b) (LOCKED) R-2 — the sign-in provider read is signed aramo-auth-s2s-v1 with AUTH_S2S_KEY_SIGN.
   assertAuthS2sKeys('sign-service');
   // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk contract's aramo-sign-s2s-v1 key(s); refuse to boot without them.

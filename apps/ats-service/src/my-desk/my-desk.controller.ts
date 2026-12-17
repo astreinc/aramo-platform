@@ -1,12 +1,4 @@
-import {
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Query, Req, UseGuards, Inject } from '@nestjs/common';
 import type { Request } from 'express';
 import { resolveAppTimeZone } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
@@ -15,7 +7,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, EntitlementRepository, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 
 import type { MyDeskView } from './dto/my-desk.view.js';
 import { MyDeskService } from './my-desk.service.js';
@@ -40,7 +32,7 @@ const APP_TIME_ZONE = resolveAppTimeZone();
 export class MyDeskController {
   constructor(
     private readonly service: MyDeskService,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
   ) {}
 
   @Get()

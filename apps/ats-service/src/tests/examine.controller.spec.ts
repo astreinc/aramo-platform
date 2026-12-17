@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
 import { REQUIRED_SCOPES_KEY, REQUIRES_SITE_MATCH_KEY } from '@aramo/authorization';
-import { REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
+import { REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 
 import { ExamineController } from '../controllers/examine.controller.js';
 

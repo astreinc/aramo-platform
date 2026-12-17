@@ -5,13 +5,19 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BILLABLE_PRODUCT_KEYS,
+  ProductContextError,
+  SIGN_PRODUCT_KEY,
+  type UsageReconciliation,
+  ESIGN_ENVELOPE_ALLOWANCE,
+  ESIGN_ENVELOPE_SENT_EVENT,
+} from '@aramo/commerce-contracts';
 
-import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '../index.js';
 import { AllowanceService } from '../lib/allowance.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import { PRODUCT_KEYS, ProductContextError, SIGN_PRODUCT_KEY } from '../lib/product-registry.js';
 import { USAGE_METRICS, usageMetricOf, usageMetricsOf } from '../lib/usage/usage-metrics.js';
-import { UsageRollupService, type UsageReconciliation } from '../lib/usage/usage-rollup.service.js';
+import { UsageRollupService } from '../lib/usage/usage-rollup.service.js';
 
 import { CCP_A4_MIGRATION } from './fixtures/ccp-a4.js';
 import { seedCorpus, SUBS, T } from './fixtures/ccp-a4-sign-corpus.js';
@@ -153,7 +159,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D1 — usage 
 
   it('REG-2 the registry is governed: product CHECK = the A4 registry; UPDATE and DELETE rejected', async () => {
     const check = (await pg.query(`SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'UsageMetric_product_key_registry_check'`)).rows[0].d as string;
-    expect(check).toBe(`CHECK ((product_key = ${PRODUCT_KEYS.map((k) => `'${k}'::text`).join(', ')}))`);
+    expect(check).toBe(`CHECK ((product_key = ${BILLABLE_PRODUCT_KEYS.map((k) => `'${k}'::text`).join(', ')}))`);
     await expect(pg.query(`INSERT INTO subscription."UsageMetric" VALUES ('ats.seats', 'ats', 'ALLOWANCE_USAGE', 'ats.seats', NULL, 'seat', 'x', now())`)).rejects.toThrow(/product_key_registry_check/);
     await expect(pg.query(`INSERT INTO subscription."UsageMetric" VALUES ('sign.other', 'sign', 'ALLOWANCE_USAGE', 'sign.storage_bytes', NULL, 'b', 'x', now())`)).rejects.toThrow(/key_namespace_check/);
     await expect(pg.query(`UPDATE subscription."UsageMetric" SET unit = 'x'`)).rejects.toThrow(/governed registry/);

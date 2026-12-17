@@ -1,91 +1,40 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  type LegalDocumentKey,
+  type LegalDocumentVersion,
+  approvedLegalDocument,
+  effectiveLegalDocument,
+  legalRef,
+  type BillableProductKey,
+  assertProductKey,
+  isProductKey,
+  openBaseSubscription,
+  WEB_BILLING_PROVIDERS,
+  COMMERCIAL_TERMINAL_STATES,
+  type BillingCommandRow,
+  BILLING_COMMAND_UNCONFIRMED_STATES,
+  SelfServiceRefusedError,
+  SelfServiceProductEntry,
+  SELF_SERVICE_PRODUCTS,
+  SELF_SERVICE_PRODUCT_REGISTRY,
+  SELF_SERVICE_CANCEL_STEP,
+  PRICE_CHANGE_UNDEFINED_DETAIL,
+  COMMITMENT_TERM_DETAIL,
+  SelfServiceActionState,
+  SelfServicePendingChange,
+  SelfServiceView,
+  SelfServiceCancelResult,
+} from '@aramo/commerce-contracts';
 
-import { COMMERCIAL_TERMINAL_STATES } from '../commercial/commercial-change-request.js';
-import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, type LegalDocumentKey, type LegalDocumentVersion, approvedLegalDocument, effectiveLegalDocument, legalRef } from '../legal/legal-documents.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { type ProductKey, assertProductKey, isProductKey, openBaseSubscription } from '../product-registry.js';
 
-import { BillingCommandService, type BillingCommandRow } from './billing-command.service.js';
-import { BILLING_COMMAND_UNCONFIRMED_STATES } from './billing-provider-command.js';
-import { WEB_BILLING_PROVIDERS } from './billing-provider.port.js';
+import { BillingCommandService } from './billing-command.service.js';
 import { takeBillingLock } from './governed-subscription.js';
 import { SubscriptionLifecycleService } from './subscription-lifecycle.service.js';
 
-// CCP-C7 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C7, §10; Charter :95 "act on them
-// only through Stripe commands", :99 "Tenant-side billing self-service stays a tenant-tier,
-// owner-only act"; Conversion Rule C-15, C-22, C-23; MP-A2 N-11, N-12) — tenant self-service
-// visibility and the owner's upgrade / cancel, per registered product.
-//
-//   view     GET  — the product's legal-terms state, its open SELF_SERVICE row, every pending
-//                   provider change (C-23) and, per action, whether it is available and why not.
-//                   The SAME gates as the actions (one evaluator), so the view never offers what
-//                   the action refuses.
-//   cancel   POST — CANCEL_AT_PERIOD_END only: one locked local transaction writes the owner's
-//                   SelfServiceBillingRequest and enqueues the CCP-C1 SUBSCRIPTION_CANCEL
-//                   (AT_PERIOD_END) command in the SAME transaction (the outbox). The provider call
-//                   happens later, outside any transaction (C1 dispatcher); the change is
-//                   pending-provider until the applied provider state confirms it (C1, C-23).
-//   upgrade  POST — every gate, then refused FINANCIAL_TREATMENT_UNDEFINED: a provider price
-//                   change needs a proration / usage ruling (TD-C1-2; T8 usage rule; Charter L3).
-//                   Nothing is written. Decision request DR-C7-1.
-//
-// Gates, in order (the first that fails is the stable refusal code):
-//   1. PRODUCT_NOT_SELF_SERVICE        the product has no self-service registry entry (fail closed).
-//   2. SELF_SERVICE_TERMS_NOT_APPROVED the product's terms document has no APPROVED version: the
-//                                      designed disabled state (PBD §10: NOT DELIVERED until
-//                                      approved legal terms). In force today (sign ToS is DRAFT).
-//   3. GOVERNED_SUBSCRIPTION_OPEN      the tenant holds an open governed (MANUAL) row of the product
-//                                      (A6, D2/H5; C-15: a self-service path never ends, re-sources
-//                                      or re-points a governed row). DB backstop: the request trigger.
-//   4. ACTIVATION_PENDING              a held self-service activation is open (A6 hold, C-7/C-8).
-//   5. CONVERSION_IN_PROGRESS          an open CONVERSION change request, or a live release (C2).
-//   6. NO_SELF_SERVICE_SUBSCRIPTION    no open, provider-linked SELF_SERVICE base row of the product.
-//   7. PROVIDER_CHANGE_PENDING         an unconfirmed provider command already targets that row.
-//   8. per action: cancel — ALREADY_CANCELING; FINANCIAL_TREATMENT_UNDEFINED inside a commitment
-//      term (DR-C2-1: no early cancellation). upgrade — PLAN_NOT_AVAILABLE; then
-//      FINANCIAL_TREATMENT_UNDEFINED (DR-C7-1).
-// Owner-only authority (sign:billing:manage, ADR-0035 D-3) and the BUSINESS-tenant rule are the
-// caller's (the sign-service controller), as for checkout and portal.
-
-export const SELF_SERVICE_ACTIONS = ['CANCEL_AT_PERIOD_END', 'UPGRADE'] as const;
-export type SelfServiceAction = (typeof SELF_SERVICE_ACTIONS)[number];
-
-export type SelfServiceRefusal =
-  | 'PRODUCT_NOT_SELF_SERVICE'
-  | 'SELF_SERVICE_TERMS_NOT_APPROVED'
-  | 'GOVERNED_SUBSCRIPTION_OPEN'
-  | 'ACTIVATION_PENDING'
-  | 'CONVERSION_IN_PROGRESS'
-  | 'NO_SELF_SERVICE_SUBSCRIPTION'
-  | 'PROVIDER_CHANGE_PENDING'
-  | 'ALREADY_CANCELING'
-  | 'PLAN_NOT_AVAILABLE'
-  | 'FINANCIAL_TREATMENT_UNDEFINED';
-
-export class SelfServiceRefusedError extends Error {
-  constructor(
-    public readonly reason: SelfServiceRefusal,
-    public readonly detail: string | null = null,
-  ) {
-    super(detail ?? reason);
-    this.name = 'SelfServiceRefusedError';
-  }
-}
-
-/**
- * The per-product self-service registry: which terms document governs the product's self-service
- * actions. Keyed by the CLOSED product registry (ProductKey = sign only), so a product without an
- * entry cannot compile in, and a registry value beyond `sign` needs approved pricing first (PBD §7.1).
- */
-export interface SelfServiceProductEntry {
-  readonly terms_document: LegalDocumentKey;
-  // Sign Catalog v2 §4.3 (P-4) — the terms governing a PERSONAL tenant's self-service actions.
-  readonly personal_terms_document?: LegalDocumentKey;
-}
-export const SELF_SERVICE_PRODUCTS: Readonly<Record<ProductKey, SelfServiceProductEntry>> = {
-  sign: { terms_document: 'sign.terms_of_service', personal_terms_document: 'sign.personal_terms_of_service' },
-};
 
 /** The terms document for the tenant's kind (a PERSONAL tenant without its own entry: none, fail closed). */
 // ToS v2.0 — once the product's terms document has an effective version (the combined
@@ -94,46 +43,6 @@ function termsDocumentFor(e: SelfServiceProductEntry, tenant_kind: string, regis
   if (tenant_kind !== 'PERSONAL') return e.terms_document;
   if (e.personal_terms_document !== undefined && effectiveLegalDocument(e.terms_document, registry, now) !== null) return e.terms_document;
   return e.personal_terms_document ?? null;
-}
-/** Injection token for a test-only fixture registry (never bound in a shipped module). */
-export const SELF_SERVICE_PRODUCT_REGISTRY = 'SELF_SERVICE_PRODUCT_REGISTRY';
-
-/** The cancel mode is fixed: an at-period-end cancel (no proration, no refund; DR-C2-1, TD-C1-5). */
-export const SELF_SERVICE_CANCEL_STEP = 'cancel_at_period_end';
-
-/** DR-C7-1 — a provider price change waits for its proration / usage ruling. */
-export const PRICE_CHANGE_UNDEFINED_DETAIL = 'PRICE_CHANGE: a provider price change needs a proration and usage-transition ruling (TD-C1-2, T8)';
-export const COMMITMENT_TERM_DETAIL = 'COMMITMENT_TERM: a cancellation inside the commitment term has no approved financial treatment (DR-C2-1)';
-
-export interface SelfServiceActionState {
-  available: boolean;
-  reason: SelfServiceRefusal | null;
-}
-
-export interface SelfServicePendingChange {
-  action: string;
-  state: string;
-  requested_at: Date;
-  confirmed_at: Date | null;
-}
-
-export interface SelfServiceView {
-  product_key: ProductKey;
-  terms: { state: 'APPROVED' | 'NOT_APPROVED'; document_key: LegalDocumentKey; version: string | null; url: string | null };
-  subscription: { plan_key: string; status: string; current_period_end: Date | null; cancel_at_period_end: boolean; commitment_end: Date | null } | null;
-  // C-23 — true while any self-service change of this product is not provider-confirmed.
-  pending_provider: boolean;
-  pending_changes: SelfServicePendingChange[];
-  actions: { cancel: SelfServiceActionState; upgrade: SelfServiceActionState };
-}
-
-export interface SelfServiceCancelResult {
-  request_id: string;
-  action: 'CANCEL_AT_PERIOD_END';
-  status: 'PENDING_PROVIDER' | 'CONFIRMED';
-  pending_provider: boolean;
-  command: BillingCommandRow;
-  replayed: boolean;
 }
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
@@ -179,7 +88,7 @@ export class SelfServiceBillingService {
   }
 
   /** Gates 3–7 (shared by the view and the actions). Returns the self-service row. */
-  private async commonGates(db: Db, tenant_id: string, product_key: ProductKey): Promise<SelfServiceRow> {
+  private async commonGates(db: Db, tenant_id: string, product_key: BillableProductKey): Promise<SelfServiceRow> {
     const governed = await db.tenantSubscription.findFirst({ where: { ...openBaseSubscription(tenant_id, product_key), source: 'MANUAL' }, select: { id: true } });
     if (governed !== null) throw new SelfServiceRefusedError('GOVERNED_SUBSCRIPTION_OPEN');
     if ((await this.lifecycle.tenantActivationState(tenant_id, product_key)) !== null) throw new SelfServiceRefusedError('ACTIVATION_PENDING');
@@ -222,7 +131,7 @@ export class SelfServiceBillingService {
     }
   }
 
-  private async upgradeGate(tenant_id: string, product_key: ProductKey, row: SelfServiceRow, plan_key: string | null): Promise<void> {
+  private async upgradeGate(tenant_id: string, product_key: BillableProductKey, row: SelfServiceRow, plan_key: string | null): Promise<void> {
     if (plan_key !== null) {
       const plans = await this.lifecycle.catalog(product_key, tenant_id);
       const target = plans.find((p) => p.key === plan_key);
@@ -244,7 +153,7 @@ export class SelfServiceBillingService {
   }
 
   /** GET — the product's self-service state for this tenant (read only). */
-  async view(tenant_id: string, product_key: ProductKey, tenant_kind = 'BUSINESS'): Promise<SelfServiceView> {
+  async view(tenant_id: string, product_key: BillableProductKey, tenant_kind = 'BUSINESS'): Promise<SelfServiceView> {
     const product = assertProductKey(product_key);
     const e = this.entry(product);
     const terms = this.terms(e, tenant_kind);
@@ -288,7 +197,7 @@ export class SelfServiceBillingService {
    * local transaction: the gates, the SelfServiceBillingRequest, the command (outbox). A repeat for
    * the same subscription returns the recorded request (`replayed`); no second command.
    */
-  async cancel(input: { tenant_id: string; product_key: ProductKey; user_id: string; tenant_kind?: string; at?: Date }): Promise<SelfServiceCancelResult> {
+  async cancel(input: { tenant_id: string; product_key: BillableProductKey; user_id: string; tenant_kind?: string; at?: Date }): Promise<SelfServiceCancelResult> {
     const product = assertProductKey(input.product_key);
     const e = this.entry(product);
     const at = input.at ?? new Date();
@@ -341,7 +250,7 @@ export class SelfServiceBillingService {
   }
 
   /** POST upgrade — every gate, then the DR-C7-1 refusal. Never writes. */
-  async upgrade(input: { tenant_id: string; product_key: ProductKey; plan_key: string }): Promise<never> {
+  async upgrade(input: { tenant_id: string; product_key: BillableProductKey; plan_key: string }): Promise<never> {
     const product = assertProductKey(input.product_key);
     const e = this.entry(product);
     if (this.terms(e, 'BUSINESS') === null) throw new SelfServiceRefusedError('SELF_SERVICE_TERMS_NOT_APPROVED');

@@ -5,12 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 // CCP-R3-W item 5 ("no bypass") — a source scan + route enumeration proving that every serializer
 // of the W-2 / W-3 / item-3 fields goes through the shared projection in
-// libs/subscription/src/lib/billing/finance-amount-withholding.ts. A NEW serializer of any of these
+// libs/commerce-contracts/src/lib/commerce-model/billing/finance-amount-withholding.ts. A NEW serializer of any of these
 // fields, a NEW commercial route, a new audit-payload reader, a notification sender, or a log line
 // carrying requester text fails this spec until it is classified here (and routed through the helper).
 
 const APP = resolve(__dirname, '../app/platform');
 const LIB = resolve(__dirname, '../../../../libs/subscription/src/lib');
+// COMMERCE-OWNER-1 S6 (R-12) — the database-free halves (e.g. the audit CSV builder) live in @aramo/commerce-contracts.
+const MODEL = resolve(__dirname, '../../../../libs/commerce-contracts/src/lib/commerce-model');
 const read = (p: string): string => readFileSync(p, 'utf8');
 /** Comments removed (line and block), strings kept: the scan looks at code only. */
 const code = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
@@ -18,6 +20,8 @@ const walk = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(resolve(dir, d.name)) : d.name.endsWith('.ts') && !d.name.endsWith('.spec.ts') ? [resolve(dir, d.name)] : []));
 
 const appFiles = readdirSync(APP).filter((f) => f.endsWith('.ts'));
+// COMMERCE-OWNER-1 S4b — the alert scanner worker moved to commerce-service; its log lines stay in this scan.
+const COMMERCE_ALERT_SCANNER = resolve(__dirname, '../../../commerce-service/src/app/ccp-workers/commercial-alert-scanner.service.ts');
 
 // The sensitive READS a serializer would make (receiver.field), excluding request-body inputs.
 const FIELD = /\b([A-Za-z_][\w.]*)\.(terms|recorded_terms|reason|rejection_reason|comment|last_error_detail|category|payload|evidence|basis)\b/g;
@@ -62,7 +66,8 @@ const EXPECTED: Record<string, { count: number; helper: string | null; why: stri
   // D-7(b) R-3 — the review queue merges Sign's risk states with org-service's evidence in the console (the domain-claim
   // view is org-service's shape, relayed whole: the former platform.controller.ts claim-reason read is gone).
   'platform-personal.controller.ts s.reason': { count: 1, helper: null, why: 'Personal (Sign) risk review reason (queue merge) — not CCP' },
-  'org-platform-commands.module.ts r.reason': { count: 1, helper: null, why: 'D-7(b) role-change apply refusal code relayed from org-service (not financial)' },
+  // (COMMERCE-OWNER-1 S4d retired the D-7(b) role-change apply relay in org-platform-commands.module.ts — its
+  // r.reason read is gone.)
 };
 
 describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
@@ -168,7 +173,7 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
       .map((f) => f.slice(LIB.length + 1))
       .sort();
     expect(readers).toEqual(['commercial/commercial-audit.repository.ts', 'commercial/commercial-change-request.service.ts', 'commercial/commercial-refund-report.service.ts', 'commercial/support-extension.service.ts']);
-    expect(code(read(resolve(LIB, 'commercial/commercial-audit-export.service.ts')))).toMatch(/withholdAuditPayloadAmounts\(\(r\.payload \?\? \{\}\) as Record<string, unknown>, names\.amount_access === true\)/);
+    expect(code(read(resolve(MODEL, 'commercial/commercial-audit-export.service.contract.ts')))).toMatch(/withholdAuditPayloadAmounts\(\(r\.payload \?\? \{\}\) as Record<string, unknown>, names\.amount_access === true\)/);
     expect(code(read(resolve(LIB, 'commercial/commercial-audit-export.service.ts')))).toContain('financeAmountAccess(actor.scopes)');
     // refund report: change_request_id only; support extension: clause / counters only (recordOfInts).
     expect(code(read(resolve(LIB, 'commercial/commercial-refund-report.service.ts')))).toMatch(/commercialAuditEvent\.findMany\(.*select: \{ change_request_id: true \} \}\)/);
@@ -179,7 +184,8 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
     const src = code(read(resolve(LIB, 'observability/commercial-alert.service.ts')));
     const evidence = [...src.matchAll(/evidence: \{([^}]*)\}/g)].map((m) => m[1] as string);
     // 10: CCP-C8-PR adds PAYMENT_RECEIPT_UNLINKED (receipt id, refs and recorded_at; no amount, no evidence).
-    expect(evidence.length).toBe(10);
+    // 11: COMMERCE-OWNER-1 S4d adds ROLE_SYNC_REFUSED (state, action type, attempts, when; never the org error text).
+    expect(evidence.length).toBe(11);
     for (const e of evidence) {
       const keys = [...e.matchAll(/(\w+):/g)].map((m) => m[1] as string);
       for (const k of ['terms', 'recorded_terms', 'comment', 'rejection_reason', 'category', 'basis', 'error', 'last_error_detail', 'message', 'amount_minor']) expect(keys, e).not.toContain(k);
@@ -190,12 +196,12 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
   });
 
   it('R3W-SCAN-6 notifications: no commercial source sends one (0 imports of the mailer, communications or outbox publisher in the subscription lib and the platform controllers)', () => {
-    const senders = [...walk(LIB), ...appFiles.map((f) => resolve(APP, f))].filter((f) => /from '@aramo\/(mailer|communications|outbox-publisher)'/.test(read(f)));
+    const senders = [...walk(LIB), ...walk(MODEL), ...appFiles.map((f) => resolve(APP, f))].filter((f) => /from '@aramo\/(mailer|communications|outbox-publisher)'/.test(read(f)));
     expect(senders).toEqual([]);
   });
 
   it('R3W-SCAN-7 logs: no commercial log line interpolates requester text, notes or contract terms', () => {
-    const files = [...walk(resolve(LIB, 'commercial')), ...walk(resolve(LIB, 'billing')), ...walk(resolve(LIB, 'observability')), ...appFiles.filter((f) => f.startsWith('platform-commercial-') || f === 'commercial-alert-scanner.service.ts').map((f) => resolve(APP, f))];
+    const files = [...walk(resolve(MODEL, 'commercial')), ...walk(resolve(MODEL, 'billing')), ...walk(resolve(MODEL, 'observability')), ...walk(resolve(LIB, 'commercial')), ...walk(resolve(LIB, 'billing')), ...walk(resolve(LIB, 'observability')), ...appFiles.filter((f) => f.startsWith('platform-commercial-')).map((f) => resolve(APP, f)), COMMERCE_ALERT_SCANNER];
     for (const f of files) {
       for (const m of code(read(f)).matchAll(/\b(?:log|logger)\.(?:warn|error|log|debug|verbose)\(([^;]*)\);/g)) {
         expect(m[1] as string, f).not.toMatch(/\.(reason|rejection_reason|comment|terms|recorded_terms|category)\b|\.basis\b/);

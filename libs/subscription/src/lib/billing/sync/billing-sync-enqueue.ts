@@ -1,8 +1,8 @@
 import { v7 as uuidv7 } from 'uuid';
+import { type BillingProductsPayload } from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../../prisma/prisma.service.js';
 
-import type { BillingProductsPayload } from './billing-product.js';
 
 // CCP Billing Products Directive v1.0 (LOCKED) BP-10 — the outbox write of the governed apply: one PENDING
 // BillingProductSync job per billing product, inside the apply transaction. Nothing is sent to a provider

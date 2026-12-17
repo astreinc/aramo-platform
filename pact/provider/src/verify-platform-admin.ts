@@ -18,26 +18,17 @@ import { ARAMO_POSTGRES_TEST_IMAGE, FakePrivacyStore, InMemoryOrgService, fakeOr
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_COMMANDS, ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE, ORG_PRIVACY_REQUESTS } from '@aramo/org-connections';
 import { AppModule } from '@aramo/platform-admin';
-import {
-  BILLING_PROVIDER_ADJUSTMENT_PORT,
-  BILLING_PROVIDER_READ_PORT,
-  SubscriptionPrismaService,
-  UsageRollupService,
-  commercialPolicyChecksum,
-  type BillingProviderAdjustmentPort,
-  type BillingProviderReadPort,
-  type ProviderAdjustmentEffect,
-  type ProviderAdjustmentRequest,
-  type ProviderInvoiceState,
-  type ProviderPaymentPicture,
-  type ProviderPortalConfigurationState,
-  type ProviderSubscriptionState,
-} from '@aramo/subscription';
+import { UsageRollupService } from '@aramo/subscription';
+import { BILLING_PROVIDER_ADJUSTMENT_PORT, BILLING_PROVIDER_READ_PORT, COMMERCE_S2S_KEY_ENV, commercialPolicyChecksum, type BillingProviderAdjustmentPort, type BillingProviderReadPort, type ProviderAdjustmentEffect, type ProviderAdjustmentRequest, type ProviderInvoiceState, type ProviderPaymentPicture, type ProviderPortalConfigurationState, type ProviderSubscriptionState } from '@aramo/commerce-contracts';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP-A3 specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
 import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, TENANT_2, addOperator, applyCcpA6Schema } from '../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP-D1 specs (same precedent)
 import { seedUsageTenant } from '../../../libs/subscription/src/tests/support/ccp-d1-database.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner in-process (COMMERCE-OWNER-1 S7 R-14, DV-S7-2; ccp-a3-database precedent)
+import { commerceOwnerOrgOverrides, startCommerceOwner, type CommerceOwner } from '../../../apps/commerce-service/src/testing/commerce-owner.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner's fixture writers (COMMERCE-OWNER-1 S7 R-14, DV-S7-2)
+import { commerceOwnerStates } from '../../../apps/commerce-service/src/testing/commerce-owner-states.js';
 
 // CCP-A10 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A10; D11;
 // PLATFORM-UX-1 Amendment A1, A1-3) — Pact provider verifier for apps/platform-admin.
@@ -258,7 +249,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const savedEnv: Partial<Record<string, string | undefined>> = {};
     let seq = 0;
     let signingKey: SigningKey;
-    let usagePrisma: SubscriptionPrismaService;
+    let owner: CommerceOwner | undefined;
+    /** COMMERCE-OWNER-1 S7 R-14 — every commerce fixture is written by the owner's fixture writers. */
+    const commerce = () => commerceOwnerStates(db);
     let usage: UsageRollupService;
     const billingReader = new PactBillingReader();
     const adjustmentReader = new PactAdjustmentReader();
@@ -327,23 +320,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
      */
     async function approvedPublish(): Promise<string> {
       const plan = randomUUID();
-      await db.query(
-        `INSERT INTO subscription."Plan" (id, key, name, sellable, description, tenant_kind, sales_model, status, display_order, product_key)
-         SELECT $1::uuid, $2, 'Pact B2', false, description, tenant_kind, sales_model, 'ACTIVE', 980, product_key FROM subscription."Plan" WHERE key = 'aramo-sign-included-v1'`,
-        [plan, `aramo-sign-pact-b2-${plan.slice(0, 8)}`],
-      );
+      await commerce().copyIncludedPlan(plan, `aramo-sign-pact-b2-${plan.slice(0, 8)}`);
       for (const [n, status] of [[1, 'PUBLISHED'], [2, 'DRAFT']] as const) {
-        const v = await db.query(
-          `INSERT INTO subscription."PlanVersion" (id, plan_id, version_number, status, content, content_checksum, created_by, created_at)
-           SELECT gen_random_uuid(), $1::uuid, $2, 'DRAFT', x.c, subscription.ccp_plan_version_checksum(x.c), 'pact', now()
-             FROM (SELECT subscription.ccp_plan_live_content($1::uuid) AS c) x RETURNING id`,
-          [plan, n],
-        );
-        if (status === 'PUBLISHED') await db.query(`UPDATE subscription."PlanVersion" SET status = 'PUBLISHED', published_at = now() WHERE id = $1`, [v.rows[0].id]);
+        const v = await commerce().draftVersionFromLive(plan, n);
+        if (status === 'PUBLISHED') await commerce().publishVersion(v.id);
         else {
           const out = await asRole<{ request: { id: string } }>('catalog_manager', 'POST', '/platform/commercial/change-requests', {
             action_type: 'PLAN_VERSION_PUBLISH',
-            payload: { plan_version_id: v.rows[0].id },
+            payload: { plan_version_id: v.id },
             reason: 'Publish version 2 of the plan',
             idempotency_key: `pact-b2-state-${String(++seq).padStart(4, '0')}`,
           });
@@ -382,22 +366,9 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     async function freshPlan(): Promise<{ planId: string; versionId: string; checksum: string }> {
       const planId = randomUUID();
       const n = String(++seq).padStart(4, '0');
-      await db.query(
-        `INSERT INTO subscription."Plan" (id, key, name, product_key, sales_model, status, sellable, list_price_minor, currency, billing_interval, display_order)
-         VALUES ($1, $2, $3, 'sign', 'SELF_SERVICE', 'ACTIVE', false, 1900, 'USD', 'MONTH', 500)`,
-        [planId, `pact-b2-plan-${n}`, `Pact Plan ${n}`],
-      );
-      await db.query(`INSERT INTO subscription."PlanAllowance" (plan_id, allowance_key, included_quantity, unlimited, period) VALUES ($1, 'sign.envelopes', 100, false, 'MONTHLY')`, [planId]);
-      await db.query(`INSERT INTO subscription."PlanCapacity" (plan_id, capacity_key, limit_quantity, unlimited) VALUES ($1, 'sign.storage_bytes', 5368709120, false)`, [planId]);
-      const v = await db.query<{ id: string; content_checksum: string }>(
-        `INSERT INTO subscription."PlanVersion" (id, plan_id, version_number, status, content, content_checksum, created_by, created_at)
-         SELECT gen_random_uuid(), $1::uuid, 1, 'DRAFT', x.c, subscription.ccp_plan_version_checksum(x.c), 'pact', now()
-           FROM (SELECT subscription.ccp_plan_live_content($1::uuid) AS c) x
-         RETURNING id, content_checksum`,
-        [planId],
-      );
-      const row = v.rows[0]!;
-      await db.query(`UPDATE subscription."PlanVersion" SET status = 'PUBLISHED', published_at = now() WHERE id = $1`, [row.id]);
+      await commerce().freshSignPlan(planId, `pact-b2-plan-${n}`, `Pact Plan ${n}`);
+      const row = await commerce().draftVersionFromLive(planId, 1);
+      await commerce().publishVersion(row.id);
       return { planId, versionId: row.id, checksum: row.content_checksum };
     }
 
@@ -502,22 +473,15 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     /** CCP-C2 — an open governed (MANUAL) BASE row of the tenant, raw (a pre-existing subscription). */
     async function governedRow(tenant_id: string): Promise<string> {
       const id = randomUUID();
-      await db.query(
-        `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
-         SELECT $1::uuid, $2::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), 'sign', 'BASE', now(), 'MANUAL', 'pact-c2' FROM subscription."Plan" p WHERE p.key = 'aramo-sign-included-v1'`,
-        [id, tenant_id],
-      );
+      await commerce().governedManualRow(id, tenant_id, 'pact-c2');
       return id;
     }
 
     /** CCP-C2 — an APPROVED CONVERSION on `tenant_id` through the HTTP surface (commercial_ops requests, finance_admin approves). */
     /** CCP-FIX1 — an APPROVED request moved to APPLY_EXPIRED raw (fixture only; the lazy expiry is proved by the integration specs). */
     async function expireRaw(id: string): Promise<void> {
-      await db.query('BEGIN');
-      await db.query(`SET LOCAL session_replication_role = replica`);
-      const r = await db.query(`UPDATE subscription."CommercialChangeRequest" SET state = 'APPLY_EXPIRED', updated_at = now() WHERE id = $1 AND state = 'APPROVED'`, [id]);
-      await db.query('COMMIT');
-      if (r.rowCount !== 1) throw new Error(`expireRaw: ${id} was not APPROVED`);
+      const moved = await commerce().expireApprovedRequest(id);
+      if (moved !== 1) throw new Error(`expireRaw: ${id} was not APPROVED`);
     }
 
     async function approvedConversion(tenant_id: string, payload: Record<string, unknown>): Promise<string> {
@@ -549,15 +513,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const PACT_REFUND_POLICY_REF = 'ARAMO-COM-REFUND-POL-TEST@1.0';
     let releasedPolicyId: string | null = null;
     async function activateRaw(id: string): Promise<void> {
-      await db.query('BEGIN');
-      try {
-        await db.query(`UPDATE subscription."CommercialPolicyVersion" SET status = 'RETIRED', retired_at = now() WHERE status = 'ACTIVE' AND id <> $1`, [id]);
-        await db.query(`UPDATE subscription."CommercialPolicyVersion" SET status = 'ACTIVE', activated_at = now() WHERE id = $1 AND status <> 'ACTIVE'`, [id]);
-        await db.query('COMMIT');
-      } catch (e) {
-        await db.query('ROLLBACK');
-        throw e;
-      }
+      await commerce().activatePolicyVersionRaw(id);
     }
     async function withRefundsReleased<T>(f: () => Promise<T>): Promise<T> {
       const active = (await db.query(`SELECT id::text AS id, content FROM subscription."CommercialPolicyVersion" WHERE status = 'ACTIVE'`)).rows[0] as { id: string; content: Record<string, unknown> };
@@ -565,12 +521,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         const content = { ...active.content, refund_execution_enabled: true, refund_policy_ref: PACT_REFUND_POLICY_REF, refund_policy_sha256: 'a'.repeat(64) };
         const n = (await db.query(`SELECT COALESCE(MAX(version_number), 0)::int + 1 AS n FROM subscription."CommercialPolicyVersion"`)).rows[0].n as number;
         releasedPolicyId = randomUUID();
-        await db.query(`INSERT INTO subscription."CommercialPolicyVersion" (id, version_number, status, content, content_checksum, note) VALUES ($1, $2, 'DRAFT', $3::jsonb, $4, 'pact: refunds released (test identity)')`, [
-          releasedPolicyId,
-          n,
-          JSON.stringify(content),
-          commercialPolicyChecksum(content),
-        ]);
+        await commerce().draftPolicyVersion({ id: releasedPolicyId, version_number: n, content, content_checksum: commercialPolicyChecksum(content), note: 'pact: refunds released (test identity)' });
       }
       await activateRaw(releasedPolicyId);
       process.env['CCP_REFUND_EXECUTION_ENABLED'] = '1';
@@ -602,12 +553,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const tenant_id = await commercialTenant();
       if (action_type === 'REFUND') adjustmentReader.invoices.set(String(payload['provider_invoice_ref']), `acct_${tenant_id}`);
       const ss = randomUUID();
-      await db.query(
-        `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by, billing_provider, billing_account_ref, billing_subscription_ref)
-         SELECT $1::uuid, $2::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), p.product_key, 'BASE', now(), 'SELF_SERVICE', 'pact-c4', 'STRIPE', $3, $4
-           FROM subscription."Plan" p WHERE p.key = 'aramo-sign-standard-business-v1'`,
-        [ss, tenant_id, `acct_${tenant_id}`, `sub_${ss}`],
-      );
+      await commerce().selfServiceStripeRow(ss, tenant_id, `acct_${tenant_id}`, `sub_${ss}`);
       const out = await asRole<{ request: { id: string; state: string } }>('commercial_ops', 'POST', '/platform/commercial/change-requests', {
         action_type,
         tenant_id,
@@ -630,13 +576,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
      */
     async function pastDueStripeRow(tenant_id: string, subscription_id: string): Promise<void> {
       await commercialTenant(tenant_id);
-      await db.query(
-        `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by, status, grace_until, billing_provider, billing_account_ref, billing_subscription_ref)
-         SELECT $1::uuid, $2::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), p.product_key, 'BASE', now() - interval '20 days', 'SELF_SERVICE', 'pact-a8', 'PAST_DUE', now() - interval '1 day', 'STRIPE', $3, $4
-           FROM subscription."Plan" p WHERE p.key = 'aramo-sign-standard-business-v1'
-         ON CONFLICT (id) DO NOTHING`,
-        [subscription_id, tenant_id, `acct_${tenant_id}`, `sub_${subscription_id}`],
-      );
+      await commerce().pastDueStripeRow(subscription_id, tenant_id, `acct_${tenant_id}`, `sub_${subscription_id}`);
     }
 
     beforeAll(async () => {
@@ -655,9 +595,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // CCP-D1 — the usage tenant (MANUAL Sign subscription with ledger usage) and the worker
       // the usage provider states drive (the AppModule's own worker stays off: unset env).
       await seedUsageTenant(db, USAGE_TENANT, USAGE_SUBSCRIPTION);
-      usagePrisma = new SubscriptionPrismaService(url);
-      await usagePrisma.$connect();
-      usage = new UsageRollupService(usagePrisma);
       for (const role of Object.keys(OP) as Role[]) await operator([role], OP[role]);
 
       const kp = await generateKeyPair('RS256');
@@ -688,6 +625,16 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       for (const role of Object.keys(OP) as Role[]) tokens.set(role, await signToken(OP[role], 'platform', PLATFORM_TENANT, kp.privateKey));
       tokens.set('recruiter', await signToken(RECRUITER_ID, 'recruiter', TENANT_2, kp.privateKey));
 
+      // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the console's CCP ports reach commerce-service over the signed wire:
+      // the real owner runs in-process on this database. The billing-provider reads (no Stripe, no network) are the
+      // owner's ports now, so the in-memory readers bind there; its org-service reads are the same org contract fake.
+      for (const k of ['COMMERCE_SERVICE_URL', ...Object.values(COMMERCE_S2S_KEY_ENV)]) if (!(k in savedEnv)) savedEnv[k] = process.env[k];
+      owner = await startCommerceOwner({
+        overrides: [...commerceOwnerOrgOverrides(org), [BILLING_PROVIDER_READ_PORT, billingReader], [BILLING_PROVIDER_ADJUSTMENT_PORT, adjustmentReader]],
+      });
+      // CCP-D1 — the usage provider states drive the owner's own roll-up service (its worker stays off).
+      usage = owner.get(UsageRollupService);
+
       module = await Test.createTestingModule({ imports: [AppModule] })
         // D-7(b) S7 — org-service's contracts, answered by the org contract fake (caller `platform`). No pact
         // interaction applies a governed role change or bootstraps a platform owner, so those two CCP commands
@@ -702,11 +649,6 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(org.commands('platform'))
         .overrideProvider(ORG_PRIVACY_REQUESTS)
         .useValue(fakeOrgPrivacyRequests(org, 'platform', new FakePrivacyStore()))
-        .overrideProvider(BILLING_PROVIDER_READ_PORT)
-        .useValue(billingReader)
-        // CCP-C4-R — the refund resolution's authoritative read (no execution).
-        .overrideProvider(BILLING_PROVIDER_ADJUSTMENT_PORT)
-        .useValue(adjustmentReader)
         .compile();
       app = module.createNestApplication<NestExpressApplication>({ logger: ['error', 'warn'] });
       // Mirror apps/platform-admin/src/main.ts: cookie-parser, then the ValidationPipe.
@@ -719,7 +661,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
 
     afterAll(async () => {
       await app?.close();
-      await usagePrisma?.$disconnect();
+      await owner?.close();
       await db?.end();
       await container?.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
@@ -775,13 +717,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             const p = params as { tenant_id?: unknown; subscription_id?: unknown } | undefined;
             if (typeof p?.tenant_id !== 'string' || typeof p.subscription_id !== 'string') throw new Error('provider state needs { tenant_id, subscription_id }');
             orgTenant(p.tenant_id, `Pact Personal ${p.tenant_id.slice(-4)}`, { kind: 'PERSONAL', status: 'ACTIVE' });
-            await db.query(
-              `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
-               SELECT $1::uuid, $2::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), 'sign', 'BASE', now(), 'FREE', 'pact-arranged'
-                 FROM subscription."Plan" p WHERE p.key = 'aramo-sign-free-personal-v1'
-               ON CONFLICT DO NOTHING`,
-              [p.subscription_id, p.tenant_id],
-            );
+            await commerce().freePersonalRow(p.subscription_id, p.tenant_id);
             return undefined;
           },
           'a draft change request exists': async () => ({ requestId: await draftRequest() }),
@@ -806,31 +742,13 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             await asRole('commercial_ops', 'POST', `/platform/commercial/change-requests/${id}/submit`);
             await asRole('finance_admin', 'POST', `/platform/commercial/change-requests/${id}/approvals`, { step_index: 0 });
             const cmd = randomUUID();
-            await db.query(
-              `INSERT INTO subscription."BillingProviderCommand" (id, provider, command_kind, change_request_id, step, idempotency_key, tenant_id, product_key, target_ref, params, state, attempts, created_by, created_at, updated_at)
-               VALUES ($1, 'STRIPE', 'SUBSCRIPTION_CANCEL', $2::uuid, 'end_self_service', 'aramo-ccp-' || $2::text || '-end_self_service', $3, 'sign', 'sub_pact_c1', '{"mode":"IMMEDIATE"}', 'PENDING', 0, $4, now(), now())`,
-              [cmd, id, tenant_id, OP.commercial_ops],
-            );
-            await db.query(`UPDATE subscription."BillingProviderCommand" SET state = 'DISPATCHING', attempts = 1, lease_until = now() + interval '5 minutes', updated_at = now() WHERE id = $1`, [cmd]);
-            await db.query(
-              `UPDATE subscription."BillingProviderCommand" SET state = 'FAILED', failed_at = now(), lease_until = NULL, last_error_code = 'PROVIDER_REFUSED', last_error_detail = 'billing provider unavailable: No such subscription', updated_at = now() WHERE id = $1`,
-              [cmd],
-            );
+            await commerce().failedBillingCommand({ id: cmd, change_request_id: id, tenant_id, created_by: OP.commercial_ops });
             return undefined;
           },
           // CCP-C1 — a FAILED webhook inbox event (its own state machine: RECEIVED → PROCESSING → FAILED).
           'a failed billing webhook event exists': async () => {
             const row = randomUUID();
-            await db.query(
-              `INSERT INTO subscription."BillingWebhookInbox" (id, provider, provider_event_id, event_type, event_created_at, subscription_ref, product_key, status, attempts, received_at, updated_at)
-               VALUES ($1, 'STRIPE', $2, 'invoice.paid', now(), 'sub_pact_c1', 'sign', 'RECEIVED', 0, now(), now())`,
-              [row, `evt_pact_c1_${String(++seq).padStart(4, '0')}`],
-            );
-            await db.query(`UPDATE subscription."BillingWebhookInbox" SET status = 'PROCESSING', attempts = 1, lease_until = now() + interval '5 minutes', updated_at = now() WHERE id = $1`, [row]);
-            await db.query(
-              `UPDATE subscription."BillingWebhookInbox" SET status = 'FAILED', lease_until = NULL, last_error = 'billing provider unavailable: down', next_attempt_at = now() + interval '1 minute', updated_at = now() WHERE id = $1`,
-              [row],
-            );
+            await commerce().failedWebhookEvent(row, `evt_pact_c1_${String(++seq).padStart(4, '0')}`);
             return undefined;
           },
           // CCP-C3 — a Stripe-owned (SELF_SERVICE) row for the consumer's tenant, and the provider's
@@ -841,13 +759,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             await commercialTenant(tenant_id);
             const ref = 'sub_pact_c3';
             const account = 'acct_pact_c3';
-            await db.query(
-              `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by, status, billing_provider, billing_account_ref, billing_subscription_ref)
-               SELECT 'cca10000-0000-7000-8000-0000000000d3'::uuid, $1::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), p.product_key, 'BASE', '2026-10-01T00:00:00Z', 'SELF_SERVICE', 'pact-c3', 'PAST_DUE', 'STRIPE', $2, $3
-                 FROM subscription."Plan" p WHERE p.key = 'aramo-sign-standard-business-v1'
-               ON CONFLICT (id) DO NOTHING`,
-              [tenant_id, account, ref],
-            );
+            await commerce().invoicedStripeRow(tenant_id, account, ref);
             billingReader.subs.set(ref, {
               provider: 'STRIPE',
               subscription_ref: ref,
@@ -916,47 +828,24 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             if (org.tenants.has(FIN.held)) return undefined;
             for (const [k, id] of Object.entries(FIN)) orgTenant(id, `Pact Finance ${k}`);
             const sub = (tenant: string, plan: string, source: string, extra: { status?: string; ref?: string | null; commitment_end?: string; grace?: string; period_end?: string }) =>
-              db.query(
-                `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by, status, billing_provider, billing_account_ref, billing_subscription_ref,
-                                                              commitment_start, commitment_end, grace_until, current_period_end, provider_state_at)
-                 SELECT $1::uuid, $2::uuid, p.id, (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'), p.product_key, 'BASE', now() - interval '345 days', $3, 'pact-c6', $4,
-                        CASE WHEN $5::text IS NULL THEN NULL ELSE 'STRIPE' END, CASE WHEN $5::text IS NULL THEN NULL ELSE 'acct_pact_c6' END, $5::text,
-                        CASE WHEN $6::text IS NULL THEN NULL ELSE now() - interval '345 days' END, now() + ($6::text)::interval, now() + ($7::text)::interval, now() + ($8::text)::interval,
-                        CASE WHEN $5::text IS NULL THEN NULL ELSE now() END
-                   FROM subscription."Plan" p WHERE p.key = $9`,
-                [randomUUID(), tenant, source, extra.status ?? 'ACTIVE', extra.ref ?? null, extra.commitment_end ?? null, extra.grace ?? null, extra.period_end ?? null, plan],
-              );
+              commerce().financeRow({ id: randomUUID(), tenant_id: tenant, plan_key: plan, source, ...extra });
             await sub(FIN.renewal, 'aramo-sign-standard-business-v1', 'MANUAL', { commitment_end: '20 days' });
             await sub(FIN.outstanding, 'aramo-sign-standard-business-v1', 'SELF_SERVICE', { status: 'PAST_DUE', ref: 'sub_pact_c6_outstanding', grace: '5 days', period_end: '20 days' });
             await sub(FIN.held, 'aramo-sign-included-v1', 'MANUAL', {});
-            await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, 'core', 'PROVISIONING'), ($1, 'sign', 'PROVISIONING') ON CONFLICT DO NOTHING`, [FIN.held]);
+            await commerce().grantCapabilities(FIN.held, ['core', 'sign']);
             const intent = randomUUID();
-            await db.query(
-              `INSERT INTO subscription."CheckoutIntent" (id, tenant_id, user_id, plan_id, provider, provider_session_ref) SELECT $1::uuid, $2::uuid, 'pact-owner', p.id, 'STRIPE', 'cs_pact_c6_held' FROM subscription."Plan" p WHERE p.key = 'aramo-sign-standard-business-v1'`,
-              [intent, FIN.held],
-            );
-            await db.query(
-              `INSERT INTO subscription."BillingReconciliationFlag" (id, tenant_id, provider, subscription_ref, intent_id, reason, account_country) VALUES ($1, $2, 'STRIPE', 'sub_pact_c6_held', $3, 'governed_subscription_open', 'US')`,
-              [randomUUID(), FIN.held, intent],
-            );
+            await commerce().checkoutIntent({ id: intent, tenant_id: FIN.held, user_id: 'pact-owner', session_ref: 'cs_pact_c6_held' });
+            await commerce().reconciliationFlag({ id: randomUUID(), tenant_id: FIN.held, subscription_ref: 'sub_pact_c6_held', intent_id: intent, reason: 'governed_subscription_open', account_country: 'US' });
             return undefined;
           },
           // CCP-D3 — an OPEN alert row (the register's INSERT rule: OPEN, one detection). The
           // scanner is off in the verifier, so the row is what the route reads.
           'an open billing alert exists': async () => {
-            await db.query(
-              `INSERT INTO subscription."CommercialOperationalAlert" (id, alert_type, family, subject_kind, subject_id, tenant_id, product_key, status, detail, evidence, detection_count, first_detected_at, last_detected_at, updated_at)
-               VALUES ($1, 'COMMAND_FAILED', 'BILLING', 'billing_command', $2, $3, 'sign', 'OPEN', 'SUBSCRIPTION_CANCEL FAILED PROVIDER_REFUSED after 1 attempt(s)', '{"state":"FAILED","failure_code":"PROVIDER_REFUSED"}', 1, now(), now(), now())`,
-              [randomUUID(), randomUUID(), await commercialTenant()],
-            );
+            await commerce().openAlert('billing_command_failed', { id: randomUUID(), subject_id: randomUUID(), tenant_id: await commercialTenant() });
             return undefined;
           },
           'an open approval alert exists': async () => {
-            await db.query(
-              `INSERT INTO subscription."CommercialOperationalAlert" (id, alert_type, family, subject_kind, subject_id, tenant_id, product_key, status, detail, evidence, detection_count, first_detected_at, last_detected_at, updated_at)
-               VALUES ($1, 'APPLY_FAILED', 'APPROVAL', 'change_request', $2, $3, 'sign', 'OPEN', 'SUBSCRIPTION_OPEN apply failed after 1 attempt(s); retryable', '{"state":"APPLY_FAILED","apply_attempts":1}', 1, now(), now(), now())`,
-              [randomUUID(), randomUUID(), await commercialTenant()],
-            );
+            await commerce().openAlert('approval_apply_failed', { id: randomUUID(), subject_id: randomUUID(), tenant_id: await commercialTenant() });
             return undefined;
           },
           'an approved subscription-open change request whose approver lost eligibility exists': async () => {
@@ -977,7 +866,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           },
           'usage roll-ups do not reconcile': async () => {
             await usage.run({ rebuild: true });
-            await db.query(`UPDATE subscription."UsageRollupPeriod" SET reserved_count = reserved_count + 1 WHERE tenant_id = $1::uuid AND period_start = '2026-10-01T00:00:00Z'`, [USAGE_TENANT]);
+            await commerce().skewUsageRollup(USAGE_TENANT);
             return undefined;
           },
           // CCP-B2 — the catalog. The A5 migration publishes v1 of every A1 catalog plan.
@@ -985,11 +874,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           'a published plan version with a pinned subscription exists': async () => {
             const plan = await freshPlan();
             const tenant = await commercialTenant();
-            await db.query(
-              `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
-               VALUES ($1, $2, $3, $4, 'sign', 'BASE', now(), 'MANUAL', 'pact')`,
-              [randomUUID(), tenant, plan.planId, plan.versionId],
-            );
+            await commerce().pinnedVersionRow(randomUUID(), tenant, plan.planId, plan.versionId);
             return { versionId: plan.versionId, checksum: plan.checksum };
           },
           // PLAN-NAMES-1 Amendment A2 — a fresh plan the Owner may rename (its id and current name).
@@ -1008,11 +893,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             const plan = await freshPlan();
             const requestId = await draftRequest();
             const syncId = randomUUID();
-            await db.query(
-              `INSERT INTO subscription."BillingProductSync" (id, change_request_id, plan_id, plan_version_id, provider, interval, product_id, status, attempts, next_attempt_at, last_error, created_at, updated_at)
-               VALUES ($1, $2, $3, $4, 'APP_STORE', 'MONTH', 'ai.aramo.sign.pact.monthly', 'NEEDS_ATTENTION', 1, now(), 'no exact price point', now(), now())`,
-              [syncId, requestId, plan.planId, plan.versionId],
-            );
+            await commerce().billingProductSyncNeedingAttention({ id: syncId, change_request_id: requestId, plan_id: plan.planId, plan_version_id: plan.versionId });
             return { syncId };
           },
           'a draft plan version exists': async () => {
@@ -1023,14 +904,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           // CCP-B5 — the policy screen states (see the header).
           'no draft commercial policy version exists': async () => {
             const drafts = (await db.query(`SELECT id FROM subscription."CommercialPolicyVersion" WHERE status = 'DRAFT'`)).rows as Array<{ id: string }>;
-            for (const d of drafts) {
-              await db.query('BEGIN');
-              const prev = (await db.query(`UPDATE subscription."CommercialPolicyVersion" SET status = 'RETIRED', retired_at = now() WHERE status = 'ACTIVE' RETURNING id`)).rows[0] as { id: string };
-              await db.query(`UPDATE subscription."CommercialPolicyVersion" SET status = 'ACTIVE', activated_at = now() WHERE id = $1`, [d.id]);
-              await db.query(`UPDATE subscription."CommercialPolicyVersion" SET status = 'RETIRED', retired_at = now() WHERE id = $1`, [d.id]);
-              await db.query(`UPDATE subscription."CommercialPolicyVersion" SET status = 'ACTIVE', activated_at = now(), retired_at = NULL WHERE id = $1`, [prev.id]);
-              await db.query('COMMIT');
-            }
+            for (const d of drafts) await commerce().retireDraftPolicyVersion(d.id);
             return undefined;
           },
           'a draft commercial policy version exists': async () => {
@@ -1071,14 +945,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             const contractId = await recordedContract(B3_TENANT);
             const gov = (await db.query(`SELECT tenant_subscription_id::text AS id FROM subscription."Contract" WHERE id = $1`, [contractId])).rows[0].id as string;
             const intent = randomUUID();
-            await db.query(
-              `INSERT INTO subscription."CheckoutIntent" (id, tenant_id, user_id, plan_id, provider, provider_session_ref) SELECT $1::uuid, $2::uuid, 'pact-owner', p.id, 'STRIPE', 'cs_pact_b3_held' FROM subscription."Plan" p WHERE p.key = 'aramo-sign-standard-business-v1'`,
-              [intent, B3_TENANT],
-            );
-            await db.query(
-              `INSERT INTO subscription."BillingReconciliationFlag" (id, tenant_id, provider, subscription_ref, intent_id, reason, account_country) VALUES ($1, $2, 'STRIPE', 'sub_pact_b3_held', $3, 'governed_subscription_open', 'US')`,
-              [randomUUID(), B3_TENANT, intent],
-            );
+            await commerce().checkoutIntent({ id: intent, tenant_id: B3_TENANT, user_id: 'pact-owner', session_ref: 'cs_pact_b3_held' });
+            await commerce().reconciliationFlag({ id: randomUUID(), tenant_id: B3_TENANT, subscription_ref: 'sub_pact_b3_held', intent_id: intent, reason: 'governed_subscription_open', account_country: 'US' });
             const out = await asRole<{ request: { id: string } }>('commercial_ops', 'POST', '/platform/commercial/change-requests', {
               action_type: 'CONVERSION',
               tenant_id: B3_TENANT,
@@ -1133,7 +1001,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
             const tenant_id = await commercialTenant();
             const gov = await governedRow(tenant_id);
             const ref = `sub_pact_c2_${String(++seq).padStart(4, '0')}`;
-            await db.query(`INSERT INTO subscription."BillingReconciliationFlag" (id, tenant_id, provider, subscription_ref, reason) VALUES ($1, $2, 'STRIPE', $3, 'governed_subscription_open')`, [randomUUID(), tenant_id, ref]);
+            await commerce().reconciliationFlag({ id: randomUUID(), tenant_id, subscription_ref: ref, reason: 'governed_subscription_open' });
             const requestId = await approvedConversion(tenant_id, { direction: 'TO_GOVERNED', held_subscription_ref: ref, governed_subscription_id: gov });
             await asRole('commercial_ops', 'POST', `/platform/commercial/change-requests/${requestId}/convert`);
             return { requestId };

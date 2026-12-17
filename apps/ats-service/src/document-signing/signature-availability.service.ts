@@ -1,7 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { EntitlementRepository } from '@aramo/entitlement';
 import { SignatureRoutingRepository, type SignatureProviderKey } from '@aramo/signature-routing';
-import { AllowanceService, ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, type AllowanceThreshold } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
+import {
+  SIGN_PRODUCT_KEY,
+  COMMERCE_PLAN_ACCESS,
+  type CommercePlanAccess,
+  type AllowanceThreshold,
+  COMMERCE_ALLOWANCES,
+  type CommerceAllowances,
+} from '@aramo/commerce-contracts';
 import type { SignatureActor } from '@aramo/documents-contracts';
 
 import { EsignServiceApiProvider } from '../sign/esign-service-api.provider.js';
@@ -52,8 +59,8 @@ export interface SignatureAvailability {
 export class SignatureAvailabilityService {
   constructor(
     private readonly routing: SignatureRoutingRepository,
-    private readonly entitlements: EntitlementRepository,
-    private readonly allowance: AllowanceService,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
+    @Inject(COMMERCE_ALLOWANCES) private readonly allowance: CommerceAllowances,
     @Inject(SIGNATURE_PROVIDER_REGISTRY) private readonly registry: SignatureProviderRegistry,
   ) {}
 

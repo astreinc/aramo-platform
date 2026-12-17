@@ -7,7 +7,7 @@ import {
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CommonModule } from '@aramo/common';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { MailerModule } from '@aramo/mailer';
 
 import { IdentityCoreModule } from './identity-core.module.js';
@@ -118,7 +118,7 @@ export interface IdentityModuleOptions {
     AuthModule,
     AuthorizationModule,
     CommonModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     // Invite-S2 — the S1 generic mailer. A CLEAN STATIC LEAF (no forRoot) so
     // MAILER_PORT binds once and resolves in this module's scope for both
     // lifecycle services. MailerModule enters ONLY apps/ats-service's graph (via this

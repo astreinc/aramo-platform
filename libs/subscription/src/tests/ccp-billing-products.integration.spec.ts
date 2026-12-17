@@ -2,12 +2,16 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type BillingInterval,
+  type BillingProvider,
+  CommercialChangeRequestError,
+} from '@aramo/commerce-contracts';
+import { BillingSyncError, type BillingProductSyncPort, type BillingSyncOutcome, type BillingSyncTarget } from '@aramo/commerce-contracts';
 
-import type { BillingInterval, BillingProvider } from '../lib/billing/sync/billing-product.js';
 import { BillingProductsService } from '../lib/billing/sync/billing-products.service.js';
-import { BillingSyncError, type BillingProductSyncPort, type BillingSyncOutcome, type BillingSyncTarget } from '../lib/billing/sync/billing-sync.port.js';
 import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { CommercialChangeRequestError, CommercialChangeRequestService } from '../lib/commercial/commercial-change-request.service.js';
+import { CommercialChangeRequestService } from '../lib/commercial/commercial-change-request.service.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
 import { currentPublishedVersion } from '../lib/plan-version.repository.js';

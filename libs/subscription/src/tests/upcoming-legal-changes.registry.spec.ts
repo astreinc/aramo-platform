@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '../lib/legal/legal-documents.js';
-import { RegistryUpcomingLegalChangeSource, upcomingLegalNotices } from '../lib/legal/upcoming-legal-changes.js';
+import {
+  LEGAL_DOCUMENTS,
+  type LegalDocumentVersion,
+  RegistryUpcomingLegalChangeSource,
+  upcomingLegalNotices,
+} from '@aramo/commerce-contracts';
 
 // E-5 ↔ E-6 binding: the banner's upcoming changes come from the registry's 'upcoming' state.
 

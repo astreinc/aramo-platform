@@ -1,39 +1,49 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import type { Prisma } from '../../../prisma/generated/client/client.js';
-import { BILLING_PRODUCTS_KEY, type BillingProductsPayload } from '../billing/sync/billing-product.js';
-import { enqueueBillingProductSync } from '../billing/sync/billing-sync-enqueue.js';
-import { PlanVersionRepository, PlanVersionStateError, currentPublishedVersion } from '../plan-version.repository.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { isProductKey } from '../product-registry.js';
-
 import {
+  isProductKey,
+  BILLING_PRODUCTS_KEY,
+  type BillingProductsPayload,
+  PlanVersionStateError,
   ApplyFailure,
-  applyDeadlineGate,
   applyExpiredNow,
-  assertRequesterStillAuthorized,
-  auditApplyRefusal,
   isApplyRefusal,
   preflightApply,
-  recordApplyFailure,
-} from './commercial-apply-records.js';
-import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { ADOPT_FREE_SUBSCRIPTIONS_KEY, type B2CatalogApplyAction, PLAN_TARGET_CHECKSUM_KEY, type StoreProductPin, isCatalogApplicable, validatePayload } from './commercial-change-request.js';
-import { type FreeAdoptionMove, adoptFreeSubscriptions } from './free-version-adoption.js';
-import { type PlanCreatePayload, planCreateContent, planRowOf } from './commercial-plan-create.js';
-import {
+  ADOPT_FREE_SUBSCRIPTIONS_KEY,
+  type B2CatalogApplyAction,
+  PLAN_TARGET_CHECKSUM_KEY,
+  type StoreProductPin,
+  isCatalogApplicable,
+  validatePayload,
+  type FreeAdoptionMove,
+  type PlanCreatePayload,
+  planCreateContent,
+  planRowOf,
   COMMERCIAL_CLOCK,
   type CommercialActor,
   type CommercialCallContext,
   type CommercialClock,
   type CommercialChangeRequestRow,
-  CommercialChangeRequestService,
-  PLAN_CREATE_KEY_LOCK_SQL,
-} from './commercial-change-request.service.js';
+  CommercialCatalogApplicationRow,
+  COMMERCIAL_CATALOG_APPLY_FAULT_HOOK,
+  CommercialCatalogApplyFaultHook,
+  CommercialCatalogApplyResult,
+} from '@aramo/commerce-contracts';
+
+import type { Prisma } from '../../../prisma/generated/client/client.js';
+import { enqueueBillingProductSync } from '../billing/sync/billing-sync-enqueue.js';
+import { PlanVersionRepository, currentPublishedVersion } from '../plan-version.repository.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { PLAN_CREATE_KEY_LOCK_SQL } from '../commerce-sql.js';
+
+import { applyDeadlineGate, assertRequesterStillAuthorized, auditApplyRefusal, recordApplyFailure } from './commercial-apply-records.js';
+import { CommercialAuditRepository } from './commercial-audit.repository.js';
+import { adoptFreeSubscriptions } from './free-version-adoption.js';
+import { CommercialChangeRequestService } from './commercial-change-request.service.js';
 import { CommercialOperatorRepository } from './commercial-operator.repository.js';
 
-export { isCatalogApplicable } from './commercial-change-request.js';
+
+
 
 // CCP-B2-backend (Architect disposition TD-A6-13, 2026-10-25; PBD §5.3 row B2 "draft, version,
 // finance-then-owner publish, retire") — the governed apply of the catalog lifecycle on the CCP-A6
@@ -60,29 +70,6 @@ export { isCatalogApplicable } from './commercial-change-request.js';
 //                         pinned (PC-10). Nothing exists before this transaction commits (PC-8).
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-export interface CommercialCatalogApplicationRow {
-  id: string;
-  change_request_id: string;
-  action_type: string;
-  plan_id: string;
-  plan_version_id: string;
-  retired_plan_version_id: string | null;
-  provider_price_ref: string | null;
-  attempt: number;
-  applied_by: string;
-  applied_at: Date;
-}
-
-export interface CommercialCatalogApplyResult {
-  request: CommercialChangeRequestRow;
-  catalog_application: CommercialCatalogApplicationRow;
-  replayed: boolean;
-}
-
-/** Test seam (fault injection) for the catalog apply. */
-export const COMMERCIAL_CATALOG_APPLY_FAULT_HOOK = Symbol('COMMERCIAL_CATALOG_APPLY_FAULT_HOOK');
-export type CommercialCatalogApplyFaultHook = (point: 'after_catalog_write' | 'before_applied', ctx: { change_request_id: string }) => void | Promise<void>;
 
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
 const TX_OPTIONS = { timeout: 15_000, maxWait: 10_000 } as const;

@@ -18,15 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  CommercialAuditExportService,
-  CommercialAuditExportTooLargeError,
-  CommercialChangeRequestError,
-  CommercialOperatorRosterService,
-  CommercialPolicyGovernanceService,
-} from '@aramo/subscription';
+import { CommercialAuditExportTooLargeError, CommercialChangeRequestError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialGovernanceController } from '../app/platform/platform-commercial-governance.controller.js';
+import { CCP_AUDIT_EXPORT, CCP_POLICIES, CCP_ROSTER } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -146,9 +141,9 @@ describe('CCP-B5 — per-role authorization on the policy, roster and export rou
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialPolicyGovernanceService, useValue: gov },
-        { provide: CommercialOperatorRosterService, useValue: roster },
-        { provide: CommercialAuditExportService, useValue: exporter },
+        { provide: CCP_POLICIES, useValue: gov },
+        { provide: CCP_ROSTER, useValue: roster },
+        { provide: CCP_AUDIT_EXPORT, useValue: exporter },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

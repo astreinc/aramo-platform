@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Client } from 'pg';
+import { commercialPolicyChecksum } from '@aramo/commerce-contracts';
 
-import { commercialPolicyChecksum } from '../../lib/commercial/commercial-policy.js';
 import { seededPolicyV1 } from '../fixtures/commercial-policy-seed.js';
 
 // CCP-DG (Charter Amendment A2 RX-1…RX-11) — ONE shared test helper for the refund dual gate: the test

@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { resolveReleaseRevision } from '@aramo/common';
 import { assertSignS2sKeys } from '@aramo/identity-contracts';
+import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
 import { assertAuthS2sKeys } from '@aramo/auth-connections';
 
@@ -20,6 +21,9 @@ async function bootstrap(): Promise<void> {
   // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
   // unset key is never treated as "skip".
   assertOrgS2sKeys('org-service');
+  // COMMERCE-OWNER-1 (LOCKED) S2 — this service's own commerce key (aramo-commerce-s2s-v1): plan access is a
+  // signed commerce call on every guarded request. A missing key refuses boot.
+  assertCommerceS2sKeys('org-service');
   // D-7(b) S3b (PO ruling H1) — the account retirement calls auth-service (aramo-auth-s2s-v1, caller org).
   assertAuthS2sKeys('org-service');
   // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk contract's aramo-sign-s2s-v1 key(s); refuse to boot without them.

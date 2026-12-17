@@ -6,15 +6,21 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type BillingProviderPort,
+  type ProviderSubscriptionState,
+  type StoreBillingProviderKey,
+  BillingRefusedError,
+  AramoSignStandardBusinessPlanKey,
+  FreePersonalPlanKey,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
 import { CapacityService } from '../lib/capacity.service.js';
-import type { BillingProviderPort, ProviderSubscriptionState, StoreBillingProviderKey } from '../lib/billing/billing-provider.port.js';
 import { BillingWebhookInboxService } from '../lib/billing/billing-webhook-inbox.service.js';
 import type { StoreSubscriptionReader } from '../lib/billing/store/store-billing.port.js';
-import { BillingRefusedError, SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
-import { AramoSignStandardBusinessPlanKey } from '../lib/development-subscription.js';
-import { FreePersonalPlanKey, FreePersonalSubscriptionService } from '../lib/free-personal-subscription.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
+import { FreePersonalSubscriptionService } from '../lib/free-personal-subscription.js';
 import { PlanVersionRepository, currentPublishedVersion } from '../lib/plan-version.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

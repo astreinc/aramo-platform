@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import { REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
+import { REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 import type { MailerPort, SendEmailInput } from '@aramo/mailer';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 

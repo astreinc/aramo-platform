@@ -10,7 +10,7 @@ import {
   PdfLibDocumentRenderingAdapter,
   type DocumentRenderingPort,
 } from '@aramo/documents-rendering';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ObjectStorageModule, ObjectStorageService } from '@aramo/object-storage';
 import { TalentRecordModule, TalentRecordRepository } from '@aramo/talent-record';
 // DOC-TEMPLATE-ADMIN-RTR-1 T2b — authoritative sources for the expanded RTR binding
@@ -62,9 +62,9 @@ const RTR_SIGNING = 'RTR_SIGNING';
 // ORG_S2S_KEY_ATS). The ATS fills, renders and stores the RTR itself (the shared fill-in
 // libraries); the frozen copy and the signed record stay in `documents` until 4b (A1-5 T-1).
 @Module({
-  // EntitlementModule — EntitlementGuard for the RTR controller's `sign` capability
+  // CommercePlanAccessModule — EntitlementGuard for the RTR controller's `sign` capability
   // gate; SignatureRoutingModule — provider routing + availability for the send path.
-  imports: [ObjectStorageModule, TalentRecordModule, RequisitionModule, CompanyModule, EntitlementModule, SignatureRoutingModule, PipelineModule],
+  imports: [ObjectStorageModule, TalentRecordModule, RequisitionModule, CompanyModule, CommercePlanAccessModule, SignatureRoutingModule, PipelineModule],
   controllers: [RtrController],
   providers: [
     { provide: RTR_DOCS_PRISMA, useFactory: (): DocumentsPrismaService => new DocumentsPrismaService() },

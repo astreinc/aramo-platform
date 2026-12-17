@@ -23,7 +23,7 @@ import {
   type SharePointLibraryView,
 } from '@aramo/sign-client';
 import { CloudProviderError, extensionOf, listSiteLibraries, sharePointLibraryClient, type CloudItem, type FetchLike, type SharePointLibrary } from '@aramo/sign-cloud-storage';
-import { FEATURE_PREVIEW } from '@aramo/subscription';
+import { FEATURE_PREVIEW } from '@aramo/commerce-contracts';
 
 import { cloudPreviewUsers } from '../cloud-storage/cloud-storage.config.js';
 import { SIGN_PLAN_FEATURE_READER, type SignPlanFeatureReader } from '../custom-roles/sign-custom-roles.gate.js';

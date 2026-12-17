@@ -1,19 +1,22 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { grantCapabilitiesInTx } from '@aramo/entitlement';
 import { v7 as uuidv7 } from 'uuid';
-
-import { addMonthsClamped, billingPeriodAt } from '../billing-period.js';
-import { isGovernedSubscription } from '../billing/governed-subscription.js';
-import { planVersionTerms } from '../plan-version.js';
-import type { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, PRODUCT_CAPABILITIES, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
-
-import { changedTerms } from './commercial-apply.service.js';
-import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
-import type { CommercialChangeApplicationRow } from './commercial-apply.service.js';
-import type { CommercialChangeRequestRow } from './commercial-change-request.service.js';
 import {
+  BASE_COMPOSITION,
+  PRODUCT_CAPABILITIES,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+  addMonthsClamped,
+  billingPeriodAt,
+  isGovernedSubscription,
+  planVersionTerms,
+  changedTerms,
+  COMMERCIAL_ORG_DIRECTORY,
+  requireCommercialOrg,
+  type CommercialOrgDirectory,
+  type CommercialChangeApplicationRow,
+  type CommercialChangeRequestRow,
   type ConversionFailureCode,
   type ConversionPayload,
   type ToGovernedPayload,
@@ -21,7 +24,16 @@ import {
   conversionPayloadErrors,
   isHeldResolution,
   releaseConsumable,
-} from './commercial-conversion.js';
+  ConversionReleaseRow,
+  ConversionFailure,
+  ActivationTarget,
+  ActivationReleaseVerdict,
+  conversionPayloadOf,
+} from '@aramo/commerce-contracts';
+
+import type { PrismaService } from '../prisma/prisma.service.js';
+
+import { CommercialAuditRepository } from './commercial-audit.repository.js';
 
 // CCP-C2 (PBD §5.2 row C2; Conversion Rule C-12, C-13, C-14, C-21, C-23) — the IN-TRANSACTION half of
 // the conversion. Every method runs inside the caller's transaction, which already holds the shared
@@ -42,65 +54,13 @@ import {
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 type ReadClient = Pick<Tx, 'commercialConversionRelease'>;
 
-export interface ConversionReleaseRow {
-  id: string;
-  change_request_id: string;
-  tenant_id: string;
-  product_key: string;
-  governed_subscription_id: string;
-  plan_id: string;
-  plan_version_id: string;
-  held_subscription_ref: string | null;
-  state: string;
-  expires_at: Date;
-  intent_id: string | null;
-  consumed_at: Date | null;
-  self_service_subscription_id: string | null;
-  converted_at: Date | null;
-  expired_at: Date | null;
-  created_by: string;
-  created_at: Date;
-  updated_at: Date;
-}
-
-/** A conversion step failed a re-check (rolled back by the apply path; recorded by the webhook path). */
-export class ConversionFailure extends Error {
-  constructor(
-    readonly code: ConversionFailureCode,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(`conversion failed (${code})`);
-    this.name = 'ConversionFailure';
-  }
-}
-
-export interface ActivationTarget {
-  plan_id: string;
-  plan_version_id: string | null;
-}
-
-export interface ActivationReleaseVerdict {
-  release: ConversionReleaseRow | null;
-  /** The release binds this activation and every C-12 condition holds. */
-  valid: boolean;
-  /** Why a release that exists does not apply (empty when valid or when there is none). */
-  reason: string;
-}
-
 const SYSTEM = { id: null, type: 'system' as const, role_keys: [] as string[] };
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
-
-export function conversionPayloadOf(req: { payload: unknown }): ConversionPayload {
-  const p = req.payload as Record<string, unknown> | null;
-  const errors = p === null || typeof p !== 'object' || Array.isArray(p) ? ['payload must be a JSON object'] : conversionPayloadErrors(p);
-  if (errors.length > 0) throw new ConversionFailure('INVALID_PAYLOAD', { errors });
-  return asConversionPayload(p as Record<string, unknown>);
-}
 
 // ---- shared re-checks (G3 / T2 / T8), read-only ----------------------------------------------
 
 /** G3 — a PUBLISHED version of an assignable (governed) plan of this product, for the tenant's kind. */
-export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
+export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: BillableProductKey, plan_key: string, plan_version_id: string) {
   const plan = await tx.plan.findUnique({ where: { key: plan_key } });
   if (plan === null || plan.product_key !== product_key) throw new ConversionFailure('PLAN_NOT_FOUND', { plan_key, product_key });
   const version = await tx.planVersion.findUnique({ where: { id: plan_version_id } });
@@ -114,7 +74,7 @@ export async function pinnedGovernedVersion(tx: Tx, org: CommercialOrgDirectory 
 }
 
 /** T2 — the self-service plan a release may be for: sellable, ACTIVE, SELF_SERVICE, on a PUBLISHED version. */
-export async function releasablePlanVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: ProductKey, plan_key: string, plan_version_id: string) {
+export async function releasablePlanVersion(tx: Tx, org: CommercialOrgDirectory | undefined, tenant_id: string, product_key: BillableProductKey, plan_key: string, plan_version_id: string) {
   const plan = await tx.plan.findUnique({ where: { key: plan_key } });
   if (plan === null || plan.product_key !== product_key) throw new ConversionFailure('PLAN_NOT_FOUND', { plan_key, product_key });
   const version = await tx.planVersion.findUnique({ where: { id: plan_version_id } });
@@ -137,7 +97,7 @@ async function assertTenantKind(org: CommercialOrgDirectory | undefined, tenant_
 }
 
 /** T8 (A6 rule as built) — same period kept: an upgrade-or-equal only, and no open reservation. */
-export async function assertUsageDefined(tx: Tx, tenant_id: string, product_key: ProductKey, from_version_id: string, to: { id: string; content: unknown; content_checksum: string }): Promise<void> {
+export async function assertUsageDefined(tx: Tx, tenant_id: string, product_key: BillableProductKey, from_version_id: string, to: { id: string; content: unknown; content_checksum: string }): Promise<void> {
   const from = await tx.planVersion.findUniqueOrThrow({ where: { id: from_version_id } });
   // Merge train TD-MERGE-22 (TD-C2-9): A6-R replaced A6's downgradedTerms with changedTerms; the set
   // of terms it flags ('undefined' + 'lowered') is exactly the set downgradedTerms flagged, so the
@@ -150,7 +110,7 @@ export async function assertUsageDefined(tx: Tx, tenant_id: string, product_key:
 }
 
 /** T8 (DR-A6-2) — usage recorded in the new row's first period under another alignment would stop counting. */
-export async function strandedUsage(tx: Tx, tenant_id: string, product_key: ProductKey, anchor: Date, at: Date): Promise<number> {
+export async function strandedUsage(tx: Tx, tenant_id: string, product_key: BillableProductKey, anchor: Date, at: Date): Promise<number> {
   const period = billingPeriodAt(anchor, at);
   return tx.allowanceUsage.count({
     where: {
@@ -164,7 +124,7 @@ export async function strandedUsage(tx: Tx, tenant_id: string, product_key: Prod
 }
 
 /** The named open governed (MANUAL) BASE row of this tenant × product. */
-export async function governedRow(tx: Tx, tenant_id: string, product_key: ProductKey, subscription_id: string) {
+export async function governedRow(tx: Tx, tenant_id: string, product_key: BillableProductKey, subscription_id: string) {
   const row = await tx.tenantSubscription.findUnique({ where: { id: subscription_id } });
   if (row === null || row.tenant_id !== tenant_id || row.product_key !== product_key) throw new ConversionFailure('TARGET_NOT_FOUND', { subscription_id });
   if (row.ended_at !== null) throw new ConversionFailure('TARGET_STALE', { subscription_id, ended_at: row.ended_at.toISOString() });
@@ -206,7 +166,7 @@ export class CommercialConversionLedger {
   /** The release that admits this checkout (unconsumed, unexpired at `at`, same governed row, plan and version), else null. */
   async releaseForCheckout(
     client: ReadClient,
-    q: { tenant_id: string; product_key: ProductKey; governed_subscription_id: string; plan_id: string; plan_version_id: string; at: Date },
+    q: { tenant_id: string; product_key: BillableProductKey; governed_subscription_id: string; plan_id: string; plan_version_id: string; at: Date },
   ): Promise<ConversionReleaseRow | null> {
     const r = (await client.commercialConversionRelease.findFirst({
       where: { tenant_id: q.tenant_id, product_key: q.product_key, state: 'RELEASED', held_subscription_ref: null, governed_subscription_id: q.governed_subscription_id },
@@ -242,7 +202,7 @@ export class CommercialConversionLedger {
     tx: Tx,
     q: {
       tenant_id: string;
-      product_key: ProductKey;
+      product_key: BillableProductKey;
       governed: { id: string };
       intent: { id: string; status: string } | null;
       subscription_ref: string;

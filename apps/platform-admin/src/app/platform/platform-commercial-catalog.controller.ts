@@ -1,18 +1,9 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards, type PipeTransform } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, type PipeTransform, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  BillingProductsError,
-  BillingProductsService,
-  CommercialCatalogError,
-  CommercialCatalogService,
-  CommercialPolicyUnavailableError,
-  type CatalogDraftEdits,
-  type CatalogVersionSummary,
-  type CommercialActor,
-  type CommercialCallContext,
-} from '@aramo/subscription';
+import { BillingProductsError, CommercialCatalogError, CommercialPolicyUnavailableError, type CatalogDraftEdits, type CatalogVersionSummary, type CommercialActor, type CommercialCallContext } from '@aramo/commerce-contracts';
+import { type CcpBillingProductsPort, type CcpCatalogPort } from '@aramo/commerce-contracts';
 
 import {
   BillingPreviewDto,
@@ -28,6 +19,7 @@ import {
   UpdateCatalogDraftDto,
   UploadReviewScreenshotDto,
 } from './dto/commercial-catalog.dto.js';
+import { CCP_BILLING_PRODUCTS, CCP_CATALOG } from './commerce-ccp.module.js';
 
 /** A path id with the uuid shape (see UUID_SHAPE: the A5 v1 version ids are md5-derived). */
 class UuidShapePipe implements PipeTransform<string, string> {
@@ -62,8 +54,8 @@ class UuidShapePipe implements PipeTransform<string, string> {
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialCatalogController {
   constructor(
-    private readonly catalog: CommercialCatalogService,
-    private readonly billingProducts: BillingProductsService,
+    @Inject(CCP_CATALOG) private readonly catalog: CcpCatalogPort,
+    @Inject(CCP_BILLING_PRODUCTS) private readonly billingProducts: CcpBillingProductsPort,
   ) {}
 
   @Get()

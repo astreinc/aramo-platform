@@ -1,15 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
-
-import {
-  COMMERCIAL_POLICY_KEYS,
-  CommercialPolicyUnavailableError,
-  canonicalJson,
-  commercialPolicyChecksum,
-  parseActiveCommercialPolicy,
-  parseCommercialPolicyContent,
-} from '../lib/commercial/commercial-policy.js';
+import { COMMERCIAL_POLICY_KEYS, CommercialPolicyUnavailableError, canonicalJson, commercialPolicyChecksum, parseActiveCommercialPolicy, parseCommercialPolicyContent } from '@aramo/commerce-contracts';
 
 import { CCP_A2_MIGRATION, seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 
@@ -75,8 +67,10 @@ describe('CCP-A2 commercial policy v1 seed', () => {
   });
 
   it('the policy module holds no policy value (none of the D5 numbers appears in its source)', () => {
-    for (const f of ['commercial-policy.ts', 'commercial-policy-boundaries.ts', 'commercial-policy.repository.ts']) {
-      const src = readFileSync(new URL(`../lib/commercial/${f}`, import.meta.url), 'utf8')
+    // COMMERCE-OWNER-1 S6 (R-12) — the database-free policy model lives in @aramo/commerce-contracts.
+    const MODEL = '../../../commerce-contracts/src/lib/commerce-model/commercial';
+    for (const f of [`${MODEL}/commercial-policy.ts`, `${MODEL}/commercial-policy-boundaries.ts`, `${MODEL}/commercial-policy.repository.contract.ts`, '../lib/commercial/commercial-policy.repository.ts']) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8')
         .split('\n')
         .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/**'))
         .join('\n');

@@ -2,10 +2,10 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import { decodeProtectedHeader, importSPKI, jwtVerify } from 'jose';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { BillingSyncError, type BillingSyncTarget } from '@aramo/commerce-contracts';
 
 import { AppleAscClient, appleAscConfig, type AppleAscConfig } from '../lib/billing/sync/apple-asc.client.js';
 import { wirePricePointAttributes } from '../lib/billing/sync/apple-asc-wire.js';
-import { BillingSyncError, type BillingSyncTarget } from '../lib/billing/sync/billing-sync.port.js';
 
 // CCP Billing Products Directive v1.0 (LOCKED) §3.2-2 — the App Store Connect client against an
 // in-memory App Store Connect whose resource shapes are copied from live read-only responses

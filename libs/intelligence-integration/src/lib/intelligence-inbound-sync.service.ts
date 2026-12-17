@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { EntitlementRepository } from '@aramo/entitlement';
+import { Injectable, Logger, Inject } from '@nestjs/common';
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import { TalentEvidenceRepository } from '@aramo/talent-evidence';
 import {
   TalentIntelligenceRepository,
@@ -60,7 +60,7 @@ export class IntelligenceInboundSyncService {
 
   constructor(
     private readonly client: IntelligenceClient,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     private readonly records: TalentIntelligenceRepository,
     private readonly reconcile: TalentRecordReconcileRepository,
     private readonly evidence: TalentEvidenceRepository,

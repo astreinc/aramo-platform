@@ -35,7 +35,7 @@ and names what to look for.
   RELEASE-box STEP 8 (`docker inspect` image revision label). Every flip below assumes production runs a
   SHA that contains `394ffcc0`.
 - Every feature in this guide is `NOT_AVAILABLE` today
-  (`libs/subscription/src/lib/feature-availability.ts:21-78`), and every vendor setting is unset.
+  (`libs/commerce-contracts/src/lib/billing/feature-availability.ts:21-78`), and every vendor setting is unset.
 
 ### 1.2 The switches that must all be "on"
 
@@ -44,7 +44,7 @@ being on never turns another on.
 
 | # | Switch | Where it lives | Who changes it | How |
 |---|---|---|---|---|
-| L1 | **Launch switch** (launch availability) | `libs/subscription/src/lib/feature-availability.ts` — one line per key, `'NOT_AVAILABLE'` → `'AVAILABLE'` | Engineering, only after the PO authorizes (R-8) | A one-line PR off `origin/main`, then a release ([`../RELEASE-box.md`](../RELEASE-box.md)) |
+| L1 | **Launch switch** (launch availability) | `libs/commerce-contracts/src/lib/billing/feature-availability.ts` — one line per key, `'NOT_AVAILABLE'` → `'AVAILABLE'` | Engineering, only after the PO authorizes (R-8) | A one-line PR off `origin/main`, then a release ([`../RELEASE-box.md`](../RELEASE-box.md)) |
 | L2 | **Server settings** | `/opt/aramo/.env` on the box, passed to the container by `docker-compose.prod.yml` | Engineering on the box, with values the PO obtained from the vendor | Encrypted `.env` snapshot, edit, recreate the service (section 1.4) |
 | L3 | **Plan entitlement** | The subscription's pinned plan version, or a rule in code (varies per feature; table 1.3) | PO through the Platform Console (Catalog → Finance → Owner) where a console path exists; otherwise engineering | See 1.3 — for several features **no console path exists today** |
 | L4 | **Organization type** | `Tenant.kind` (`BUSINESS` or `PERSONAL`) | Nobody at flip time — it is a fixed rule in code | Several features refuse every Personal account |
@@ -111,7 +111,7 @@ Use this for every feature. Section 3 says which steps apply.
 
 **Step B — Launch switch PR (engineering).**
 1. Branch off `origin/main`. Change only the authorized key(s) in
-   `libs/subscription/src/lib/feature-availability.ts` and the comment above each line (record the PO
+   `libs/commerce-contracts/src/lib/billing/feature-availability.ts` and the comment above each line (record the PO
    authorization date). Update any test that pins the dark state (search the specs for the key).
 2. Run the targeted tests for `sign-service` and `libs/subscription`; CI runs the full gate.
 3. PO approves the merge.
@@ -914,7 +914,7 @@ verification · Rollback/turn-off · Open decisions.
 - **What it does.** Makes the combined Business + Personal Terms of Service v2.0 effective. On that instant it
   replaces Personal Terms 1.0 for Personal accounts and becomes the terms Business users accept at sign-up and
   next sign-in. Until then v2.0 is registered with `effective_from: null` and never offered
-  (`libs/subscription/src/lib/legal/legal-documents.ts:93-98` on the branch;
+  (`libs/commerce-contracts/src/lib/legal/legal-documents.ts:93-98` on the branch;
   `apps/sign-web/src/workspace/legal/catalog.ts:45` on the branch).
 - **Why it matters for other features.** Business sign-up currently has no approved terms in production
   (go-live list item 1). The Personal paid checkout (3.9) needs v2.0 effective.
@@ -936,7 +936,7 @@ verification · Rollback/turn-off · Open decisions.
   1. Apply counsel's answers to `doc/legal/aramo-sign/terms-of-service-2.0.md`; update the `sha256` in the
      registry entry to the new file hash (confirm which spec checks the hash).
   2. Set the **same** `effective_from` instant (ISO 8601 with offset) in both
-     `libs/subscription/src/lib/legal/legal-documents.ts` and `apps/sign-web/src/workspace/legal/catalog.ts`
+     `libs/commerce-contracts/src/lib/legal/legal-documents.ts` and `apps/sign-web/src/workspace/legal/catalog.ts`
      (a sign-web spec keeps them equal).
   3. Mobile: the Personal Terms link is hard-coded to `/legal/personal-terms`
      (`mobile/sign/src/config/env.ts:79` on the branch). Point it at `/legal/terms-of-service` and ship an app

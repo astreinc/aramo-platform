@@ -1,14 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { EsignRepository } from '@aramo/sign';
+import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '@aramo/commerce-contracts';
 import {
-  AllowanceService,
-  ESIGN_ENVELOPE_ALLOWANCE,
-  ESIGN_ENVELOPE_SENT_EVENT,
   SIGN_PRODUCT_KEY,
   type AllowanceReadResult,
   type AllowanceUnavailableReason,
-} from '@aramo/subscription';
+  COMMERCE_ALLOWANCES,
+  type CommerceAllowances,
+} from '@aramo/commerce-contracts';
 
 // Multi-Provider directive §B/§C — the Aramo Sign allowance at the native send seam.
 // It wraps the provider's send (every caller — ATS RTR/Offer through the internal
@@ -62,7 +62,7 @@ function refusal(reason: AllowanceUnavailableReason, status: AllowanceReadResult
 @Injectable()
 export class AramoSignAllowanceGate {
   constructor(
-    private readonly allowance: AllowanceService,
+    @Inject(COMMERCE_ALLOWANCES) private readonly allowance: CommerceAllowances,
     private readonly repo: EsignRepository,
   ) {}
 

@@ -1,5 +1,4 @@
-import type { Capability } from './capability.js';
-import { isCapability } from './capability.js';
+import { type Capability, isCapability } from '@aramo/commerce-contracts';
 
 // CCP-A7 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A7; Charter D1; Conversion Rule
 // C-20; Successor Record v1.2 §3.6) — entitlement provenance, the governed revoke and the

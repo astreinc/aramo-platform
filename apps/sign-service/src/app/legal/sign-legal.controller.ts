@@ -2,10 +2,13 @@ import { applyDecorators, Body, Controller, Get, HttpCode, HttpStatus, Post, Req
 import { AramoExceptionFilter, RequestId } from '@aramo/common';
 import { AuthContext, type AuthContextType, JwtAuthGuard } from '@aramo/auth';
 import { RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import {
+  EntitlementGuard,
+  RequireCapability,
+  type UpcomingLegalNotice,
+} from '@aramo/commerce-contracts';
 import { EsignSenderConsumerGuard } from '@aramo/identity-contracts';
 import type { Request } from 'express';
-import type { UpcomingLegalNotice } from '@aramo/subscription';
 
 import { clientIp } from '../personal/personal-send.gate.js';
 

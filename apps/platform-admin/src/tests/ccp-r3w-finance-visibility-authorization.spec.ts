@@ -17,17 +17,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  BillingAdjustmentRefusedError,
-  BillingCommandService,
-  BillingWebhookInboxService,
-  CommercialAuditRepository,
-  CommercialBillingAdjustmentService,
-  CommercialChangeRequestError,
-  CommercialChangeRequestService,
-  CommercialRefundReportService,
-  ContractRepository,
-} from '@aramo/subscription';
+import { BillingAdjustmentRefusedError, CommercialChangeRequestError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
 import { PlatformCommercialBillingAdjustmentController } from '../app/platform/platform-commercial-billing-adjustment.controller.js';
@@ -35,6 +25,7 @@ import { PlatformCommercialBillingController } from '../app/platform/platform-co
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 import { PlatformCommercialContractController } from '../app/platform/platform-commercial-contract.controller.js';
 import { PlatformCommercialRefundReportController } from '../app/platform/platform-commercial-refund-report.controller.js';
+import { CCP_AUDIT, CCP_BILLING_ADJUSTMENTS, CCP_BILLING_COMMANDS, CCP_CHANGE_REQUESTS, CCP_CONTRACTS, CCP_REFUND_REPORT, CCP_WEBHOOK_INBOX } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -265,13 +256,13 @@ describe('CCP-R3-W — Finance visibility per role (W-2 contract terms, W-3 fina
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new RoleBundleResolver() },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialChangeRequestService, useValue: crSvc },
-        { provide: ContractRepository, useValue: contracts },
-        { provide: CommercialBillingAdjustmentService, useValue: adjSvc },
-        { provide: BillingCommandService, useValue: commandsSvc },
-        { provide: BillingWebhookInboxService, useValue: { list: vi.fn() } },
-        { provide: CommercialRefundReportService, useValue: refunds },
-        { provide: CommercialAuditRepository, useValue: audit },
+        { provide: CCP_CHANGE_REQUESTS, useValue: crSvc },
+        { provide: CCP_CONTRACTS, useValue: contracts },
+        { provide: CCP_BILLING_ADJUSTMENTS, useValue: adjSvc },
+        { provide: CCP_BILLING_COMMANDS, useValue: commandsSvc },
+        { provide: CCP_WEBHOOK_INBOX, useValue: { list: vi.fn() } },
+        { provide: CCP_REFUND_REPORT, useValue: refunds },
+        { provide: CCP_AUDIT, useValue: audit },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

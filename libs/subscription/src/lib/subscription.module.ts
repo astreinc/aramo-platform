@@ -1,4 +1,17 @@
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
+import {
+  BILLING_PROVIDER_ADJUSTMENT_PORT,
+  BILLING_PROVIDER_COMMAND_PORT,
+  BILLING_PROVIDER_PORT,
+  BILLING_PROVIDER_READ_PORT,
+  BILLING_PROVIDER_SEAT_PORT,
+  type BillingProviderCommandPort,
+  type BillingProviderPort,
+  type BillingProviderSeatPort,
+  USAGE_RECORDER,
+  BILLING_GATEWAY_CONFIGURED,
+  type BillingGatewayConfigured,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from './allowance.service.js';
 import { CapacityService } from './capacity.service.js';
@@ -32,7 +45,6 @@ import { CommercialCatalogService } from './commercial/commercial-catalog.servic
 import { ContractRepository } from './commercial/commercial-contract.repository.js';
 // CCP-C8-PR — the contract payment-status read (PR-10, PR-11).
 import { ContractPaymentReadService } from './commercial/commercial-payment-record.js';
-import { BILLING_PROVIDER_ADJUSTMENT_PORT, BILLING_PROVIDER_COMMAND_PORT, BILLING_PROVIDER_PORT, BILLING_PROVIDER_READ_PORT, BILLING_PROVIDER_SEAT_PORT, type BillingProviderCommandPort, type BillingProviderPort, type BillingProviderSeatPort } from './billing/billing-provider.port.js';
 import { SeatBillingService } from './billing/seat-billing.service.js';
 import { BillingTermRolloverService } from './billing/term-rollover.service.js';
 import { BillingStatusReadService } from './billing/billing-status-read.service.js';
@@ -52,7 +64,7 @@ import { SignTemplateEntitlementService } from './sign-template-entitlement.serv
 import { UsageRollupService } from './usage/usage-rollup.service.js';
 // Sign Feature Parity D-2 (A1) — the metered usage ledger (UsageRecorder) and its provider reporting.
 import { MeteredUsageService } from './usage/metered-usage.service.js';
-import { USAGE_RECORDER } from './usage/usage-recorder.port.js';
+import { UsageIngestService } from './usage/usage-ingest.service.js';
 import { UsageProviderReportService } from './usage/usage-provider-report.service.js';
 import { UsagePeriodReconciliationService } from './usage/usage-period-reconciliation.service.js';
 import { USAGE_METER_REPORT_PORT } from './billing/usage-meter.port.js';
@@ -70,7 +82,6 @@ import { StripeCatalogWriter } from './billing/sync/stripe-catalog.writer.js';
 import { RazorpayCatalogWriter } from './billing/sync/razorpay-catalog.writer.js';
 // India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.1 — the billing region store.
 import { BillingRegionService } from './billing/region/billing-region.service.js';
-import { BILLING_GATEWAY_CONFIGURED, type BillingGatewayConfigured } from './billing/region/billing-region.view.js';
 // India Billing Regions + Razorpay (directive v1.0 §4.3) — the web gateway registry (Stripe + Razorpay).
 import { BILLING_GATEWAY_REGISTRY, StaticBillingGatewayRegistry, type BillingGatewayRegistry } from './billing/gateway-registry.js';
 import { RazorpayBillingProvider } from './billing/razorpay-billing.provider.js';
@@ -103,8 +114,8 @@ const STORE_PROVIDERS: Provider[] = [
   },
   StoreBillingService,
   // CCP Billing Products Directive v1.0 (LOCKED) — the billing-products service and its three provider
-  // clients (each dark until its credentials are set; the platform-admin worker is the only caller that
-  // writes to a provider, and only with CCP_BILLING_SYNC_ENABLED=1).
+  // clients (each dark until its credentials are set; the sync worker — commerce-service since COMMERCE-OWNER-1
+  // S4b — is the only caller that writes to a provider, and only with CCP_BILLING_SYNC_ENABLED=1).
   {
     provide: BillingProductsService,
     useFactory: (prisma: PrismaService, versions: PlanVersionRepository) =>
@@ -207,6 +218,8 @@ const REGION_PROVIDERS: Provider[] = [
     CommercialAlertService,
     MeteredUsageService,
     { provide: USAGE_RECORDER, useExisting: MeteredUsageService },
+    // COMMERCE-OWNER-1 S5 (R-8) — the usage ingest from the product outboxes + the F-2 usage summary.
+    UsageIngestService,
     { provide: USAGE_METER_REPORT_PORT, useClass: StripeBillingProvider },
     UsageProviderReportService,
     UsagePeriodReconciliationService,
@@ -214,7 +227,7 @@ const REGION_PROVIDERS: Provider[] = [
     ...REGION_PROVIDERS,
     ...GATEWAY_PROVIDERS,
   ],
-  exports: [BillingRegionService, AllowanceService, CapacityService, SignTemplateEntitlementService, LegalAcceptanceService, LegalChangeNoticeRepository, RenewalNoticeRepository, SubscriptionLifecycleService, FreePersonalSubscriptionService, BILLING_PROVIDER_PORT, CommercialAuditRepository, CommercialPolicyRepository, CommercialOperatorRepository, CommercialChangeRequestService, CommercialApplyService, CommercialCatalogApplyService, CommercialPolicyApplyService, CommercialBillingRegionApplyService, CommercialBillingRegionReadService, PlanVersionRepository, UsageRollupService, CommercialCatalogService, CommercialPolicyGovernanceService, CommercialAuditExportService, CommercialOperatorRosterService, ContractRepository, ContractPaymentReadService, BILLING_PROVIDER_COMMAND_PORT, BillingCommandService, BillingWebhookInboxService, CommercialConversionLedger, CommercialConversionService, BILLING_PROVIDER_READ_PORT, BillingStatusReadService, BillingFinanceReportService, BillingRevenueReportService, SupportExtensionService, CommercialAlertService, CommercialSubscriptionReadService, SelfServiceBillingService, CommercialBillingAdjustmentLedger, CommercialBillingAdjustmentService, RefundRemainderGate, CommercialRefundReportService, RefundablePaymentsService, BILLING_PROVIDER_ADJUSTMENT_PORT, MeteredUsageService, USAGE_RECORDER, UsageProviderReportService, UsagePeriodReconciliationService, USAGE_METER_REPORT_PORT, StoreBillingService, BillingProductsService, STORE_SUBSCRIPTION_READER, SeatBillingService, BillingTermRolloverService, BILLING_PROVIDER_SEAT_PORT, BILLING_GATEWAY_REGISTRY, RazorpayBillingProvider],
+  exports: [BillingRegionService, AllowanceService, CapacityService, SignTemplateEntitlementService, LegalAcceptanceService, LegalChangeNoticeRepository, RenewalNoticeRepository, SubscriptionLifecycleService, FreePersonalSubscriptionService, BILLING_PROVIDER_PORT, CommercialAuditRepository, CommercialPolicyRepository, CommercialOperatorRepository, CommercialChangeRequestService, CommercialApplyService, CommercialCatalogApplyService, CommercialPolicyApplyService, CommercialBillingRegionApplyService, CommercialBillingRegionReadService, PlanVersionRepository, UsageRollupService, CommercialCatalogService, CommercialPolicyGovernanceService, CommercialAuditExportService, CommercialOperatorRosterService, ContractRepository, ContractPaymentReadService, BILLING_PROVIDER_COMMAND_PORT, BillingCommandService, BillingWebhookInboxService, CommercialConversionLedger, CommercialConversionService, BILLING_PROVIDER_READ_PORT, BillingStatusReadService, BillingFinanceReportService, BillingRevenueReportService, SupportExtensionService, CommercialAlertService, CommercialSubscriptionReadService, SelfServiceBillingService, CommercialBillingAdjustmentLedger, CommercialBillingAdjustmentService, RefundRemainderGate, CommercialRefundReportService, RefundablePaymentsService, BILLING_PROVIDER_ADJUSTMENT_PORT, MeteredUsageService, USAGE_RECORDER, UsageIngestService, UsageProviderReportService, UsagePeriodReconciliationService, USAGE_METER_REPORT_PORT, StoreBillingService, BillingProductsService, STORE_SUBSCRIPTION_READER, SeatBillingService, BillingTermRolloverService, BILLING_PROVIDER_SEAT_PORT, BILLING_GATEWAY_REGISTRY, RazorpayBillingProvider],
 })
 export class SubscriptionModule {
   /**
@@ -279,6 +292,8 @@ export class SubscriptionModule {
         CommercialAlertService,
         MeteredUsageService,
         { provide: USAGE_RECORDER, useExisting: MeteredUsageService },
+        // COMMERCE-OWNER-1 S5 (R-8) — the usage ingest from the product outboxes + the F-2 usage summary.
+        UsageIngestService,
         { provide: USAGE_METER_REPORT_PORT, useClass: StripeBillingProvider },
         UsageProviderReportService,
         UsagePeriodReconciliationService,
@@ -287,7 +302,7 @@ export class SubscriptionModule {
         ...GATEWAY_PROVIDERS,
         ...(opts.providers ?? []),
       ],
-      exports: [BillingRegionService, AllowanceService, CapacityService, SignTemplateEntitlementService, LegalAcceptanceService, LegalChangeNoticeRepository, RenewalNoticeRepository, SubscriptionLifecycleService, FreePersonalSubscriptionService, BILLING_PROVIDER_PORT, CommercialAuditRepository, CommercialPolicyRepository, CommercialOperatorRepository, CommercialChangeRequestService, CommercialApplyService, CommercialCatalogApplyService, CommercialPolicyApplyService, CommercialBillingRegionApplyService, CommercialBillingRegionReadService, PlanVersionRepository, UsageRollupService, CommercialCatalogService, CommercialPolicyGovernanceService, CommercialAuditExportService, CommercialOperatorRosterService, ContractRepository, ContractPaymentReadService, BILLING_PROVIDER_COMMAND_PORT, BillingCommandService, BillingWebhookInboxService, CommercialConversionLedger, CommercialConversionService, BILLING_PROVIDER_READ_PORT, BillingStatusReadService, BillingFinanceReportService, BillingRevenueReportService, SupportExtensionService, CommercialAlertService, CommercialSubscriptionReadService, SelfServiceBillingService, CommercialBillingAdjustmentLedger, CommercialBillingAdjustmentService, RefundRemainderGate, CommercialRefundReportService, RefundablePaymentsService, BILLING_PROVIDER_ADJUSTMENT_PORT, MeteredUsageService, USAGE_RECORDER, UsageProviderReportService, UsagePeriodReconciliationService, USAGE_METER_REPORT_PORT, StoreBillingService, BillingProductsService, STORE_SUBSCRIPTION_READER, SeatBillingService, BillingTermRolloverService, BILLING_PROVIDER_SEAT_PORT, BILLING_GATEWAY_REGISTRY, RazorpayBillingProvider],
+      exports: [BillingRegionService, AllowanceService, CapacityService, SignTemplateEntitlementService, LegalAcceptanceService, LegalChangeNoticeRepository, RenewalNoticeRepository, SubscriptionLifecycleService, FreePersonalSubscriptionService, BILLING_PROVIDER_PORT, CommercialAuditRepository, CommercialPolicyRepository, CommercialOperatorRepository, CommercialChangeRequestService, CommercialApplyService, CommercialCatalogApplyService, CommercialPolicyApplyService, CommercialBillingRegionApplyService, CommercialBillingRegionReadService, PlanVersionRepository, UsageRollupService, CommercialCatalogService, CommercialPolicyGovernanceService, CommercialAuditExportService, CommercialOperatorRosterService, ContractRepository, ContractPaymentReadService, BILLING_PROVIDER_COMMAND_PORT, BillingCommandService, BillingWebhookInboxService, CommercialConversionLedger, CommercialConversionService, BILLING_PROVIDER_READ_PORT, BillingStatusReadService, BillingFinanceReportService, BillingRevenueReportService, SupportExtensionService, CommercialAlertService, CommercialSubscriptionReadService, SelfServiceBillingService, CommercialBillingAdjustmentLedger, CommercialBillingAdjustmentService, RefundRemainderGate, CommercialRefundReportService, RefundablePaymentsService, BILLING_PROVIDER_ADJUSTMENT_PORT, MeteredUsageService, USAGE_RECORDER, UsageIngestService, UsageProviderReportService, UsagePeriodReconciliationService, USAGE_METER_REPORT_PORT, StoreBillingService, BillingProductsService, STORE_SUBSCRIPTION_READER, SeatBillingService, BillingTermRolloverService, BILLING_PROVIDER_SEAT_PORT, BILLING_GATEWAY_REGISTRY, RazorpayBillingProvider],
     };
   }
 }

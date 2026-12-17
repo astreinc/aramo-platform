@@ -3,7 +3,7 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/entitlement/src",
   "projectType": "library",
-  "tags": ["scope:shared"],
+  "tags": ["scope:commerce"],
   "targets": {
     "build": {
       "executor": "@nx/js:tsc",

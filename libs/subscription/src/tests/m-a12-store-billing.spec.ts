@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type ProviderSubscriptionState,
+  StoreBillingRefusedError,
+  type StoreCaller,
+  storePurchaseBlock,
+  reconcileStorePrices,
+  planVersionChecksum,
+  planVersionContentFromRows,
+} from '@aramo/commerce-contracts';
 
-import type { ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
+import { StoreBillingService } from '../lib/billing/store/store-billing.service.js';
 import { StoreVerificationError } from '../lib/billing/store/store-billing.port.js';
-import { StoreBillingRefusedError, StoreBillingService, type StoreCaller, storePurchaseBlock } from '../lib/billing/store/store-billing.service.js';
-import { reconcileStorePrices } from '../lib/billing/store/store-price-reconciliation.js';
-import { planVersionChecksum, planVersionContentFromRows } from '../lib/plan-version.js';
 
 // Aramo Sign Mobile M-A12 §4 item 4 (with Amendment A1-2) — the store purchase rules of
 // StoreBillingService against in-memory fakes of the database, the lifecycle and both store adapters:

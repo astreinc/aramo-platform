@@ -1,8 +1,9 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialAlertQueryError, CommercialAlertService, type CommercialAlertFamily, type CommercialAlertRow } from '@aramo/subscription';
+import { CommercialAlertQueryError, type CommercialAlertFamily, type CommercialAlertRow } from '@aramo/commerce-contracts';
+import { type CcpAlertsPort } from '@aramo/commerce-contracts';
 
 import {
   ApprovalAlertQueryDto,
@@ -13,6 +14,7 @@ import {
   type CommercialAlertDto,
   type CommercialAlertListResponseDto,
 } from './dto/commercial-observability.dto.js';
+import { CCP_ALERTS } from './commerce-ccp.module.js';
 
 // CCP-D3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D3: billing and approval metrics,
 // alerts, exception management; Out: health or rating metrics, PLATFORM-UX-1 :139) — READ-ONLY
@@ -62,7 +64,7 @@ export function commercialAlertDto(row: CommercialAlertRow): CommercialAlertDto 
 @Controller('platform/commercial')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialObservabilityController {
-  constructor(private readonly alerts: CommercialAlertService) {}
+  constructor(@Inject(CCP_ALERTS) private readonly alerts: CcpAlertsPort) {}
 
   private async listFamily(family: CommercialAlertFamily, query: BillingAlertQueryDto | ApprovalAlertQueryDto, requestId: string): Promise<CommercialAlertListResponseDto> {
     try {

@@ -5,8 +5,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { parsePlanVersionContent, planVersionChecksum } from '../lib/plan-version.js';
+import { parsePlanVersionContent, planVersionChecksum } from '@aramo/commerce-contracts';
 
 // Aramo-Sign-Catalog-v2-Pricing-and-Features-Directive-v1_0-LOCKED (fc755040) §4.1 migration part,
 // §4.2, P-3, P-6 and L-1 on real Postgres 17: the full metering + subscription migration chain,

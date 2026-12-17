@@ -5,9 +5,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type CommercialActionType, CommercialPayloadError, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
-import { type CommercialActionType, CommercialPayloadError } from '../lib/commercial/commercial-change-request.js';
 import { ContractRepository } from '../lib/commercial/commercial-contract.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
@@ -170,7 +169,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
       'libs/subscription/src/lib/commercial/commercial-contract.ts',
       'libs/subscription/src/lib/commercial/commercial-contract.repository.ts',
       'libs/subscription/src/lib/commercial/commercial-apply.service.ts',
-      'libs/subscription/src/lib/commercial/commercial-change-request.ts',
+      'libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-change-request.ts',
       'libs/subscription/src/lib/subscription.module.ts',
       'libs/subscription/src/lib/billing/governed-subscription.ts',
       'libs/subscription/src/index.ts',
@@ -185,7 +184,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B4 enterprise
       // calls, and the receipt / obligation module that writes obligations with their FK to the contract,
       // links the INITIAL receipt and derives payment status. Neither reads a plan, allowance or status
       // from the contract; the subscription stays the authority (N-3(c)).
-      'libs/subscription/src/lib/commercial/commercial-payment-terms.ts',
+      'libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-payment-terms.ts',
       'libs/subscription/src/lib/commercial/commercial-payment-record.ts',
     ]);
     const hits: string[] = [];

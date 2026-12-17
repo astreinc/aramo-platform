@@ -15,7 +15,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 import { JobDomainRepository } from '@aramo/job-domain';
 import { MatchingService } from '@aramo/matching';
 import { RequisitionRepository } from '@aramo/requisition';

@@ -1,15 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  type BillingCommandConfirmation,
+  BILLING_COMMAND_UNCONFIRMED_STATES,
+  isAdjustmentCommandKind,
+  type ProviderAdjustmentEffect,
+  adjustmentAuditEvent,
+  isBillingAdjustmentAction,
+  type CommercialChangeRequestRow,
+  AdjustmentConfirmOutcome,
+} from '@aramo/commerce-contracts';
 
-import type { BillingCommandConfirmation } from '../billing/billing-provider-command.js';
-import { BILLING_COMMAND_UNCONFIRMED_STATES, isAdjustmentCommandKind } from '../billing/billing-provider-command.js';
-import type { ProviderAdjustmentEffect } from '../billing/billing-provider.port.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { adjustmentAuditEvent } from './commercial-billing-adjustment.js';
-import { isBillingAdjustmentAction } from './commercial-change-request.js';
-import type { CommercialChangeRequestRow } from './commercial-change-request.service.js';
 
 // CCP-C4 (PBD §5.2 row C4; Conversion Rule C-22, C-23) — the in-transaction completion of a
 // billing adjustment. Called ONLY from the transaction that applies the provider-confirmed effect
@@ -24,31 +28,6 @@ type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
 const SYSTEM = { id: null, type: 'system' as const, role_keys: [] as string[] };
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
-
-export interface CommercialBillingAdjustmentRow {
-  id: string;
-  change_request_id: string;
-  action_type: string;
-  operation: string;
-  tenant_id: string;
-  product_key: string;
-  subscription_id: string;
-  provider: string;
-  provider_target_ref: string;
-  provider_object_ref: string | null;
-  amount_minor: number | null;
-  currency: string | null;
-  discount_bps: number | null;
-  compensates_change_request_id: string | null;
-  command_id: string;
-  confirmation_source: string;
-  confirmation_event_id: string | null;
-  attempt: number;
-  requested_by: string;
-  applied_at: Date;
-}
-
-export type AdjustmentConfirmOutcome = { outcome: 'APPLIED'; change_request_id: string; adjustment_id: string } | { outcome: 'IGNORED'; detail: string };
 
 @Injectable()
 export class CommercialBillingAdjustmentLedger {

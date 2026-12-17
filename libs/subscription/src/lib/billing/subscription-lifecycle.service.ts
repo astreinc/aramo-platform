@@ -1,33 +1,39 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import { type AllowanceReadResult, AllowanceService, subscriptionSends } from '../allowance.service.js';
-import { addMonthsClamped } from '../billing-period.js';
-import { CapacityService, type CapacityStatus } from '../capacity.service.js';
-import { CommercialBillingAdjustmentLedger } from '../commercial/commercial-billing-adjustment.ledger.js';
-import { CommercialConversionLedger, type ConversionReleaseRow } from '../commercial/commercial-conversion.ledger.js';
-import { releaseConsumable } from '../commercial/commercial-conversion.js';
-import { isFeatureAvailable } from '../feature-availability.js';
-import { advertisingHeld, featureLabel } from '../sign-roadmap.js';
-import { LEGAL_DOCUMENTS, LEGAL_DOCUMENT_REGISTRY, approvedLegalDocument, effectiveLegalDocument, type LegalDocumentVersion } from '../legal/legal-documents.js';
 import {
+  isFeatureAvailable,
+  advertisingHeld,
+  featureLabel,
+  LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
+  approvedLegalDocument,
+  effectiveLegalDocument,
+  type LegalDocumentVersion,
+  BASE_COMPOSITION,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+  type AccountView,
+  type AllowanceReadResult,
+  type BillingRegionView,
   type BillingTerm,
+  type CapacityStatus,
+  type PlanPriceUnit,
+  type TaxAvailability,
+  type WebBillingProviderKey,
+  subscriptionSends,
+  addMonthsClamped,
+  type ConversionReleaseRow,
+  releaseConsumable,
   billingTermOf,
   defaultBillingTerm,
   hasExplicitTerms,
   PIN_REASON_PROVIDER_PLAN_CHANGE,
-  type PlanPriceUnit,
   type PlanVersionBillingTerm,
   type PlanVersionContent,
   planVersionTerms,
   priceUnitOf,
   versionTerms,
-} from '../plan-version.js';
-import { currentPublishedVersion } from '../plan-version.repository.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
-
-import {
   BILLING_PROVIDER_ADJUSTMENT_PORT,
   BILLING_PROVIDER_COMMAND_PORT,
   BILLING_PROVIDER_PORT,
@@ -40,14 +46,8 @@ import {
   type VerifiedBillingEvent,
   isStoreBillingProvider,
   isWebBillingProvider,
-  type WebBillingProviderKey,
-} from './billing-provider.port.js';
-import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry } from './gateway-registry.js';
-import { BILLING_COUNTRY_PORT, type BillingCountryPort } from './region/billing-country.port.js';
-import { BillingRegionService } from './region/billing-region.service.js';
-import type { BillingRegionView, BillingSegment, RegionSellRefusal } from './region/billing-region.view.js';
-import { STORE_SUBSCRIPTION_READER, type StoreSubscriptionReader } from './store/store-billing.port.js';
-import {
+  type BillingSegment,
+  type RegionSellRefusal,
   BILLING_COMMAND_UNCONFIRMED_STATES,
   type BillingCommandConfirmation,
   C4_ADJUSTMENT_COMMAND_KINDS,
@@ -56,166 +56,62 @@ import {
   confirmSubscriptionCommandsInTx,
   adjustmentRequestOf,
   isAdjustmentCommandKind,
-} from './billing-provider-command.js';
-import { ORGANIZATION_BILLING_PROFILE_PORT, type OrganizationBillingProfile, type OrganizationBillingProfilePort } from './organization-billing-profile.port.js';
+  ORGANIZATION_BILLING_PROFILE_PORT,
+  type OrganizationBillingProfile,
+  type OrganizationBillingProfilePort,
+  type PriceResolution,
+  parsePlanPrices,
+  pinTermFor,
+  GOVERNED_SUBSCRIPTION_OPEN,
+  isGovernedSubscription,
+  taxAvailability,
+  PAST_DUE_GRACE_DAYS_DEFAULT,
+  CheckoutRoute,
+  MAX_SEATS,
+  validSeatCount,
+  BILLING_COUNTRY_NOT_SUPPORTED,
+  DOMAIN_NOT_AUTHORITATIVE,
+  planMatchesTenantKind,
+  checkoutTermsDocument,
+  personalCheckoutDisclosure,
+  businessCheckoutDisclosure,
+  checkoutDisclosureTerms,
+  subscriptionCommitmentMonths,
+  subscriptionTerm,
+  subscriptionTermPrice,
+  webActivationCountryOk,
+  billingSegmentOf,
+  STORAGE_CAPACITY_KEY,
+  BillingRefusedError,
+  CatalogPlanView,
+  CatalogTermView,
+  ApplyResult,
+  WebhookResult,
+  TENANT_ACTIVATION_PENDING_MESSAGE,
+  TenantActivationState,
+  mapProviderStatus,
+  postTerminationExportDays,
+  seatColumnsAfterProviderState,
+} from '@aramo/commerce-contracts';
+
+import { AllowanceService } from '../allowance.service.js';
+import { CapacityService } from '../capacity.service.js';
+import { CommercialBillingAdjustmentLedger } from '../commercial/commercial-billing-adjustment.ledger.js';
+import { CommercialConversionLedger } from '../commercial/commercial-conversion.ledger.js';
+import { currentPublishedVersion } from '../plan-version.repository.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+
+import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry } from './gateway-registry.js';
+import { BILLING_COUNTRY_PORT, type BillingCountryPort } from './region/billing-country.port.js';
+import { BillingRegionService } from './region/billing-region.service.js';
+import { STORE_SUBSCRIPTION_READER, type StoreSubscriptionReader } from './store/store-billing.port.js';
 import { PLAN_ELIGIBILITY_PORT, type PlanEligibilityPort, type PlanEligibilityRule } from './plan-eligibility.port.js';
-import { type PriceResolution, effectiveProviderPrice, parsePlanPrices, pinTermFor, resolvePriceToVersion, resolveStoreProductToVersion, storePinInterval } from './provider-price.js';
-import { GOVERNED_SUBSCRIPTION_OPEN, isGovernedSubscription, takeBillingLock } from './governed-subscription.js';
-import { taxAvailability, type TaxAvailability } from './tax-availability.js';
+import { effectiveProviderPrice, resolvePriceToVersion, resolveStoreProductToVersion, storePinInterval } from './provider-price.js';
+import { takeBillingLock } from './governed-subscription.js';
 
-export { parsePlanPrices } from './provider-price.js';
 
-// Aramo Sign launch — the subscription lifecycle (Final Implementation
-// Authorization: commercial authority). Stripe is authoritative for payment
-// events; Aramo is authoritative for the effective entitlement.
-//
-//   checkout  → a CheckoutIntent records WHO (tenant, user, plan) started it;
-//               the browser never asserts payment.
-//   webhook   → signature verified by the provider adapter; each event is
-//               processed at most once (BillingEvent); the subscription is
-//               RE-FETCHED from the provider under a per-tenant lock, so a late
-//               or reordered event can never apply an older state.
-//   activate  → the first sending state opens a SELF_SERVICE subscription and
-//               ends an open DEVELOPMENT one in the same tx. It NEVER ends an open
-//               governed (MANUAL) subscription: that activation is held (CCP-A6,
-//               Conversion Rule C-6/C-7). The caller grants the subscribing-owner
-//               role (identity lives in the service layer, not here).
-//   reconcile → open provider-linked subscriptions are re-fetched periodically
-//               (missed webhooks heal).
-// In-flight signing is never gated by any of this: only NEW sends read the
-// subscription (AllowanceService.reserve).
-//
-// Commercial Plans Amendment A1 — the four-plan catalog (Personal Free INACTIVE,
-// Business Standard, Business Professional eligibility-bound to ATS, Enterprise
-// contact-sales and unconfigured); the commitment term is tracked apart from the
-// monthly invoice period (a cancellation inside it is flagged, never treated as
-// month-to-month); eligibility lapses are surfaced, never auto-downgraded;
-// checkout records accepted terms, and LIVE-mode checkout needs APPROVED terms.
-//
-// Sign Signup Amendment A1 (Organization Details, US only) §2.6 — checkout needs
-// an ELIGIBLE organization profile (OrganizationBillingProfilePort; unbound →
-// refused) and locks the tenant's profile to the US; Aramo creates / updates the
-// provider billing account from that profile (TenantBillingAccount) and Checkout
-// runs on it. Activation guard: every sync re-reads the provider's billing
-// country; anything but US never opens or (re)activates a subscription — the
-// event is kept as IGNORED evidence and a BillingReconciliationFlag is raised
-// (resolved by a later US sync).
-//
-// Domain-Enforcement P3 §4 (sending gate, ruling 5) — a NEW self-service
-// subscription needs the tenant's email-domain claim to be AUTHORITATIVE: checked
-// at checkout start (DOMAIN_VERIFICATION_REQUIRED) and at activation, beside the
-// A1 country guard (hold + a 'domain_not_authoritative' reconciliation flag,
-// resolved by a later sync once authoritative). MANUAL subscriptions and the
-// shared send path are not gated here.
-//
-// CCP-A4 (MP-A2 N-9, N-11, N-12) — product context is explicit on every operation that
-// resolves or mutates a subscription (a required ProductKey, no defaulting overload):
-// catalog, account, subscribing-owner lookup, checkout, portal, webhook application,
-// eligibility refresh and reconciliation. Only the product's open BASE subscription is
-// read, ended or replaced; a provider subscription or checkout of another product is
-// IGNORED and left untouched; a provider price resolves only to a plan of the same
-// product (the composite FK refuses a cross-product plan at the DB as well).
-//
-// CCP-A5 (MP-A2 N-17, N-18; Charter D3) — every subscription is pinned to a plan VERSION
-// (plan_version_id). Terms (commitment, eligibility, list price, features) are read from the
-// pinned version; the catalog and checkout read the plan's current PUBLISHED version. The
-// provider price is pinned to the version (PlanVersionPrice) with STRIPE_PLAN_PRICES as the
-// cutover fallback (provider-price.ts). planForPrice resolves a VERSION. A provider-side plan
-// change re-pins plan_version_id under a named reason, and the DB trigger records it
-// (SubscriptionVersionPinEvent); an env-mapped price of the SAME plan keeps the row's version
-// (grandfathering: the env cannot tell versions apart).
-//
-// CCP-A6 (Aramo-CCP-Sign-Billing-Manual-Subscription-Conversion-Rule-v1_0-LOCKED, rulings D2/H5)
-// — a self-service checkout never ends a governed (MANUAL) subscription, at both points:
-//   checkout  C-1/C-2: refused (GOVERNED_SUBSCRIPTION_OPEN) while the tenant holds an open
-//             governed row of the product. The decision is taken UNDER the shared billing lock in
-//             the transaction that creates the CheckoutIntent (an early read only fails fast before
-//             any provider side effect). The checkout session stays outside it (C-3). The
-//             open self-service refusal (ALREADY_SUBSCRIBED) is preserved (C-5).
-//   webhook   C-6/C-7: an activation that would end an open governed row is HELD — no
-//             SELF_SERVICE row, the governed row unchanged, a 'governed_subscription_open'
-//             reconciliation flag, the event recorded IGNORED, the CheckoutIntent kept CREATED —
-//             also for a CheckoutIntent created before this rule. C-9: a later sync resolves the
-//             flag only when the conflict is gone. C-10: the hold composes with the country and
-//             domain holds; each reason keeps its own open flag.
-//   No release exists until CCP-C2 (C-11/C-12): every such checkout is refused or held.
-//
-// CCP-C1 (PBD §5.2 row C1; Conversion Rule C-22, C-23) — the transaction that applies a provider
-// state (webhook or re-fetch) also CONFIRMS the Stripe commands whose effect that state shows
-// (billing-provider-command.ts), so a command is pending-provider until the confirming state is
-// APPLIED, never on its own local commit. A checkout.session.expired event re-fetches the session:
-// an expired session moves its CREATED CheckoutIntent to EXPIRED and confirms an expire command.
-// The A6 hold above is unchanged (the confirmation runs after it, in the same transaction).
-//
-// CCP-C2 (PBD §5.2 row C2; Conversion Rule C-11…C-15) — the governed conversion, through an applied
-// CONVERSION change request only (CommercialConversionLedger, bound by SubscriptionModule):
-//   checkout  C-1 exception: an unconsumed, unexpired release of the governed row for exactly this
-//             plan version admits ONE checkout; the release is consumed (bound to the CheckoutIntent)
-//             in the locked transaction that creates the intent. Without one: refused as before.
-//   webhook   C-12: a provider-confirmed SENDING activation bound by a valid release ends the
-//             governed row and opens the SELF_SERVICE row in this ONE locked transaction (linked,
-//             audited). An expired / non-matching release, or no release, falls back to the A6 hold.
-//   end       C-13: the transaction that applies a provider-confirmed end and confirms the C1 cancel
-//             command also opens the governed MANUAL row of the pending self-service → governed
-//             conversion (or records APPLY_FAILED on a failed re-check).
-// Unbound (no ledger): every path behaves exactly as in A6 / C1.
-
-export const PAST_DUE_GRACE_DAYS_DEFAULT = 7;
-
-export type BillingRefusal =
-  | 'BILLING_UNAVAILABLE'
-  | 'PLAN_NOT_SELLABLE'
-  | 'PLAN_NOT_ELIGIBLE'
-  | 'TERMS_NOT_ACCEPTED'
-  | 'TERMS_NOT_APPROVED'
-  | 'PORTAL_NOT_CONFIGURED'
-  | 'ALREADY_SUBSCRIBED'
-  | 'NO_BILLING_ACCOUNT'
-  | 'ORGANIZATION_PROFILE_REQUIRED'
-  | 'DOMAIN_VERIFICATION_REQUIRED'
-  // CCP-A6 (Conversion Rule C-1, C-4) — the tenant holds an open governed (MANUAL) subscription
-  // of the product; self-service checkout is refused (a conversion is a governed change request).
-  | 'GOVERNED_SUBSCRIPTION_OPEN'
-  // Sign Catalog v2 §4.3 (P-4) — a PERSONAL plan is sold only to a PERSONAL tenant, and a
-  // BUSINESS plan never to one.
-  | 'PLAN_TENANT_KIND_MISMATCH'
-  // M-A12 W1-G item 5 — the tenant's plan is billed by another channel (a store subscription
-  // refuses a Stripe checkout, and the reverse): `billing_managed_elsewhere`.
-  | 'BILLING_MANAGED_ELSEWHERE'
-  // Sign Business per-seat pricing (directive v1.0 §3.3) — `seats` given for a plan priced per account,
-  // or out of range (422 seats_not_applicable).
-  | 'SEATS_NOT_APPLICABLE'
-  // India Billing Regions + Razorpay (directive v1.0 §4.4, §4.9) — the account's country has no billing
-  // region selling this segment (region unknown, OFF, or its segment switch OFF). The detail is the
-  // RegionSellRefusal. A Business tenant is refused as ORGANIZATION_PROFILE_REQUIRED instead (the
-  // existing organization_country_not_supported / organization_profile_incomplete UX).
-  | 'BILLING_REGION_NOT_SELLABLE'
-  // Sign Monthly and Annual-Commitment Pricing v1.0 §3.3 — the checkout named a billing term the plan's
-  // published version does not sell on this channel (e.g. ANNUAL_COMMIT on a single-term version, or on
-  // Razorpay, which sells the default term only): 422 term_not_available.
-  | 'TERM_NOT_AVAILABLE';
-
-/**
- * India Billing (directive v1.0 §4.4, ruling Q6) — the web gateway a checkout routes to. `region` is null
- * on the legacy route (no country port or region store bound: Stripe, with the US-only guards).
- */
-export type CheckoutRoute =
-  | { ok: true; gateway: WebBillingProviderKey; region: BillingRegionView | null; country: string | null }
-  | { ok: false; reason: RegionSellRefusal; country: string | null };
-
-/** Sign Business per-seat pricing — the seats a checkout or a seat change may name. */
-export const MAX_SEATS = 1000;
-export function validSeatCount(n: unknown): n is number {
-  return typeof n === 'number' && Number.isSafeInteger(n) && n >= 1 && n <= MAX_SEATS;
-}
-
-/** A1 §2.6 — the activation-guard reason (BillingReconciliationFlag.reason). */
-export const BILLING_COUNTRY_NOT_SUPPORTED = 'billing_country_not_supported';
 const BILLING_COUNTRY_HELD = `${BILLING_COUNTRY_NOT_SUPPORTED}: held for reconciliation`;
-const BILLING_COUNTRY_ALLOWED = 'US';
-
-/** P3 §4 — the domain activation-guard reason (BillingReconciliationFlag.reason). */
-export const DOMAIN_NOT_AUTHORITATIVE = 'domain_not_authoritative';
 const DOMAIN_VERIFICATION_HELD = 'domain_verification_required: held for reconciliation';
 
 /** CCP-A6 (Conversion Rule C-7(b)) — the governed-subscription hold reason. */
@@ -237,321 +133,11 @@ function assertCheckoutAllowed(open: { source: string; status: string; ended_at:
   // C-1 / C-4 — a governed subscription is converted only through a governed change request (C-11).
   if (isGovernedSubscription(open)) throw new BillingRefusedError('GOVERNED_SUBSCRIPTION_OPEN', GOVERNED_SUBSCRIPTION_OPEN);
 }
-
-/**
- * Sign Catalog v2 §4.3 (P-4) — the tenant kind a plan is sold to. Fail closed: a PERSONAL tenant
- * buys only a plan marked PERSONAL; a BUSINESS tenant never buys one.
- */
-export function planMatchesTenantKind(plan_tenant_kind: string | null, tenant_kind: string): boolean {
-  return tenant_kind === 'PERSONAL' ? plan_tenant_kind === 'PERSONAL' : plan_tenant_kind !== 'PERSONAL';
-}
-
-/**
- * Sign Catalog v2 §4.3 — the terms a checkout accepts: the Personal Terms for a PERSONAL tenant.
- * ToS v2.0 — once `sign.terms_of_service` has an effective version (the combined Business +
- * Personal terms), a PERSONAL tenant accepts it instead (the Personal Terms are retired).
- */
-export function checkoutTermsDocument(
-  tenant_kind: string,
-  registry: readonly LegalDocumentVersion[] = LEGAL_DOCUMENTS,
-  now: Date = new Date(),
-): 'sign.terms_of_service' | 'sign.personal_terms_of_service' {
-  if (tenant_kind !== 'PERSONAL') return 'sign.terms_of_service';
-  return effectiveLegalDocument('sign.terms_of_service', registry, now) !== null ? 'sign.terms_of_service' : 'sign.personal_terms_of_service';
-}
-
-function formatMinor(amount_minor: number, currency: string): string {
-  return currency.toUpperCase() === 'USD' ? `$${(amount_minor / 100).toFixed(2)}` : `${(amount_minor / 100).toFixed(2)} ${currency.toUpperCase()}`;
-}
-
-/**
- * Sign Catalog v2 §4.3 — the automatic-renewal disclosure shown at the provider checkout's submit
- * button for a Personal plan: the price, the commitment, renewal and how cancellation works. It
- * states the self-service rules as built (DR-C2-1: no early cancellation inside the commitment;
- * an at-period-end cancel from the last commitment month; month to month afterwards).
- */
-export function personalCheckoutDisclosure(terms: {
-  list_price_minor: number | null;
-  currency: string | null;
-  billing_interval: string | null;
-  commitment_months: number | null;
-  // Billing terms (Q2) — the MONTHLY price an ANNUAL_COMMIT term continues at after its commitment (explicit terms only).
-  after_commitment_price_minor?: number | null;
-}): string | null {
-  if (terms.list_price_minor === null || terms.currency === null) return null;
-  const interval = (terms.billing_interval ?? 'MONTH').toUpperCase() === 'YEAR' ? 'year' : 'month';
-  const price = `${formatMinor(terms.list_price_minor, terms.currency)} per ${interval}, charged each ${interval} until you cancel.`;
-  const after =
-    terms.after_commitment_price_minor !== undefined && terms.after_commitment_price_minor !== null
-      ? ` After the commitment it continues month to month at ${formatMinor(terms.after_commitment_price_minor, terms.currency)} per month; you can cancel any time and it ends at the end of the current month.`
-      : ` After the commitment, you can cancel any time and it ends at the end of the current ${interval}.`;
-  const commitment =
-    terms.commitment_months !== null
-      ? ` This plan has a ${terms.commitment_months}-month commitment: it renews automatically each ${interval}, and you can cancel online from the last month of the commitment so it ends at the end of that month.${after}`
-      : ` It renews automatically each ${interval}; you can cancel online any time and it ends at the end of the current ${interval}.`;
-  return `${price}${commitment} No refunds for partial periods. When it ends, your account returns to the Free plan.`;
-}
-
-/** Stripe Checkout's limit on `custom_text[submit][message]` (characters). */
-export const CHECKOUT_SUBMIT_MESSAGE_MAX = 1200;
-
-/**
- * Remaining-Work Consolidated Directive (32e5e3e1) A1 — the renewal disclosure shown at the provider
- * checkout's submit button for a Business plan. It states the model in force (ToS v2.0 B5.1, Lead
- * Q4 ruling): a commitment billed monthly, then month to month until cancelled in the billing
- * settings, a cancellation taking effect at the end of the current monthly period. Only a monthly
- * plan has approved wording; any other interval shows none (null).
- */
-export function businessCheckoutDisclosure(terms: {
-  billing_interval: string | null;
-  commitment_months: number | null;
-  currency?: string | null;
-  // Billing terms (Q2) — the MONTHLY price an ANNUAL_COMMIT term continues at after its commitment (explicit terms only).
-  after_commitment_price_minor?: number | null;
-}): string | null {
-  if ((terms.billing_interval ?? 'MONTH').toUpperCase() !== 'MONTH') return null;
-  const at =
-    terms.after_commitment_price_minor !== undefined && terms.after_commitment_price_minor !== null && terms.currency !== undefined && terms.currency !== null
-      ? ` at the monthly price (${formatMinor(terms.after_commitment_price_minor, terms.currency)})`
-      : '';
-  const start =
-    terms.commitment_months !== null
-      ? `Your plan starts with a ${terms.commitment_months}-month commitment, billed monthly. After that it continues${at}`
-      : 'Your plan is billed monthly and continues';
-  return `${start} month to month until you cancel in your billing settings; a cancellation takes effect at the end of the current monthly period.`;
-}
-
-/**
- * Sign Monthly and Annual-Commitment Pricing v1.0 §3.5 — the disclosure facts of the CHOSEN term. A version
- * without explicit terms discloses its plan fields exactly as before.
- */
-export function checkoutDisclosureTerms(content: Pick<PlanVersionContent, 'plan' | 'terms'>, chosen: PlanVersionBillingTerm, explicit: boolean) {
-  const p = content.plan;
-  if (!explicit) return { list_price_minor: p.list_price_minor, currency: p.currency, billing_interval: p.billing_interval, commitment_months: p.commitment_months };
-  return {
-    list_price_minor: chosen.list_price_minor,
-    currency: p.currency,
-    billing_interval: 'MONTH',
-    commitment_months: chosen.commitment_months,
-    after_commitment_price_minor: chosen.term === 'ANNUAL_COMMIT' ? (billingTermOf(content, 'MONTHLY')?.list_price_minor ?? null) : null,
-  };
-}
-
-/**
- * Sign Monthly and Annual-Commitment Pricing v1.0 — the commitment (months) a subscription row is held to:
- * a monthly store row none (M-A12 A1-1); a row sold on a term its term's commitment; a legacy row (no term)
- * its pinned version's plan commitment, as before.
- */
-export function subscriptionCommitmentMonths(row: { term?: string | null; store_interval?: string | null }, content: Pick<PlanVersionContent, 'plan' | 'terms'>): number | null {
-  if (row.store_interval === 'MONTH') return null;
-  if (row.term === 'MONTHLY' || row.term === 'ANNUAL_COMMIT') return billingTermOf(content, row.term)?.commitment_months ?? null;
-  return content.plan.commitment_months;
-}
-
-/** The billing term a subscription row is on: its own, else (legacy) its version's derived default term. */
-export function subscriptionTerm(row: { term?: string | null; store_interval?: string | null }, content: Pick<PlanVersionContent, 'plan' | 'terms'>): BillingTerm | null {
-  if (row.term === 'MONTHLY' || row.term === 'ANNUAL_COMMIT') return row.term;
-  if (row.store_interval === 'MONTH') return 'MONTHLY';
-  return defaultBillingTerm(content)?.term ?? null;
-}
-
-/** The monthly price a term is billed at: its own price (a per-seat version: per seat). */
-export function subscriptionTermPrice(row: { term?: string | null; store_interval?: string | null }, content: Pick<PlanVersionContent, 'plan' | 'terms'>): number | null {
-  const term = subscriptionTerm(row, content);
-  if (row.term == null) return content.plan.list_price_minor;
-  return term === null ? null : (billingTermOf(content, term)?.list_price_minor ?? null);
-}
-
-/**
- * Q4 (PO 2026-11-15) — the switching rule between terms: MONTHLY → ANNUAL_COMMIT anytime; ANNUAL_COMMIT →
- * MONTHLY only once the current period reaches the commitment end. Null = allowed, else the refusal.
- */
-export type TermSwitchRefusal = 'term_unchanged' | 'term_not_available' | 'commitment_in_force' | 'term_switch_not_supported';
-export function termSwitchRefusal(
-  row: { term: string | null; source: string; billing_provider: string | null; commitment_end: Date | null; current_period_end: Date | null },
-  content: Pick<PlanVersionContent, 'plan' | 'terms'>,
-  target: BillingTerm,
-): TermSwitchRefusal | null {
-  // Only a Stripe-billed self-service row sold on a version with explicit terms has a term to switch
-  // (a store row is MONTHLY only; Razorpay sells the default term only).
-  if (row.source !== 'SELF_SERVICE' || row.billing_provider !== 'STRIPE' || !hasExplicitTerms(content) || (row.term !== 'MONTHLY' && row.term !== 'ANNUAL_COMMIT')) {
-    return 'term_switch_not_supported';
-  }
-  if (row.term === target) return 'term_unchanged';
-  if (billingTermOf(content, target) === null) return 'term_not_available';
-  if (row.term === 'ANNUAL_COMMIT' && row.commitment_end !== null && (row.current_period_end === null || row.current_period_end.getTime() < row.commitment_end.getTime())) {
-    return 'commitment_in_force';
-  }
-  return null;
-}
-
-/** Fail closed: only an explicit US billing country may activate. */
-export function billingCountrySupported(account_country: string | null): boolean {
-  return account_country?.trim().toUpperCase() === BILLING_COUNTRY_ALLOWED;
-}
-
-/**
- * India Billing (directive v1.0 ruling Q6) — the activation country guard of a web provider state.
- * STRIPE keeps the US `account_country` rule exactly. RAZORPAY supplies no billing address: it activates
- * only when the subscription's tenant country has a region selling its segment whose gateway is RAZORPAY
- * (`razorpayRegionOk`, resolved before the transaction; anything else, including no answer, holds).
- */
-export function webActivationCountryOk(provider: string, account_country: string | null, razorpayRegionOk: boolean | null): boolean {
-  if (provider === 'RAZORPAY') return razorpayRegionOk === true;
-  return billingCountrySupported(account_country);
-}
-
-/** India Billing — the billing segment of a tenant (or plan) kind: PERSONAL, else BUSINESS. */
-export function billingSegmentOf(kind: string | null | undefined): BillingSegment {
-  return kind === 'PERSONAL' ? 'PERSONAL' : 'BUSINESS';
-}
-
-export const STORAGE_CAPACITY_KEY = 'sign.storage_bytes';
 const OPERATOR_DISPLAY_ORDER_FLOOR = 900;
-
-export class BillingRefusedError extends Error {
-  constructor(public readonly reason: BillingRefusal, detail?: string) {
-    super(detail ?? reason);
-    this.name = 'BillingRefusedError';
-  }
-}
-
-export interface CatalogPlanView {
-  key: string;
-  name: string;
-  description: string | null;
-  tenant_kind: string | null;
-  sales_model: string;
-  status: string;
-  // The list price (display); the charge itself is the provider price.
-  price: { amount_minor: number; currency: string; interval: string | null } | null;
-  // Present only when the comparison price is substantiated (A1: no
-  // unsubstantiated discount claims).
-  reference_price: { amount_minor: number; currency: string } | null;
-  commitment_months: number | null;
-  eligibility: string | null;
-  // For a tenant-scoped catalog: whether this tenant meets the eligibility rule.
-  eligible: boolean;
-  support_tier: string | null;
-  activation_note: string | null;
-  // `available` = the capability is built and operational (A1 review: an
-  // entitlement that is not available is never advertised as delivered).
-  allowances: { allowance_key: string; included_quantity: number | null; unlimited: boolean; period: string; available: boolean }[];
-  capacities: { capacity_key: string; limit: number | null; unlimited: boolean; available: boolean }[];
-  // COMING-SOON-1 R-4 — `label` is the one display name (screens keep no names of their own).
-  features: { feature_key: string; label: string; enabled: boolean; available: boolean }[];
-  purchasable: boolean;
-  // Sign Business per-seat pricing (directive v1.0 §3.3.4) — the PUBLISHED version's price unit.
-  price_unit: PlanPriceUnit;
-  // Sign Monthly and Annual-Commitment Pricing v1.0 §3.5 — every billing term the published version sells
-  // (MONTHLY first): its own monthly price, its commitment and whether it can be bought now. A version
-  // without explicit terms shows its one derived term (the plan's price and commitment, as before). The
-  // plan-level price / commitment_months / purchasable stay the DEFAULT term (MONTHLY when sold).
-  billing_terms: CatalogTermView[];
-}
-
-export interface CatalogTermView {
-  term: BillingTerm;
-  price: { amount_minor: number; currency: string; interval: 'MONTH' };
-  commitment_months: number | null;
-  /** The term a checkout without `term` buys. */
-  default: boolean;
-  purchasable: boolean;
-  /** ANNUAL_COMMIT is sold on the web only; MONTHLY also in the apps. */
-  web_only: boolean;
-}
-
-export interface SubscriptionView {
-  plan_key: string;
-  plan_name: string;
-  source: string;
-  status: string;
-  sending: boolean;
-  started_at: Date;
-  ended_at: Date | null;
-  current_period_end: Date | null;
-  cancel_at_period_end: boolean;
-  grace_until: Date | null;
-  billing_managed: boolean;
-  // CCP-PERSONAL-ARRANGED-1 P-7 — the plan is arranged with Aramo (a governed row with an arrangement, COMP or
-  // AGREED): no price, commitment or term is derived from the plan version for it (those fields are null).
-  arranged: boolean;
-  // A1 — the commitment term and its cancellation flag (separate from the
-  // monthly invoice period), and the plan-eligibility state.
-  commitment_months: number | null;
-  // Sign Monthly and Annual-Commitment Pricing v1.0 — the billing term (a legacy row: its version's derived term).
-  term: BillingTerm | null;
-  commitment_end: Date | null;
-  cancel_requested_within_commitment: boolean;
-  eligibility_state: string | null;
-  list_price: { amount_minor: number; currency: string; interval: string | null } | null;
-  features: { feature_key: string; enabled: boolean; available: boolean }[];
-  // Post-termination export access, only when the (legal-pending) window is configured.
-  export_access_until: Date | null;
-}
-
-export interface AccountView {
-  subscription: SubscriptionView | null;
-  allowance: AllowanceReadResult;
-  storage: CapacityStatus | null;
-  billing_available: boolean;
-  // CCP-C5 — tax is a designed disabled state until Stripe Tax registration (PBD §10).
-  tax: TaxAvailability;
-  // Sign Business per-seat pricing (directive v1.0 §3.3.4) — the shown subscription's pinned price unit (null: none).
-  price_unit: PlanPriceUnit | null;
-}
-
-export interface ApplyResult {
-  outcome: 'APPLIED' | 'IGNORED';
-  detail?: string;
-  tenant_id: string | null;
-  subscription_id?: string;
-  // Set when this application opened the tenant's sending subscription: the
-  // caller grants the subscribing-owner role to this user.
-  activated_owner_user_id?: string;
-}
-
-export type WebhookResult = ApplyResult | { outcome: 'DUPLICATE'; tenant_id: null };
-
-/** CCP-A6-R (C-8, TD-A6-12) — the only tenant-facing copy of a held activation. */
-export const TENANT_ACTIVATION_PENDING_MESSAGE = 'Subscription activation pending — contact support';
-export interface TenantActivationState {
-  state: 'PENDING';
-  message: typeof TENANT_ACTIVATION_PENDING_MESSAGE;
-}
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
 const SENDING = new Set(['TRIALING', 'ACTIVE', 'PAST_DUE']);
-
-/** Provider status → Aramo lifecycle status. */
-export function mapProviderStatus(provider_status: string): { status: string; grace: boolean; ends: boolean } {
-  switch (provider_status) {
-    case 'trialing':
-      return { status: 'TRIALING', grace: false, ends: false };
-    case 'active':
-      return { status: 'ACTIVE', grace: false, ends: false };
-    case 'past_due':
-      return { status: 'PAST_DUE', grace: true, ends: false };
-    // Collection gave up, or the subscription is paused: not sending, not ended.
-    case 'unpaid':
-    case 'paused':
-      return { status: 'PAST_DUE', grace: false, ends: false };
-    case 'canceled':
-    case 'incomplete_expired':
-      return { status: 'CANCELED', grace: false, ends: true };
-    default:
-      return { status: 'INCOMPLETE', grace: false, ends: false };
-  }
-}
-
-/** SIGN_POST_TERMINATION_EXPORT_DAYS — unset until the retention policy is approved. */
-export function postTerminationExportDays(env: NodeJS.ProcessEnv = process.env): number | null {
-  const raw = env['SIGN_POST_TERMINATION_EXPORT_DAYS']?.trim();
-  if (raw === undefined || raw === '') return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 && n <= 3650 ? n : null;
-}
 
 function graceDays(): number {
   const n = Number(process.env['BILLING_PAST_DUE_GRACE_DAYS'] ?? PAST_DUE_GRACE_DAYS_DEFAULT);
@@ -667,7 +253,7 @@ export class SubscriptionLifecycleService {
    * With a tenant, eligibility and purchasability are evaluated for it.
    */
   async catalog(
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     tenant_id: string | null = null,
     tenant_kind: string | null = null,
     // India Billing §4.4 — the web gateway the tenant's region routes to (price pin and configured-check).
@@ -758,7 +344,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** The tenant's open subscription of the product, else its most recent one (for display). */
-  private async currentRow(tenant_id: string, product_key: ProductKey) {
+  private async currentRow(tenant_id: string, product_key: BillableProductKey) {
     const include = { plan: true, plan_version: true } as const;
     const open = await this.prisma.tenantSubscription.findFirst({ where: openBaseSubscription(tenant_id, product_key), include });
     if (open !== null) return open;
@@ -769,7 +355,7 @@ export class SubscriptionLifecycleService {
     });
   }
 
-  async account(tenant_id: string, product_key: ProductKey, allowance_key: string, at: Date = new Date()): Promise<AccountView> {
+  async account(tenant_id: string, product_key: BillableProductKey, allowance_key: string, at: Date = new Date()): Promise<AccountView> {
     const row = await this.currentRow(tenant_id, assertProductKey(product_key));
     const allowance = await this.allowance.getStatus(tenant_id, product_key, allowance_key, at);
     const storage = await this.capacity.status(tenant_id, product_key, STORAGE_CAPACITY_KEY);
@@ -828,7 +414,7 @@ export class SubscriptionLifecycleService {
    * adoption), else null. While it is non-null the normal upgrade offer shows again; the checkout itself is
    * admitted by the same release (releaseForCheckout). Reads only.
    */
-  async arrangedReleasePlanKey(tenant_id: string, product_key: ProductKey, at: Date = new Date()): Promise<string | null> {
+  async arrangedReleasePlanKey(tenant_id: string, product_key: BillableProductKey, at: Date = new Date()): Promise<string | null> {
     const key = assertProductKey(product_key);
     const open = await this.prisma.tenantSubscription.findFirst({
       where: openBaseSubscription(tenant_id, key),
@@ -850,7 +436,7 @@ export class SubscriptionLifecycleService {
    * an activation, never exposes the reconciliation flag, its reason or any manual-contract detail,
    * and reads only (the MANUAL subscription is never touched). Operators keep the full detail.
    */
-  async tenantActivationState(tenant_id: string, product_key: ProductKey): Promise<TenantActivationState | null> {
+  async tenantActivationState(tenant_id: string, product_key: BillableProductKey): Promise<TenantActivationState | null> {
     const held = await this.prisma.$queryRawUnsafe<Array<{ n: number }>>(
       `SELECT count(*)::int AS n
          FROM subscription."BillingReconciliationFlag" f
@@ -875,7 +461,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** The subscribing owner of the tenant's open, sending SELF_SERVICE subscription of the product. */
-  async sendingOwner(tenant_id: string, product_key: ProductKey, at: Date = new Date()): Promise<string | null> {
+  async sendingOwner(tenant_id: string, product_key: BillableProductKey, at: Date = new Date()): Promise<string | null> {
     const row = await this.prisma.tenantSubscription.findFirst({ where: { ...openBaseSubscription(tenant_id, product_key), source: 'SELF_SERVICE' } });
     if (row === null || row.activated_by === null) return null;
     return subscriptionSends(row, at) ? row.activated_by : null;
@@ -883,7 +469,7 @@ export class SubscriptionLifecycleService {
 
   async startCheckout(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     user_id: string;
     user_email: string;
     plan_key: string;
@@ -1069,7 +655,7 @@ export class SubscriptionLifecycleService {
    * the organization profile. Reuses the mapped account, else the latest
    * subscription's account; the mapping is persisted in TenantBillingAccount.
    */
-  private async ensureBillingAccount(tenant_id: string, product_key: ProductKey, profile: OrganizationBillingProfile, port: BillingProviderPort = this.billing): Promise<string> {
+  private async ensureBillingAccount(tenant_id: string, product_key: BillableProductKey, profile: OrganizationBillingProfile, port: BillingProviderPort = this.billing): Promise<string> {
     const provider = port.provider;
     const existing = await this.existingBillingAccount(tenant_id, product_key, provider);
     const account_ref = await port.upsertBillingAccount(existing, {
@@ -1088,7 +674,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** The tenant's mapped provider billing account, else its latest subscription's (null: none yet). */
-  private async existingBillingAccount(tenant_id: string, product_key: ProductKey, provider: BillingProviderKey = this.billing.provider): Promise<string | null> {
+  private async existingBillingAccount(tenant_id: string, product_key: BillableProductKey, provider: BillingProviderKey = this.billing.provider): Promise<string | null> {
     const mapped = await this.prisma.tenantBillingAccount.findUnique({ where: { tenant_id_provider: { tenant_id, provider } } });
     if (mapped !== null && mapped.provider === provider) return mapped.account_ref;
     const prior = await this.prisma.tenantSubscription.findFirst({
@@ -1098,7 +684,7 @@ export class SubscriptionLifecycleService {
     return prior?.billing_account_ref ?? null;
   }
 
-  async portal(tenant_id: string, product_key: ProductKey, return_url: string): Promise<{ url: string }> {
+  async portal(tenant_id: string, product_key: BillableProductKey, return_url: string): Promise<{ url: string }> {
     if (!this.billing.isConfigured()) throw new BillingRefusedError('BILLING_UNAVAILABLE');
     const row = await this.prisma.tenantSubscription.findFirst({
       where: { tenant_id, product_key: assertProductKey(product_key), billing_provider: this.billing.provider, billing_account_ref: { not: null } },
@@ -1120,7 +706,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** A verified provider event for the product's billing webhook. At most once per provider event id. */
-  async handleEvent(evt: VerifiedBillingEvent, product_key: ProductKey, at: Date = new Date()): Promise<WebhookResult> {
+  async handleEvent(evt: VerifiedBillingEvent, product_key: BillableProductKey, at: Date = new Date()): Promise<WebhookResult> {
     assertProductKey(product_key);
     // M-A12 — a store event names its store; every other event is the bound provider's (Stripe).
     const provider: BillingProviderKey = evt.provider ?? this.billing.provider;
@@ -1171,7 +757,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** CCP-C4 — the pending adjustment commands a verified event concerns, each re-read and applied. */
-  private async syncAdjustmentsForEvent(evt: VerifiedBillingEvent, product_key: ProductKey, at: Date, confirmation: BillingCommandConfirmation): Promise<ApplyResult[]> {
+  private async syncAdjustmentsForEvent(evt: VerifiedBillingEvent, product_key: BillableProductKey, at: Date, confirmation: BillingCommandConfirmation): Promise<ApplyResult[]> {
     if (this.adjustments === undefined || this.adjustmentLedger === undefined) return [];
     // M-A12 — store events never concern a Stripe billing adjustment.
     if (evt.provider !== undefined && evt.provider !== this.billing.provider) return [];
@@ -1197,7 +783,7 @@ export class SubscriptionLifecycleService {
    * ONE transaction under the billing lock (CommercialBillingAdjustmentLedger). Until then the
    * request stays APPLYING (pending-provider, C-23).
    */
-  async syncAdjustmentCommand(command_id: string, product_key: ProductKey, at: Date = new Date(), confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION): Promise<ApplyResult> {
+  async syncAdjustmentCommand(command_id: string, product_key: BillableProductKey, at: Date = new Date(), confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION): Promise<ApplyResult> {
     assertProductKey(product_key);
     if (this.adjustments === undefined || this.adjustmentLedger === undefined) return { outcome: 'IGNORED', detail: 'billing adjustments are not configured', tenant_id: null };
     const cmd = await this.prisma.billingProviderCommand.findUnique({ where: { id: command_id } });
@@ -1223,7 +809,7 @@ export class SubscriptionLifecycleService {
   /** Re-fetch one provider subscription and apply its current state. */
   async syncSubscription(
     subscription_ref: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     at: Date = new Date(),
     confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION,
     provider: BillingProviderKey = this.billing.provider,
@@ -1254,7 +840,7 @@ export class SubscriptionLifecycleService {
    */
   async syncCheckoutSession(
     session_ref: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     at: Date = new Date(),
     confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION,
     // India Billing §4.3 — a session of another web gateway (Razorpay) is read from its own command port.
@@ -1292,7 +878,7 @@ export class SubscriptionLifecycleService {
 
   async applyProviderState(
     state: ProviderSubscriptionState,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     at: Date = new Date(),
     confirmation: BillingCommandConfirmation = REFETCH_CONFIRMATION,
   ): Promise<ApplyResult> {
@@ -1352,7 +938,7 @@ export class SubscriptionLifecycleService {
   private async applyLocked(
     tx: Tx,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     state: ProviderSubscriptionState,
     mapped: ReturnType<typeof mapProviderStatus>,
     intent: { id: string; tenant_id: string; user_id: string; plan_id: string; status: string; plan: { key: string; product_key: string } } | null,
@@ -1422,7 +1008,7 @@ export class SubscriptionLifecycleService {
     tx: Tx,
     intent: { plan_id: string },
     state: ProviderSubscriptionState,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
   ) {
     const resolved = await this.planForPrice(tx, state.price_ref, product_key, state.provider);
     const plan_id = resolved?.plan_id ?? intent.plan_id;
@@ -1570,7 +1156,7 @@ export class SubscriptionLifecycleService {
   private async openRow(
     tx: Tx,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     intent: { id: string; user_id: string; plan_id: string; plan: { key: string }; seat_quantity?: number | null; term?: string | null },
     state: ProviderSubscriptionState,
     mapped: ReturnType<typeof mapProviderStatus>,
@@ -1749,7 +1335,7 @@ export class SubscriptionLifecycleService {
    * else null: a version pin first, else the STRIPE_PLAN_PRICES cutover fallback onto the
    * plan's current (unpinned) PUBLISHED version.
    */
-  private async planForPrice(tx: Tx, price_ref: string | null, product_key: ProductKey, provider: BillingProviderKey = this.billing.provider): Promise<PriceResolution | null> {
+  private async planForPrice(tx: Tx, price_ref: string | null, product_key: BillableProductKey, provider: BillingProviderKey = this.billing.provider): Promise<PriceResolution | null> {
     if (price_ref === null) return null;
     // M-A12 — a store product resolves through its store pins only (no env fallback).
     if (isStoreBillingProvider(provider)) return resolveStoreProductToVersion(tx, provider, price_ref, product_key);
@@ -1787,7 +1373,7 @@ export class SubscriptionLifecycleService {
    * current commitment are kept (no automatic downgrade or price change — that
    * is a commercial decision). Recovery clears it.
    */
-  async refreshEligibility(product_key: ProductKey, at: Date = new Date()): Promise<{ checked: number; lapsed: number; restored: number }> {
+  async refreshEligibility(product_key: BillableProductKey, at: Date = new Date()): Promise<{ checked: number; lapsed: number; restored: number }> {
     // CCP-A5 — the eligibility rule is a term of the subscription's PINNED version.
     const open = await this.prisma.tenantSubscription.findMany({
       where: { product_key: assertProductKey(product_key), composition_role: BASE_COMPOSITION, ended_at: null },
@@ -1813,7 +1399,7 @@ export class SubscriptionLifecycleService {
   }
 
   /** Re-fetch every open provider-linked subscription of the product (missed webhooks heal). */
-  async reconcile(product_key: ProductKey, at: Date = new Date(), limit = 200): Promise<{ checked: number; applied: number; failed: number; results: ApplyResult[] }> {
+  async reconcile(product_key: BillableProductKey, at: Date = new Date(), limit = 200): Promise<{ checked: number; applied: number; failed: number; results: ApplyResult[] }> {
     const rows = await this.prisma.tenantSubscription.findMany({
       where: { product_key: assertProductKey(product_key), ended_at: null, billing_subscription_ref: { not: null } },
       select: { billing_subscription_ref: true, billing_provider: true },
@@ -1836,21 +1422,4 @@ export class SubscriptionLifecycleService {
     }
     return tally;
   }
-}
-
-/**
- * Sign Business per-seat pricing (directive v1.0 §3.3, O-2) — the seat columns after a provider state, for
- * a per-seat version (pure; see SubscriptionLifecycleService.seatColumns).
- */
-export function seatColumnsAfterProviderState(r: {
-  current_period_end: Date | null;
-  seat_quantity: number | null;
-  seat_pending_quantity: number | null;
-  provider_quantity: number;
-  provider_period_end: Date;
-}): { seat_quantity: number; seat_pending_quantity: number | null } {
-  if (r.seat_pending_quantity === null || r.seat_quantity === null) return { seat_quantity: r.provider_quantity, seat_pending_quantity: null };
-  const rolled = r.current_period_end !== null && r.provider_period_end.getTime() > r.current_period_end.getTime();
-  if (rolled || r.provider_quantity !== r.seat_pending_quantity) return { seat_quantity: r.provider_quantity, seat_pending_quantity: null };
-  return { seat_quantity: r.seat_quantity, seat_pending_quantity: r.seat_pending_quantity };
 }

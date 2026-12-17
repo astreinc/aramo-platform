@@ -2,7 +2,7 @@ import { Controller, Get, HttpCode, HttpStatus, Inject, Optional, Param, ParseUU
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, EntitlementRepository, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import {
   FixedFormsRepository,
   TEMPLATE_AUDIT,
@@ -71,7 +71,7 @@ export class TenantFixedFormsController {
   constructor(
     private readonly repo: FixedFormsRepository,
     private readonly forms: FixedFormService,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     // The template audit seam (@Global TemplateCapabilitiesModule). Hide / Show REFUSES
     // without it (governance is audited).
     @Optional() @Inject(TEMPLATE_AUDIT) private readonly audit?: TemplateAuditPort,

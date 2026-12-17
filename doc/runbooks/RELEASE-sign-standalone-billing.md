@@ -19,7 +19,7 @@ Each of these needs separate authorization: deploying, live keys, charging cards
 - **Unlimited** is explicit: `unlimited = true` with a null quantity, never a sentinel number. Every send is still metered.
 - **"$30 original"** is stored as a reference price with `reference_price_substantiated = false`, so it is never shown. Showing it requires a governed data change after it has been substantiated.
 - **Features:** Standard plans include AI assist summary and team collaboration. Advanced analytics and custom domain are off.
-- **Entitlement ≠ availability** (A1 review): `libs/subscription/src/lib/feature-availability.ts` marks what is built. Built: E-Signs, storage, team collaboration (the shared organization workspace with role-based access). Not built: forms, templates and AI assist summary. These stay in the plan definitions but are never advertised. The catalog reports `available` for each item, and the console shows only available ones.
+- **Entitlement ≠ availability** (A1 review): `libs/commerce-contracts/src/lib/billing/feature-availability.ts` marks what is built. Built: E-Signs, storage, team collaboration (the shared organization workspace with role-based access). Not built: forms, templates and AI assist summary. These stay in the plan definitions but are never advertised. The catalog reports `available` for each item, and the console shows only available ones.
 - **Legacy plans:** `aramo-sign-business-v1` (the superseded 100/month plan seeded by an earlier revision of the M2 migration) is retired by A1 wherever it exists. It becomes non-sellable, inactive, operator-only and out of the catalog; its subscriptions are kept. An upgrade replay test proves this.
 
 ## What ships
@@ -50,7 +50,7 @@ Each of these needs separate authorization: deploying, live keys, charging cards
 
 **ats-web:** the e-signature panel shows "N sent · unlimited" on unlimited plans.
 
-**Legal drafts:** `doc/legal/aramo-sign/*.md`. All are DRAFT / LEGAL-PENDING and pinned by `libs/subscription/src/lib/legal/legal-documents.ts`.
+**Legal drafts:** `doc/legal/aramo-sign/*.md`. All are DRAFT / LEGAL-PENDING and pinned by `libs/commerce-contracts/src/lib/legal/legal-documents.ts`.
 
 ## Behaviour
 

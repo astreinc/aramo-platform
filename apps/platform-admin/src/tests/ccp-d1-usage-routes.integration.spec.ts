@@ -26,6 +26,7 @@ import { PlatformCommercialUsageController } from '../app/platform/platform-comm
 import { CCP_BUNDLES, TENANT_1, TENANT_2 } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs
 import { applyCcpD1Schema, seedUsageTenant } from '../../../../libs/subscription/src/tests/support/ccp-d1-database.js';
+import { CCP_USAGE } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -98,7 +99,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-D1 — usage 
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: UsageRollupService, useValue: usage },
+        { provide: CCP_USAGE, useValue: usage },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

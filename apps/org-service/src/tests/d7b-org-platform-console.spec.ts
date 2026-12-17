@@ -1,6 +1,8 @@
 import type { ExecutionContext } from '@nestjs/common';
 import {
   ORG_PLATFORM_CONSOLE_PATHS,
+  ORG_PLATFORM_OPERATORS_PATH,
+  ORG_PLATFORM_USERS_BATCH_PATH,
   ORG_PLATFORM_DASHBOARD_PATH,
   ORG_PLATFORM_ME_PATH,
   ORG_PLATFORM_TENANTS_PATH,
@@ -28,7 +30,7 @@ const TENANT = '01900000-0000-7000-8000-0000000000f1';
 const USER = '01900000-0000-7000-8000-0000000000f2';
 
 beforeEach(() => {
-  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN']) process.env[k] = SECRET;
+  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_COMMERCE', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN']) process.env[k] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -132,22 +134,27 @@ const GETS: readonly string[] = [
   ORG_PLATFORM_TENANT_OWNER_INVITE_PATH,
 ];
 
-describe('the operator-console routes are signed with aramo-org-s2s-v2 for caller platform only (PU-DV-1)', () => {
+describe('the operator-console routes are signed with aramo-org-s2s-v2 for caller platform (PU-DV-1; two reads also commerce, S4c)', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
 
-  it('names 14 routes, each listing platform alone', () => {
+  // COMMERCE-OWNER-1 S4c — the CCP console's services run in commerce-service: users batch and the operator roster
+  // also take commerce; every other route of the family stays platform alone.
+  const COMMERCE_TOO: readonly string[] = [ORG_PLATFORM_USERS_BATCH_PATH, ORG_PLATFORM_OPERATORS_PATH];
+  const allowed = (path: string): readonly string[] => (COMMERCE_TOO.includes(path) ? ['platform', 'commerce'] : ['platform']);
+
+  it('names 14 routes, each listing platform alone except users batch and the operator roster (platform, commerce)', () => {
     expect(ORG_PLATFORM_CONSOLE_PATHS).toHaveLength(14);
-    for (const path of ORG_PLATFORM_CONSOLE_PATHS) expect(orgS2sRouteCallers(path)).toEqual(['platform']);
+    for (const path of ORG_PLATFORM_CONSOLE_PATHS) expect(orgS2sRouteCallers(path)).toEqual(allowed(path));
   });
 
-  it.each([...ORG_PLATFORM_CONSOLE_PATHS])('%s: platform passes, every other product is 403', (path) => {
-    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign'] as const) {
+  it.each([...ORG_PLATFORM_CONSOLE_PATHS])('%s: its listed callers pass, every other product is 403', (path) => {
+    for (const caller of ['ats', 'auth', 'commerce', 'documents', 'platform', 'sign'] as const) {
       const signed = GETS.includes(path)
         ? buildOrgDirectoryGet({ baseUrl: 'http://org-service:3005', path, query: { tenant_id: TENANT }, caller, secret: SECRET, nowSec: now() })
         : buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path, body: { tenant_ids: [TENANT] }, caller, secret: SECRET, nowSec: now() });
       const r = asRequest(signed);
-      if (caller === 'platform') expect(guard.canActivate(ctx(r))).toBe(true);
+      if (allowed(path).includes(caller)) expect(guard.canActivate(ctx(r))).toBe(true);
       else expect(() => guard.canActivate(ctx(r))).toThrow(expect.objectContaining({ statusCode: 403 }));
     }
   });

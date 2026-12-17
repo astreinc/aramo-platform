@@ -1,7 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-
 import {
   type BillingAccountDetails,
   type BillingProviderCommandPort,
@@ -14,7 +13,8 @@ import {
   type ProviderSubscriptionState,
   type SeatProrationBehavior,
   type VerifiedBillingEvent,
-} from './billing-provider.port.js';
+} from '@aramo/commerce-contracts';
+
 import { razorpayWireAccountPath, razorpayWireAccountRef, razorpayWireSubscriptionAccountFields } from './razorpay-wire.js';
 
 // India Billing Regions + Razorpay (Implementation Directive v1.0 LOCKED §4.5) — Razorpay

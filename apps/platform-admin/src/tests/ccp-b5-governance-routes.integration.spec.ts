@@ -19,30 +19,18 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  CommercialApplyService,
-  CommercialAuditExportService,
-  CommercialAuditRepository,
-  CommercialChangeRequestService,
-  CommercialOperatorRepository,
-  CommercialOperatorRosterService,
-  CommercialPolicyApplyService,
-  CommercialPolicyGovernanceService,
-  CommercialPolicyRepository,
-  SubscriptionPrismaService,
-  commercialPolicyChecksum,
-} from '@aramo/subscription';
-import { fakeOrgPlatformCommands } from '@aramo/common';
+import { CommercialApplyService, CommercialAuditExportService, CommercialAuditRepository, CommercialChangeRequestService, CommercialOperatorRepository, CommercialOperatorRosterService, CommercialPolicyApplyService, CommercialPolicyGovernanceService, CommercialPolicyRepository, SubscriptionPrismaService } from '@aramo/subscription';
+import { commercialPolicyChecksum } from '@aramo/commerce-contracts';
 
-import { commercialRoleChangeCommandOf } from '../app/platform/org-platform-commands.module.js';
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 import { PlatformCommercialGovernanceController } from '../app/platform/platform-commercial-governance.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription A3/A9/B5 specs
 import { CCP_BUNDLES, POLICY_V1, applyCcpA6Schema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_APPLY, CCP_AUDIT, CCP_AUDIT_EXPORT, CCP_CHANGE_REQUESTS, CCP_POLICIES, CCP_ROSTER } from '../app/platform/commerce-ccp.module.js';
 
-import { addFakeOperator, ccpOrgDirectory, fakeCommercialRoleChange, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
+import { addFakeOperator, ccpOrgDirectory, fakeCommercialPlatformRoleSync, resetCcpOrg, revokeFakeRole } from './support/ccp-org-fake.js';
 import { newPlatformOrgFake } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -112,8 +100,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
     const audit = new CommercialAuditRepository(prisma);
     const policies = new CommercialPolicyRepository(prisma);
     const operators = new CommercialOperatorRepository(prisma, audit, policies, ccpOrgDirectory(org));
-    // D-7(b) H2 — the role-change apply is org-service's command: the production forwarding to the fake's command.
-    const roleChange = commercialRoleChangeCommandOf(fakeOrgPlatformCommands(org, fakeCommercialRoleChange(org, pg)));
+    // COMMERCE-OWNER-1 S4d — the identity side of the role change is org-service's roles/replace: over the fake.
+    const roleChange = fakeCommercialPlatformRoleSync(org);
     const changeRequests = new CommercialChangeRequestService(prisma, audit, policies, operators, undefined, undefined, undefined, roleChange);
     const keys = generateTestKeyPair();
     privatePem = keys.privatePem;
@@ -126,15 +114,17 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B5 — policy
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialAuditRepository, useValue: audit },
-        { provide: CommercialChangeRequestService, useValue: changeRequests },
-        { provide: CommercialPolicyGovernanceService, useValue: new CommercialPolicyGovernanceService(prisma, policies, audit, operators, changeRequests) },
+        { provide: CCP_AUDIT, useValue: audit },
+        { provide: CCP_CHANGE_REQUESTS, useValue: changeRequests },
+        { provide: CCP_POLICIES, useValue: new CommercialPolicyGovernanceService(prisma, policies, audit, operators, changeRequests) },
+        // COMMERCE-OWNER-1 S4c — the apply route injects the CCP_APPLY port (CcpApplyPort ⊂ CommercialApplyService; pinned in
+        // commerce-service ccp-ports.typecheck.ts); this in-process spec binds the service instance to it.
         {
-          provide: CommercialApplyService,
+          provide: CCP_APPLY,
           useValue: new CommercialApplyService(prisma, audit, operators, changeRequests, undefined, undefined, undefined, new CommercialPolicyApplyService(prisma, audit, operators, changeRequests)),
         },
-        { provide: CommercialOperatorRosterService, useValue: new CommercialOperatorRosterService(prisma, operators, policies) },
-        { provide: CommercialAuditExportService, useValue: new CommercialAuditExportService(prisma, audit, policies, operators) },
+        { provide: CCP_ROSTER, useValue: new CommercialOperatorRosterService(prisma, operators, policies) },
+        { provide: CCP_AUDIT_EXPORT, useValue: new CommercialAuditExportService(prisma, audit, policies, operators) },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

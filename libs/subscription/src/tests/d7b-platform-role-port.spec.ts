@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  CommercialOrgDirectoryUnboundError,
+  requirePlatformRoles,
+  type CommercialPlatformRoles,
+  RoleChangeApplyError,
+} from '@aramo/commerce-contracts';
 
-import { CommercialOrgDirectoryUnboundError, requirePlatformRoles, type CommercialPlatformRoles } from '../lib/commercial/commercial-org-directory.port.js';
-import { RoleChangeApplyError, grantPlatformRole, revokePlatformRole } from '../lib/commercial/commercial-role-change.js';
+import { grantPlatformRole, revokePlatformRole } from '../lib/commercial/commercial-role-change.js';
 import { runPlatformOwnerBootstrap } from '../lib/commercial/commercial-platform-owner-bootstrap.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 

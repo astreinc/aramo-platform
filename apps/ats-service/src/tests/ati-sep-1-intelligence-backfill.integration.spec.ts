@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, InMemoryCommerceService, seededGrants } from '@aramo/common';
 import { validateTalentIngestRequest } from '@aramo/intelligence-contracts';
 import {
   IntelligenceBackfillService,
@@ -107,19 +107,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ATI-SEP-1 — Tal
     recordPrisma = new TalentRecordPrismaService(url);
     await recordPrisma.$connect();
 
-    const entitlements = {
-      getCapabilities: async (t: string) =>
-        new Set(
-          (await recordPrisma.$queryRawUnsafe<Array<{ c: string }>>(`SELECT capability::text AS c FROM "entitlement"."TenantEntitlement" WHERE tenant_id = $1::uuid`, t)).map((r) => r.c),
-        ),
-      listTenantIdsWithCapability: async (c: string) =>
-        (
-          await recordPrisma.$queryRawUnsafe<Array<{ t: string }>>(
-            `SELECT tenant_id::text AS t FROM "entitlement"."TenantEntitlement" WHERE capability::text = $1 ORDER BY tenant_id`,
-            c,
-          )
-        ).map((r) => r.t),
-    };
+    const entitlements = new InMemoryCommerceService(null, undefined, seededGrants(() => url)).planAccess;
     for (const [tenant, caps] of [
       [TENANT, ['core', 'ats', 'intelligence']],
       [OTHER_TENANT, ['core', 'ats']],

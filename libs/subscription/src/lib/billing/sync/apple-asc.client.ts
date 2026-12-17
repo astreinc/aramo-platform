@@ -1,9 +1,6 @@
 import { createHash } from 'node:crypto';
 
 import { SignJWT, importPKCS8 } from 'jose';
-
-import { wirePricePointAmount } from './apple-asc-wire.js';
-import { appleTerritory, countryOfAppleTerritory } from './apple-territories.js';
 import {
   BillingSyncError,
   httpSyncError,
@@ -15,7 +12,10 @@ import {
   type SyncFetch,
   dropRefusal,
   unconfirmedDrops,
-} from './billing-sync.port.js';
+} from '@aramo/commerce-contracts';
+
+import { wirePricePointAmount } from './apple-asc-wire.js';
+import { appleTerritory, countryOfAppleTerritory } from './apple-territories.js';
 import { decimalToMinor } from './money.js';
 
 // CCP Billing Products Directive v1.0 (LOCKED) §3.2-2, BP-4 / BP-5 / BP-7 — the App Store Connect API

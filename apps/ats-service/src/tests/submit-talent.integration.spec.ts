@@ -62,18 +62,19 @@ import { ensureRtrResolved, makeDocumentReadinessGate, nullCompanyIdResolver, pu
 
 const failFlag = { fail: false };
 // Lane 2 / L2-E — the Pipeline mirror (which used insertActivityInTx) is retired, so
-// the atomicity injection re-points to `recordUsage` (the metering write that still
+// the atomicity injection re-points to `recordAtsUsage` (COMMERCE-OWNER-1 S5: the usage
+// outbox write, formerly recordUsage into metering — the write that still
 // runs mid-command, AFTER the authoritative submitted_to_client state + event write and
 // BEFORE the policy-provenance write). A failure here must still roll back EVERYTHING.
-vi.mock('@aramo/metering', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@aramo/metering')>();
+vi.mock('@aramo/usage-outbox', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@aramo/usage-outbox')>();
   return {
     ...actual,
-    recordUsage: (...args: Parameters<typeof actual.recordUsage>) => {
+    recordAtsUsage: (...args: Parameters<typeof actual.recordAtsUsage>) => {
       if (failFlag.fail) {
         throw new Error('INJECTED failure after authoritative write, mid-command');
       }
-      return actual.recordUsage(...args);
+      return actual.recordAtsUsage(...args);
     },
   };
 });
@@ -84,7 +85,8 @@ const { SubmitTalentToClientService } = await import('../submit-talent/submit-ta
 const ROOT = resolve(__dirname, '../../../..');
 const mig = (p: string): string => resolve(ROOT, p);
 const MIGRATIONS = [
-  'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
+  // COMMERCE-OWNER-1 S5 — the ATS usage outbox (formerly metering."UsageEvent").
+  'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
   'libs/requisition/prisma/migrations/20260602100000_init_requisition_model/migration.sql',
   // CSP PR-3 — the submit command now reads Requisition.bill_rate_amount (bill_rate_present fact).
   'libs/requisition/prisma/migrations/20260605123400_add_compensation_fields_to_requisition/migration.sql',
@@ -615,11 +617,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(await pipelineStatus(pipe)).toBe('qualifying');
       expect(await count('pipeline."PipelineStatusHistory"', 'pipeline_id=$1', [pipe])).toBe('0');
       expect(await count('activity."Activity"', 'subject_id=$1', [pipe])).toBe('0');
-      expect(await count('metering."UsageEvent"', "tenant_id=$1 AND event_type='pipeline.state_transition'", [t])).toBe('0');
+      expect(await count('ats_usage."UsageOutbox"', "tenant_id=$1 AND event_type='pipeline.state_transition'", [t])).toBe('0');
       // Durable authoritative side-effects, each exactly once.
       expect(await count('submittal."TalentSubmittalEvent"', 'submittal_id=$1', [sub])).toBe('1');
       expect(await count('submittal."OutboxEvent"', 'tenant_id=$1', [t])).toBe('1');
-      expect(await count('metering."UsageEvent"', "tenant_id=$1 AND event_type='submittal.state_transition'", [t])).toBe('1');
+      expect(await count('ats_usage."UsageOutbox"', "tenant_id=$1 AND event_type='submittal.state_transition'", [t])).toBe('1');
       expect(await count('submittal_policy."SubmittalConsumption"', 'requisition_id=$1', [req])).toBe('1');
       expect(await count('submittal_policy."SubmittalPolicyEvent"', 'requisition_id=$1', [req])).toBe('1');
     });
@@ -753,7 +755,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(await count('submittal."OutboxEvent"', 'tenant_id=$1', [t])).toBe('0');
       expect(await count('pipeline."PipelineStatusHistory"', 'pipeline_id=$1', [pipe])).toBe('0');
       expect(await count('activity."Activity"', 'subject_id=$1', [pipe])).toBe('0');
-      expect(await count('metering."UsageEvent"', 'tenant_id=$1', [t])).toBe('0');
+      expect(await count('ats_usage."UsageOutbox"', 'tenant_id=$1', [t])).toBe('0');
       expect(await count('submittal_policy."SubmittalConsumption"', 'requisition_id=$1', [req])).toBe('0');
       expect(await count('submittal_policy."SubmittalPolicyEvent"', 'requisition_id=$1', [req])).toBe('0');
     });

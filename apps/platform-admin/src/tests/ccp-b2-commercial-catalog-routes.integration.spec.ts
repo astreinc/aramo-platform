@@ -23,7 +23,6 @@ import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   CommercialAuditRepository,
-  BillingProductsService,
   CommercialCatalogService,
   CommercialChangeRequestService,
   CommercialOperatorRepository,
@@ -36,6 +35,7 @@ import { PlatformCommercialCatalogController } from '../app/platform/platform-co
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP specs (TD-A3-19 precedent)
 import { CCP_BUNDLES, TENANT_1, TENANT_2, applyCcpCatalogSchema } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+import { CCP_BILLING_PRODUCTS, CCP_CATALOG, CCP_CHANGE_REQUESTS } from '../app/platform/commerce-ccp.module.js';
 
 import { addFakeOperator, ccpOrgDirectory, resetCcpOrg } from './support/ccp-org-fake.js';
 import { newPlatformOrgFake } from './support/org-contract-fake.js';
@@ -158,12 +158,12 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-B2 — catalo
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialCatalogService, useValue: catalogService },
+        { provide: CCP_CATALOG, useValue: catalogService },
         // CCP Billing Products — this spec's schema is the frozen CCP-B2 migration subset (it predates the
         // store-billing and billing-product migrations), so the version read's billing part is stubbed here;
         // the billing chain runs on the full schema in libs/subscription ccp-billing-products.integration.spec.ts.
-        { provide: BillingProductsService, useValue: { status: async () => [], carryForward: async () => ({ products: [], eligible: [] }) } },
-        { provide: CommercialChangeRequestService, useValue: changeRequests },
+        { provide: CCP_BILLING_PRODUCTS, useValue: { status: async () => [], carryForward: async () => ({ products: [], eligible: [] }) } },
+        { provide: CCP_CHANGE_REQUESTS, useValue: changeRequests },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

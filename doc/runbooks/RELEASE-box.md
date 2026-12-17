@@ -834,8 +834,9 @@ creation for an invitation, the same-tenant role reconcile, the cross-tenant ref
 domain-claim actions are org-service commands (`POST /internal/org/tenants/*`, `users/create`,
 `invitations/reject-cross-tenant`, `domain-claims/*`, `roles/replace` with the `platform` policy), signed
 `aramo-org-s2s-v2` with the EXISTING key `ORG_S2S_KEY_PLATFORM` (no new key). The governed CCP role change
-(ROLE_GRANT / ROLE_REVOKE) is applied by org-service in ONE transaction
-(`POST /internal/org/commercial/role-change/apply`); the CCP bootstrap CLI calls
+(ROLE_GRANT / ROLE_REVOKE) was applied by org-service in ONE transaction (`commercial/role-change/apply`,
+retired by COMMERCE-OWNER-1 S4d: commerce-service commits the change request, then calls org `roles/replace`
+in its governed platform mode, idempotent on the change request id, with a retry worker); the CCP bootstrap CLI calls
 `POST /internal/org/commercial/platform-owner-bootstrap` and no longer touches the database. Separate PO
 authorization.
 
@@ -1069,6 +1070,203 @@ Separate PO authorization.
    and put the line removed in step 5 back from the encrypted `.env` snapshot (the previous images sign and
    verify the retired route with it). The IAM statement, if applied, can stay (unused).
 
+## ONE-TIME: COMMERCE-OWNER-1 S1 — the commerce-service container (Aramo-COMMERCE-OWNER-1-Plan-Access-And-Subscriptions-One-Owning-Service-Directive-v1_0-LOCKED)
+
+The first release containing COMMERCE-OWNER-1 adds the `commerce-service` container (:3007, `aramo-prod-commerce`):
+the future only owner of the `entitlement`, `subscription` and `metering` schemas. S1 is the skeleton: it serves no
+route yet, and every other service keeps reading these schemas exactly as before (the revokes are S6, behind their
+own owner-only gate). nginx gains the `aramo_commerce` upstream with no location (the billing routes and webhooks
+move there in S4). Separate PO authorization (deploy, keys and the login are all outside the directive's scope).
+
+1. Keys — six NEW keys, each generated SEPARATELY (`openssl rand -base64 32`; never print values; never reuse one
+   value for two keys): `COMMERCE_S2S_KEY_ATS`, `COMMERCE_S2S_KEY_SIGN`, `COMMERCE_S2S_KEY_ORG`,
+   `COMMERCE_S2S_KEY_DOCUMENTS`, `COMMERCE_S2S_KEY_PLATFORM` (commerce-service holds all five; each caller gets
+   its own in the slice where it starts calling commerce), and `ORG_S2S_KEY_COMMERCE` (org-service and
+   commerce-service, same value). Check by name only:
+   `grep -c '^COMMERCE_S2S_KEY_\(ATS\|SIGN\|ORG\|DOCUMENTS\|PLATFORM\)=.\|^ORG_S2S_KEY_COMMERCE=.' .env` → 6.
+2. Login — BEFORE any `docker compose` command on the new compose file (compose refuses to parse the file while
+   `COMMERCE_DB_USER` / `COMMERCE_DB_PASSWORD` are unset, for EVERY service):
+   - run `deploy/db-roles/aramo-domain-roles.sql` (adds the `aramo_commerce_rw` group role: full DML on
+     `entitlement`, `subscription` and `metering` only; its postcondition fails loudly otherwise) —
+     `migrate-prod.sh` re-runs it after migrations;
+   - create the login role named by `COMMERCE_DB_USER` with a URL-safe password and `GRANT aramo_commerce_rw` to it;
+   - add `COMMERCE_DB_USER` and `COMMERCE_DB_PASSWORD` to `.env`.
+     Check by name only: `grep -c '^COMMERCE_DB_USER=.\|^COMMERCE_DB_PASSWORD=.' .env` → 2.
+3. Images: `build-images.sh <sha> commerce-service org-service nginx` (STEP 5; with the rest of the release).
+4. Order: recreate `org-service` FIRST (it now refuses to start without `ORG_S2S_KEY_COMMERCE`), then start
+   `commerce-service`, then recreate `nginx` (its `depends_on` names commerce-service).
+5. Verify: `aramo-prod-commerce` is `healthy` with 0 restarts and logs
+   `aramo commerce-service starting — release revision <sha>`; org-service healthy; nginx `-t` clean; every
+   existing smoke unchanged (no route moved). The health probe's container list includes `aramo-prod-commerce`.
+6. Rollback: stop `aramo-prod-commerce`, restore the previous org-service and nginx images and the previous
+   compose file. The new `.env` lines and the login can stay (unused); the group role is harmless until S6.
+
+### COMMERCE-OWNER-1 S2 — plan access moves to commerce-service (same release as S1)
+
+From S2 every other service reads plan access ONLY through commerce-service (`/internal/commerce/`, 1 s, fail
+closed): ats-service, talent-intake-worker, sign-service, org-service, documents-service and platform-admin. The
+signup / provisioning grants (org-service, platform-admin) are commerce calls too, and org-service's
+`/internal/org/tenants/capabilities` route is retired (sign-service's API / MCP token plan check now reads commerce).
+
+1. Keys — each caller now REFUSES TO START without its own key (same value as commerce-service's):
+   ats-service and talent-intake-worker `COMMERCE_S2S_KEY_ATS`, sign-service `COMMERCE_S2S_KEY_SIGN`, org-service
+   `COMMERCE_S2S_KEY_ORG`, documents-service `COMMERCE_S2S_KEY_DOCUMENTS`, platform-admin
+   `COMMERCE_S2S_KEY_PLATFORM` (all five are already in `.env` from S1 step 1; compose passes them through).
+   `COMMERCE_SERVICE_URL` defaults to `http://commerce-service:3007`.
+2. Order — `commerce-service` must be up and `healthy` BEFORE any caller is recreated on the new image: while it
+   is down every plan-gated request is refused (503 `COMMERCE_SERVICE_UNAVAILABLE`) and every signup / provisioning
+   grant fails (the tenant is soft-disabled, as today on a grant failure). Then recreate org-service, sign-service,
+   ats-service, talent-intake-worker, documents-service and platform-admin. org-service and sign-service ship
+   together (the retired org route has no other caller).
+3. Verify: each caller healthy with 0 restarts; no `plan access unresolvable (fail closed)` lines in
+   any caller's log after a signed-in Sign request, an ATS request and a Sign API token call; commerce-service logs
+   no `refused commerce service request` line (a 403 there is a caller-list defect, a 401 a key mismatch).
+4. Rollback: as S1 step 6, plus the previous images of every caller listed in step 2 (they read the schemas
+   in-process again).
+
+### COMMERCE-OWNER-1 S3 — subscription reads and commands move to commerce-service (same release as S1)
+
+From S3 sign-service, ats-service, org-service and platform-admin reach the subscription state ONLY through
+commerce-service (same signing, 1 s, fail closed): the account view behind the Sign plan gates, the template plan,
+the Personal free subscription, allowance status / reserve / consume / release and the stale-reservation sweep
+(R-9: reserved outside the caller's transaction, then consumed or released after it; idempotent on the send key),
+storage capacity, the org seat limit (R-10, read before the tenant-row lock), billing regions, legal acceptance
+(D-4) and the in-service legal change notices.
+
+1. Keys and order — no new key; the S2 keys and the S2 order cover it (commerce-service healthy first).
+2. While commerce-service is down: a Sign send, upload or plan-gated action is refused (503
+   `COMMERCE_SERVICE_UNAVAILABLE`), a signup that records terms acceptance fails, and the ATS signature
+   availability falls back as for an unreadable allowance. Nothing is half-written: a reserve that never reached
+   commerce holds nothing, and a reserve whose consume / release did not reach it is resolved by the sweep.
+3. Verify: as S2 step 3, plus no `commerce call refused (fail closed)` line in sign-service, ats-service,
+   org-service or platform-admin after a Sign send, an upload, a Business signup and the operator's Sign account view.
+4. Rollback: as S2 step 4.
+
+### COMMERCE-OWNER-1 S4 — billing, webhooks, store flows, the 8 workers and the CCP console move to commerce-service (same release as S1)
+
+From S4 commerce-service serves `/v1/sign/billing/*` (Sign self-service billing, Stripe checkout / portal, the
+Stripe, Razorpay, App Store and Google Play webhooks, the store intent / verify / restore flows) and runs the
+commercial workers. The public paths are unchanged (nginx `location /v1/sign/billing/` → `aramo_commerce`), so no
+provider webhook URL is re-registered. sign-service's billing handler and workers are REMOVED from its image (not
+left dark): once sign-service runs the new image it answers nothing under `/v1/sign/billing/`. platform-admin keeps
+its operator routes, JWT, roles and scopes; its 19 CCP controllers call commerce-service
+(`/internal/commerce/ccp/<family>`, signed with `COMMERCE_S2S_KEY_PLATFORM`, 30 s, fail closed). The governed CCP
+role change (ROLE_GRANT / ROLE_REVOKE) is committed by commerce and then applied by org-service `roles/replace`
+(idempotent on the change request id); a change org-service could not confirm stays `role_sync` PENDING and the
+role-sync worker completes it.
+
+1. Keys: none new (`ORG_S2S_KEY_COMMERCE` and `COMMERCE_S2S_KEY_PLATFORM` are in `.env` from S1).
+2. Environment — compose now passes the billing provider settings and the worker switches to commerce-service
+   instead of sign-service / platform-admin. The NAMES and VALUES in `.env` are unchanged; nothing is copied or
+   regenerated. Moved: `STRIPE_*`, `RAZORPAY_*`, `SIGN_APPLE_IAP_*`, `SIGN_APPLE_ENVIRONMENT`,
+   `SIGN_GOOGLE_PLAY_*`, `SIGN_STRIPE_LIVE_BILLING_ENABLED`, `SIGN_RAZORPAY_BILLING_ENABLED`,
+   `SIGN_STORE_BILLING_ENABLED`, `SIGN_PERSONAL_PAID_CHECKOUT_ENABLED`, `CCP_REFUND_EXECUTION_ENABLED`,
+   `BILLING_PAST_DUE_GRACE_DAYS`, `SIGN_BILLING_RECONCILE_*`, `SIGN_BILLING_COMMANDS_*`, `SIGN_RENEWAL_NOTICE*`,
+   `CCP_ALERTS_*` / `CCP_ALERT_*`, `CCP_USAGE_ROLLUP_*`, `CCP_BILLING_SYNC_*`, `CCP_ASC_*`. New (optional):
+   `CCP_ROLE_SYNC_ENABLED` (unset = ON; `0` turns the role-sync worker off) and `CCP_ROLE_SYNC_INTERVAL_MS`
+   (default 60000). Check by name only, never values: `grep -c '^STRIPE_SECRET_KEY=.' .env` → 1 (unchanged).
+3. Migrations (STEP 3, BEFORE the new images): two subscription migrations add `CommercialRoleSync` (with its
+   guard triggers) and the `ROLE_SYNC_REFUSED` alert type. `migrate-prod.sh` re-runs
+   `deploy/db-roles/aramo-domain-roles.sql`, which grants the new table to `aramo_commerce_rw` and re-asserts its
+   postcondition.
+4. Order (STEP 6) — keeps the webhook path served throughout and the worker overlap to minutes:
+   1. `commerce-service` on the new image, `healthy` (its billing and CCP workers start);
+   2. `nginx` (from here `/v1/sign/billing/` reaches commerce-service; until now the old sign-service image still
+      answered it);
+   3. `sign-service` and `platform-admin` on the new images (their billing / commercial workers stop).
+   Between 1 and 3 the old and new workers both run: the billing command, usage roll-up, alert and billing-sync
+   services take row locks, renewal notices are guarded by their unique claim and reconcile is convergent, so the
+   overlap is safe; keep it short. A provider webhook refused in the window is retried by the provider.
+5. Verify:
+   - commerce-service logs no `refused commerce service request` line (with `SIGN_RENEWAL_NOTICES_ENABLED=1` it
+     logs `renewal notices enabled (...)` at start, and sign-service no longer does);
+   - `curl -s -o /dev/null -w '%{http_code}' -X POST https://sign.aramo.ai/v1/sign/billing/webhook/stripe` → `401`
+     (an unsigned body is refused) answered by commerce-service: its log shows the request, sign-service's does not;
+   - a signed-in Sign `GET /v1/sign/billing/account` and `GET /v1/sign/billing/plans` answer 200;
+   - the operator console's Commercial pages load (no `commerce call refused (fail closed)` in platform-admin);
+   - an operator role change (grant then revoke on a test operator) ends with `role_sync` DONE.
+6. Rollback: restore the previous sign-service, platform-admin, org-service and nginx images first (billing back on
+   sign-service; org-service with it, because the previous platform-admin applies role changes through org-service's
+   retired `commercial/role-change/apply`), then stop `aramo-prod-commerce` as S1 step 6. The two migrations are
+   ADD-only and stay; the previous code ignores `CommercialRoleSync`. A role change still PENDING at rollback is
+   completed when S4 is re-released (the previous code never reads the sync row).
+
+### COMMERCE-OWNER-1 S5 — product usage goes through outboxes to commerce-service (same release as S1)
+
+From S5 no product writes commerce's usage tables. ats-service writes each metering event to its own outbox
+`ats_usage."UsageOutbox"` in the same transaction as the domain write (13 sites); sign-service writes each metered
+Sign unit (SMS / WhatsApp links, SMS codes, ID verification; dark while `SIGN_USAGE_BILLING_ENABLED` is not `1`) to
+`sign."UsageOutbox"`. A relay in each service delivers the rows to commerce-service
+(`POST /internal/commerce/usage-events`, signed with `COMMERCE_S2S_KEY_ATS` / `COMMERCE_S2S_KEY_SIGN`, 10 s, batches
+of 100); commerce records them in `metering."UsageEvent"` (idempotent on source + event id) or the Sign usage ledger
+(idempotent on the ledger key). While commerce is unreachable the rows wait in the outbox and retry with backoff
+(30 s doubling, 1 h cap); they are never dropped.
+
+1. Keys: none new.
+2. Environment (optional, both ats-service and sign-service): `USAGE_OUTBOX_RELAY_ENABLED` (unset = ON; `0` = usage
+   waits in the outbox) and `USAGE_OUTBOX_RELAY_INTERVAL_MS` (default 10000, minimum 1000). Leave both unset.
+3. Migrations (STEP 3, BEFORE the new images): `ats_usage` schema + `UsageOutbox` (libs/usage-outbox), the
+   `sign."UsageOutbox"` table (libs/sign), and three ADD-only `metering."UsageEvent"` columns (`source`,
+   `source_event_id`, `recorded_at`, backfilled from `occurred_at`) with the unique (source, source_event_id) index.
+   `migrate-prod.sh` re-runs `deploy/db-roles/aramo-domain-roles.sql`, which grants `ats_usage` to ats only and
+   re-asserts it in the postcondition (no other login can read or write it).
+4. Order (STEP 6): `commerce-service` first (it must answer the usage route before a relay calls it), then
+   `ats-service` and `sign-service`. A relay that starts before commerce answers keeps its rows and retries.
+5. Verify:
+   - `SELECT count(*) FROM ats_usage."UsageOutbox";` stays near 0 a minute after ATS activity (rows drain);
+   - neither ats-service nor sign-service logs `usage_outbox_stuck`; a `usage_outbox_refused` line names a permanent
+     refusal (for example a Sign unit not sold) and is expected while Sign usage billing is dark;
+   - `SELECT count(*) FROM metering."UsageEvent" WHERE source = 'ats' AND recorded_at > now() - interval '1 hour';`
+     grows with ATS activity.
+6. Rollback: restore the previous ats-service and sign-service images (they write `metering."UsageEvent"` directly
+   again); rows still in the outboxes are delivered when S5 is re-released. The migrations are ADD-only and stay.
+7. Tenant reset: the CLI now also needs `COMMERCE_SERVICE_URL` and `COMMERCE_S2S_KEY_ATS` (both already in the
+   ats-service container); its retained-usage count is commerce's usage summary.
+
+### COMMERCE-OWNER-1 S6 — entitlement, subscription and metering reachable only by commerce-service (same directive, R-12 / R-13)
+
+From S6 no other service imports or reaches the commerce code or schemas: sign-service, ats-service (the API and the
+CLIs run from its image), org-service, platform-admin, auth-service and documents-service hold no in-process commerce
+module and read plans, subscriptions and usage only through commerce-service's signed routes.
+
+1. Moved operator command — the legal-change notice (Privacy Notice 1.1 E-6) now runs in the commerce-service image
+   (its evidence store is the subscription schema). Same arguments, same exit codes:
+   `docker compose -p aramo-singlebox -f docker-compose.prod.yml run --rm commerce-service node dist/apps/commerce-service/src/legal-change-notice.main.js --document <key> --version <v> --effective-date <YYYY-MM-DD> --dry-run`
+   It reads the account holders from org-service as caller `commerce` (`ORG_S2S_KEY_COMMERCE`, already set since S1)
+   and, with `--send`, mails through commerce-service's mailer (the renewal-notice settings, already set). The
+   platform-admin entry point is gone.
+2. Retired command — the one-time CCP platform-owner bootstrap (`npm run ccp:bootstrap-platform-owner`,
+   `POST /internal/org/commercial/platform-owner-bootstrap`) is removed: it already ran in production and org-service
+   no longer holds a commerce schema grant. A fresh environment that needs a first platform owner is a backlog item
+   (a commerce-hosted bootstrap), not a release step. `doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md` is
+   historical from this release.
+3. Keys and environment: none new. ats-service's startup policy-coverage check now lists the ATS tenants through
+   commerce-service (`COMMERCE_S2S_KEY_ATS`, already set); an unreachable commerce-service is logged by the check
+   and never fails the boot.
+4. Order (STEP 6): as S1 to S5 — `commerce-service` first, then the other services.
+5. The schema revoke — the LAST step of the release, after every service runs this release's images. Separate PO
+   authorization. `migrate-prod.sh` re-runs `deploy/db-roles/aramo-domain-roles.sql` after every migration run, so the
+   revoke is gated on the database setting `aramo.commerce_owner_only` (the `aramo.identity_owner_only` precedent): a
+   one-way release-order switch, not a restore path.
+   1. Preconditions: `commerce-service`, `api` (ats-service), `talent-intake-worker`, `sign-service`, `org-service`,
+      `platform-admin`, `auth-service` and `documents-service` all run this release's images (`docker compose ps`).
+      An older image that still reads `entitlement`, `subscription` or `metering` in-process fails closed after the
+      revoke.
+   2. Set the gate, as the owner, in the `aramo` database:
+      `ALTER DATABASE aramo SET aramo.commerce_owner_only = 'on';`
+   3. Re-run the role script in a NEW session: `bash deploy/migrate-prod.sh` (zero pending migrations). Its
+      `$verify$` postcondition fails the run if any role other than `aramo_commerce_rw` and its members (superusers
+      and the schema owner excepted) keeps USAGE, CREATE, a table, sequence or default privilege in `entitlement`,
+      `subscription` or `metering`, or if PUBLIC does. This includes `aramo_auth_rw` (the recon's over-grant, iii-3).
+      A failure: STOP, report.
+   4. Verify (booleans only):
+      `SELECT r, has_schema_privilege(r,'entitlement','USAGE'), has_schema_privilege(r,'subscription','USAGE'), has_schema_privilege(r,'metering','USAGE') FROM unnest(ARRAY['aramo_ats_rw','aramo_sign_rw','aramo_auth_rw','aramo_platform_rw','aramo_org_rw','aramo_documents_rw','aramo_commerce_rw']) r;`
+      → `f | f | f` for every role except `aramo_commerce_rw` (`t | t | t`). Then a sign-in, an ATS requisition list,
+      an Aramo Sign send, the operator console's CCP pages and a Sign checkout page load, and no service logs
+      `permission denied for schema entitlement` / `subscription` / `metering`.
+   5. Stop condition (no restore path): the gate stays on. A failure in 3 or 4 is a defect in the service that still
+      reads a commerce schema: STOP and report it with the log line; do not reset the gate without a new PO ruling.
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real
@@ -1076,8 +1274,9 @@ run needs its own PO approval (Track-0 §8); this section only says WHERE and HO
 
 It runs on the box, inside the running `ats-service` container, on that container's own environment:
 `DATABASE_URL` (the `aramo_ats_rw` login), `ORG_SERVICE_URL` and `ORG_S2S_KEY_ATS` (the organization read that
-proves the tenant exists, caller ats). Never from the Mac with a `DATABASE_URL`: the CLI refuses when any of the
-three is missing, naming the variable and never printing a value. The ats-service image ships the compiled CLI
+proves the tenant exists, caller ats), `COMMERCE_SERVICE_URL` and `COMMERCE_S2S_KEY_ATS` (the retained-usage count,
+COMMERCE-OWNER-1 S5). Never from the Mac with a `DATABASE_URL`: the CLI refuses when any of the
+five is missing, naming the variable and never printing a value. The ats-service image ships the compiled CLI
 at `/app/dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js` (working directory `/app`, user
 `node`); the reset batch records the image's `ARAMO_RELEASE_REVISION` as the execution commit unless `--commit`
 is given.

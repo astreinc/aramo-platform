@@ -18,9 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialAlertQueryError, CommercialAlertService } from '@aramo/subscription';
+import { CommercialAlertQueryError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialObservabilityController } from '../app/platform/platform-commercial-observability.controller.js';
+import { CCP_ALERTS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -162,7 +163,7 @@ describe('CCP-D3 — per-role authorization on the alert and metrics read routes
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialAlertService, useValue: alerts },
+        { provide: CCP_ALERTS, useValue: alerts },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

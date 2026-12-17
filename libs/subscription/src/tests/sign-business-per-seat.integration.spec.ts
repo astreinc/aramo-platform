@@ -5,8 +5,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { parsePlanVersionContent, planVersionChecksum, priceUnitOf } from '../lib/plan-version.js';
+import { parsePlanVersionContent, planVersionChecksum, priceUnitOf } from '@aramo/commerce-contracts';
 
 // Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.1 with Amendment A1 (No
 // Existing Subscribers, LOCKED) on real Postgres: the schema part (price_unit CHECK, seat columns) leaves every

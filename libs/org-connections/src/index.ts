@@ -204,6 +204,7 @@ export {
   ORG_COMMANDS_TIMEOUT_MS,
   ORG_COMMAND_UUID_RE,
   ORG_ROLES_REPLACE_CALLER_POLICY_V1,
+  ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1,
   ORG_ROLES_REPLACE_ANY_KEY,
   ORG_BILLING_REGION_LOCK_CALLER_POLICY_V1,
   orgRolesReplaceRequestProblem,
@@ -314,18 +315,6 @@ export {
   type OrgVerifiedByEmailRequestV1,
   type OrgVerifiedByEmailV1,
 } from './lib/verified-email-contract.js';
-// D-7(b) R-3 + D-4 — PO ruling 2026-12-15 (replaces SU-DV-1): the Sign API token plan check (caller sign).
-export {
-  ORG_TENANT_CAPABILITIES_PATH,
-  ORG_TENANT_CAPABILITIES,
-  isOrgTenantCapabilitiesV1,
-  buildOrgTenantCapabilitiesRequest,
-  OrgTenantCapabilitiesHttpClient,
-  OrgTenantCapabilitiesUnavailableError,
-  type OrgTenantCapabilitiesReader,
-  type OrgTenantCapabilitiesClientOptions,
-  type OrgTenantCapabilitiesV1,
-} from './lib/tenant-capabilities-contract.js';
 export {
   ORG_PRIVACY_CREATE_PATH,
   ORG_PRIVACY_TRANSITION_PATH,
@@ -448,8 +437,6 @@ export {
 // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform), incl. the CCP role-change apply
 // and platform-owner bootstrap (PO ruling H2).
 export {
-  ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH,
-  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
   ORG_TENANT_PROVISION_PATH,
   ORG_TENANT_DEACTIVATE_PATH,
   ORG_TENANT_LIFECYCLE_PATH,
@@ -467,8 +454,6 @@ export {
   ORG_TENANT_LIFECYCLE_TARGETS_V1,
   ORG_DOMAIN_CLAIM_STATES_V1,
   OrgPlatformCommandsHttpClient,
-  orgCommercialRoleChangeApplyRequestProblem,
-  orgPlatformOwnerBootstrapRequestProblem,
   orgTenantProvisionRequestProblem,
   orgTenantDeactivateRequestProblem,
   orgTenantLifecycleRequestProblem,
@@ -477,8 +462,6 @@ export {
   orgUserCreateRequestProblem,
   orgInvitationRejectCrossTenantRequestProblem,
   orgDomainCommandRequestProblem,
-  isOrgCommercialRoleChangeApplyResultV1,
-  isOrgPlatformOwnerBootstrapResultV1,
   isOrgTenantProvisionResultV1,
   isOrgTenantDeactivatedV1,
   isOrgTenantLifecycleResultV1,
@@ -489,10 +472,6 @@ export {
   type OrgPlatformCommands,
   type OrgPlatformCommandHandler,
   type OrgPlatformCommandsClientOptions,
-  type OrgCommercialRoleChangeApplyRequestV1,
-  type OrgCommercialRoleChangeApplyResultV1,
-  type OrgPlatformOwnerBootstrapRequestV1,
-  type OrgPlatformOwnerBootstrapResultV1,
   type OrgTenantProvisionRequestV1,
   type OrgTenantProvisionResultV1,
   type OrgTenantDeactivateRequestV1,

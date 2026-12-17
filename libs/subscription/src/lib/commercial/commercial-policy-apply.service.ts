@@ -1,31 +1,33 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-
-import { PrismaService } from '../prisma/prisma.service.js';
-
 import {
   ApplyFailure,
   CommercialApplyFailedError,
-  applyDeadlineGate,
   applyExpiredNow,
-  auditApplyRefusal,
   explanationOf,
   isApplyRefusal,
-  recordApplyFailure,
-  recordApplyFailureInTx,
-} from './commercial-apply-records.js';
-import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { COMMERCIAL_ACTIONS } from './commercial-change-request.js';
-import {
+  COMMERCIAL_ACTIONS,
   COMMERCIAL_CLOCK,
   type CommercialActor,
   type CommercialCallContext,
   type CommercialClock,
   CommercialChangeRequestError,
   type CommercialChangeRequestRow,
-  CommercialChangeRequestService,
-} from './commercial-change-request.service.js';
+  PolicyActivationRefusedError,
+  CommercialPolicyApplyResult,
+  COMMERCIAL_POLICY_APPLY_FAULT_HOOK,
+  CommercialPolicyApplyFaultHook,
+  POLICY_APPLY_FAILURE_CODES,
+} from '@aramo/commerce-contracts';
+
+import { PrismaService } from '../prisma/prisma.service.js';
+import { POLICY_LOCK_SQL } from '../commerce-sql.js';
+
+import { applyDeadlineGate, auditApplyRefusal, recordApplyFailure, recordApplyFailureInTx } from './commercial-apply-records.js';
+import { CommercialAuditRepository } from './commercial-audit.repository.js';
+import { CommercialChangeRequestService } from './commercial-change-request.service.js';
 import { CommercialOperatorRepository } from './commercial-operator.repository.js';
-import { POLICY_LOCK_SQL, PolicyActivationRefusedError, activatePolicyVersionInTx } from './commercial-policy-activation.js';
+import { activatePolicyVersionInTx } from './commercial-policy-activation.js';
+
 
 // CCP-B5-R (TD-B5-1, Architect APPROVED 2026-10-25) — the governed apply of an APPROVED (or
 // APPLY_FAILED, retry) POLICY_ACTIVATE on the CCP-A6 apply infrastructure. Reached through the same
@@ -54,25 +56,6 @@ import { POLICY_LOCK_SQL, PolicyActivationRefusedError, activatePolicyVersionInT
 //            which takes the same locks and always writes the failure row.
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-export interface CommercialPolicyApplyResult {
-  request: CommercialChangeRequestRow;
-  replayed: boolean;
-}
-
-/** Test seam (fault injection) for the policy activation apply. */
-export const COMMERCIAL_POLICY_APPLY_FAULT_HOOK = Symbol('COMMERCIAL_POLICY_APPLY_FAULT_HOOK');
-export type CommercialPolicyApplyFaultHook = (point: 'after_policy_write' | 'before_applied' | 'before_failure_record', ctx: { change_request_id: string }) => void | Promise<void>;
-
-/** The stable APPLY_FAILED code of each NC-5 snapshot refusal (distinct from the subscription TARGET_* codes). */
-export const POLICY_APPLY_FAILURE_CODES: Readonly<Record<string, string>> = {
-  TARGET_SNAPSHOT_MISSING: 'POLICY_TARGET_SNAPSHOT_MISSING',
-  TARGET_NOT_FOUND: 'POLICY_TARGET_NOT_FOUND',
-  TARGET_NOT_ACTIVATABLE: 'POLICY_TARGET_NOT_ACTIVATABLE',
-  TARGET_CHANGED: 'POLICY_TARGET_CHANGED',
-  TARGET_MALFORMED: 'POLICY_TARGET_MALFORMED',
-  POLICY_ACTIVE_CHANGED: 'POLICY_ACTIVE_CHANGED',
-};
 
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
 const SAVEPOINT = 'ccp_policy_apply_attempt';

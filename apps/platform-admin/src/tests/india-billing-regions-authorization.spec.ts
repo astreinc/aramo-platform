@@ -19,9 +19,9 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialBillingRegionReadService } from '@aramo/subscription';
 
 import { PlatformCommercialBillingRegionsController } from '../app/platform/platform-commercial-billing-regions.controller.js';
+import { CCP_BILLING_REGIONS } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -113,7 +113,7 @@ describe('India Billing §4.10 — GET /platform/commercial/billing-regions (rea
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: CommercialBillingRegionReadService, useValue: readMock },
+        { provide: CCP_BILLING_REGIONS, useValue: readMock },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

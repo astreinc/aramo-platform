@@ -24,6 +24,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; the guard resolves via this resolver.
 const __authzTestResolver = new ConfigurableTestResolver();
@@ -200,7 +201,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       adminJwt = await signJwt(privateKey, { sub: ADMIN, scopes: ['tenant:admin:user-manage'] });
       recruiterJwt = await signJwt(privateKey, { sub: RECRUITER, scopes: ['talent:read'] });
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

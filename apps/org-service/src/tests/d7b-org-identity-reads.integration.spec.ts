@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — ONE org-service DB-backed spec for the
 // read contracts, against real Postgres 17 with every repo migration applied, over HTTP through the STRICT
@@ -73,6 +74,7 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-s2-itest-key-documents',
   auth: 'd7b-s2-itest-key-auth',
   platform: 'd7b-s2-itest-key-platform',
+  commerce: 'd7b-s2-itest-key-commerce',
   org: 'd7b-s2-itest-org-to-ats-key',
 };
 
@@ -155,7 +157,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(new ConfigurableTestResolver())
       .compile();
@@ -234,7 +236,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     expect(page1.next_cursor).not.toBeNull();
     const all = await listAllOrgTenantUsers(dir('ats'), TENANT);
     expect(all.map((i) => i.user_id)).toEqual([OWNER, MEMBER, DISABLED]);
-    await expect(dir('sign').seats({ tenant_id: TENANT, product: 'sign' })).resolves.toEqual({ tenant_id: TENANT, product: 'sign', used: 2 });
+    await expect(dir('commerce').seats({ tenant_id: TENANT, product: 'sign' })).resolves.toEqual({ tenant_id: TENANT, product: 'sign', used: 2 });
     await expect(dir('ats').visibility({ tenant_id: TENANT, principal_id: OWNER, max_depth: 3 })).resolves.toEqual({ tenant_id: TENANT, principal_id: OWNER, report_user_ids: [MEMBER], team_ids: [] });
     await expect(dir('ats').visibility({ tenant_id: TENANT, principal_id: MEMBER, max_depth: 3 })).resolves.toMatchObject({ report_user_ids: [], team_ids: [TEAM] });
     await expect(dir('ats').teams({ tenant_id: TENANT })).resolves.toEqual({ tenant_id: TENANT, teams: [{ team_id: TEAM, name: 'Pod', is_active: true, member_user_ids: [MEMBER] }] });
@@ -242,7 +244,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     expect(me.me).toMatchObject({ user: { display_name: 'Avery Owner' }, tenant: { display_name: 'D7c Display', status: 'ACTIVE' } });
     expect(me.products.products.map((p) => p.key)).toContain('ats');
     await expect(dir('ats').me({ tenant_id: TENANT, principal_id: FOREIGN })).resolves.toMatchObject({ me: null });
-    const holders = await dir('platform').accountHolders({ audience: 'ALL', after_user_id: null, limit: 1000 });
+    const holders = await dir('commerce').accountHolders({ audience: 'ALL', after_user_id: null, limit: 1000 });
     expect(holders.items.map((h) => h.user_id)).toEqual(expect.arrayContaining([OWNER, MEMBER]));
     expect(holders.items.map((h) => h.user_id)).not.toContain(DISABLED);
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { LEGAL_DOCUMENTS } from '@aramo/commerce-contracts';
 
 import { LegalAcceptanceService } from '../lib/legal/legal-acceptance.service.js';
-import { LEGAL_DOCUMENTS } from '../lib/legal/legal-documents.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A11 §2 — a SIGNUP acceptance from the app records its
 // origin (IP, user agent) in LegalAcceptanceOrigin, in the same transaction as the

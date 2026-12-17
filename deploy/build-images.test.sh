@@ -60,7 +60,8 @@ run "CASE B valid SHA != HEAD  → exit 3, no build"  "$NOTHEAD"   3  0
 ( cd "$TMP/repo" && echo dirty > dirty.txt )
 run "CASE C dirty tree         → exit 4, no build"  "$HEAD"      4  0
 ( cd "$TMP/repo" && rm -f dirty.txt )   # restore clean
-run "CASE D HEAD + clean tree  → exit 0, 8 builds"  "$HEAD"      0  8
+# COMMERCE-OWNER-1 (LOCKED) S1 — commerce-service is the ninth image (8 app images + nginx).
+run "CASE D HEAD + clean tree  → exit 0, 9 builds"  "$HEAD"      0  9
 
 # Sign Turnstile site key → nginx build arg (env file in the repo root is untracked
 # and git-ignored there, so it must not dirty the tree: use ARAMO_ENV_FILE outside).

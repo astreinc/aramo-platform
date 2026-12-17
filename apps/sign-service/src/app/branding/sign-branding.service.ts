@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional, Inject } from '@nestjs/common';
 import {
   SignBrandingRepository,
   signBaseUrl,
@@ -7,7 +7,8 @@ import {
   type SignBrandingPort,
   type StoredBranding,
 } from '@aramo/sign';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
+import { SIGN_PRODUCT_KEY, COMMERCE_ACCOUNTS, type CommerceAccounts } from '@aramo/commerce-contracts';
 
 import { SIGN_BRANDING_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';
 
@@ -53,7 +54,7 @@ export class SignBrandingService implements SignBrandingPort {
     // Optional so narrow compositions keep working; absent ⇒ the production registry.
     @Optional() private readonly gate?: SignFeatureGate,
     // Absent ⇒ no tenant is entitled (branding never applies).
-    @Optional() private readonly lifecycle?: SubscriptionLifecycleService,
+    @Optional() @Inject(COMMERCE_ACCOUNTS) private readonly lifecycle?: CommerceAccounts,
   ) {}
 
   /** Launch availability of `sign.branding` (no database read). */

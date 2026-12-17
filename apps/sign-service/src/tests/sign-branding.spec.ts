@@ -1,6 +1,6 @@
 import { AramoError } from '@aramo/common';
 import { withNoTrackLinks } from '@aramo/mailer';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import { SigningSessionInvalidError, type SigningNotification } from '@aramo/sign';
 import { describe, expect, it, vi } from 'vitest';
 

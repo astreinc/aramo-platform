@@ -1,9 +1,10 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { CommercialSubscriptionReadService, type WorkbenchSubscription } from '@aramo/subscription';
+import { type WorkbenchSubscription } from '@aramo/commerce-contracts';
+import { type CcpSubscriptionsPort } from '@aramo/commerce-contracts';
 
 import type {
   CommercialSubscriptionSummaryDto,
@@ -11,6 +12,7 @@ import type {
   CommercialTenantOverviewResponseDto,
 } from './dto/commercial-subscriptions.dto.js';
 import { CommercialSubscriptionsQueryDto } from './dto/commercial-subscriptions.dto.js';
+import { CCP_SUBSCRIPTIONS } from './commerce-ccp.module.js';
 
 // CCP-B3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B3; pre-execution record C-1) —
 // the READ-ONLY reads behind the Subscriptions workbench and the tenant Commercial tab. No money:
@@ -31,7 +33,7 @@ import { CommercialSubscriptionsQueryDto } from './dto/commercial-subscriptions.
 @Controller('platform/commercial')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialSubscriptionsController {
-  constructor(private readonly reads: CommercialSubscriptionReadService) {}
+  constructor(@Inject(CCP_SUBSCRIPTIONS) private readonly reads: CcpSubscriptionsPort) {}
 
   @Get('subscriptions')
   @RequireScopes('platform:subscription:read')

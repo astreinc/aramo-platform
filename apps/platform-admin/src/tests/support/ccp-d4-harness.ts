@@ -11,20 +11,15 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { ARAMO_POSTGRES_TEST_IMAGE, type InMemoryOrgService } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import {
-  BILLING_PROVIDER_READ_PORT,
-  COMMERCIAL_CLOCK,
-  type BillingProviderReadPort,
-  type ProviderInvoiceState,
-  type ProviderPortalConfigurationState,
-  type ProviderSubscriptionState,
-} from '@aramo/subscription';
+import { BILLING_PROVIDER_READ_PORT, COMMERCIAL_CLOCK, type BillingProviderReadPort, type ProviderInvoiceState, type ProviderPortalConfigurationState, type ProviderSubscriptionState } from '@aramo/commerce-contracts';
 
 import { AppModule } from '../../app/app.module.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
 import { PLATFORM_TENANT, applyCcpA6Schema } from '../../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import { commerceOwnerOrgOverrides, startCommerceOwner } from '../../../../commerce-service/src/testing/commerce-owner.js';
 
-import { addFakeOperator, fakeCommercialRoleChange, seedCcpOrg } from './ccp-org-fake.js';
+import { addFakeOperator, seedCcpOrg } from './ccp-org-fake.js';
 import { newPlatformOrgFake, withPlatformOrgFake } from './org-contract-fake.js';
 
 // CCP-D4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D4) — ONE shared harness for the
@@ -38,9 +33,9 @@ import { newPlatformOrgFake, withPlatformOrgFake } from './org-contract-fake.js'
 // catalog and the operators (support/ccp-org-fake.ts). The real JwtAuthGuard resolves each principal's
 // scopes through EFFECTIVE_AUTHORIZATION_RESOLVER (the fake's R-1 RBAC over the seeded roles), the real
 // RolesGuard and tier tripwire run, and the real services decide every refusal. Each principal is an
-// attested (D9, a subscription row) operator in the platform sentinel tenant. The governed role-change
-// apply runs through the production forwarding (COMMERCIAL_ROLE_CHANGE_COMMAND → ORG_PLATFORM_COMMANDS)
-// to the fake's command (ccp-org-fake.ts fakeCommercialRoleChange).
+// attested (D9, a subscription row) operator in the platform sentinel tenant. (The governed role change is
+// commerce-service's since COMMERCE-OWNER-1 S4c/S4d; its CCP ports reach commerce — the S7 shared commerce
+// adapter binds them for this harness.)
 //
 // Two test seams only:
 //   - COMMERCIAL_CLOCK (the services' @Optional clock token) from a @Global test module, so the
@@ -202,11 +197,12 @@ export async function startD4(): Promise<D4Harness> {
   // D-7(b) (LOCKED) R-1 / R-3 / R-4 + H2 — no org-service in this harness: the authorization resolver, the console
   // reads (and through them COMMERCIAL_ORG_DIRECTORY), the organization commands and the governed role-change apply
   // all go to the ONE contract fake.
-  const builder = withPlatformOrgFake(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), org, { commercial: fakeCommercialRoleChange(org, pg) });
-  const module: TestingModule = await builder
-    .overrideProvider(BILLING_PROVIDER_READ_PORT)
-    .useValue(reader)
-    .compile();
+  // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the console's CCP ports and plan reads reach the REAL commerce-service,
+  // in-process on this database (startCommerceOwner): the test clock and the provider read port bind there, where the
+  // services that read them now run; commerce's own org reads go to the same contract fake.
+  const owner = await startCommerceOwner({ imports: [D4ClockModule], overrides: [...commerceOwnerOrgOverrides(org), [BILLING_PROVIDER_READ_PORT, reader]] });
+  const builder = withPlatformOrgFake(Test.createTestingModule({ imports: [D4ClockModule, AppModule] }), org, { commerce: false });
+  const module: TestingModule = await builder.compile();
   const app = module.createNestApplication<NestExpressApplication>({ logger: ['error'] });
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -274,6 +270,7 @@ export async function startD4(): Promise<D4Harness> {
     get: (alias, path) => call(alias, 'GET', path),
     async stop() {
       await app.close();
+      await owner.close();
       await pg.end();
       await container.stop();
       for (const [k, v] of Object.entries(savedEnv)) {

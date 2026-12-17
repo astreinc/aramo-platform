@@ -32,8 +32,9 @@ const { regex, like, integer } = MatchersV3;
 // contracts instead of writing the identity schema.
 //
 // Consumers (each joins the caller's existing aramo-org-service pact file):
-//   sign-service  roles/replace (the subscribing-owner activation), sign-custom-roles (read, create),
-//                 tenants/billing-region/lock (the Sign checkout's organization billing profile)
+//   sign-service  sign-custom-roles (read, create)
+//   commerce-service  roles/replace (the subscribing-owner activation), tenants/billing-region/lock (the Sign
+//                 checkout's organization billing profile) — COMMERCE-OWNER-1 S4a moved both to commerce
 //   ats-service   audit-events (the widened per-caller allowlist: a contact soft delete)
 // Provider: aramo-org-service (apps/org-service command controllers behind OrgS2sRequestGuard; verified by
 // pact/provider/src/verify-org.ts, which registers the returned shapes).
@@ -58,9 +59,12 @@ export const ORG_COMMANDS_PACT_IDS = {
 const IDS = ORG_COMMANDS_PACT_IDS;
 
 const PACT_DIR = resolve(__dirname, '../../../pacts');
-const pacts: Record<'ats' | 'sign', PactV4> = {
+const pacts: Record<'ats' | 'sign' | 'commerce', PactV4> = {
   ats: new PactV4({ consumer: 'ats-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
   sign: new PactV4({ consumer: 'sign-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
+  // COMMERCE-OWNER-1 S4a/S7 — the subscribing-owner activation and the checkout's billing-region lock are
+  // commerce-service's (org's route table admits caller `commerce` only for these two commands).
+  commerce: new PactV4({ consumer: 'commerce-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
 };
 
 function signedHeaders(headers: Record<string, string>, caller: OrgS2sProductCaller, json: boolean) {
@@ -76,42 +80,13 @@ function signClient(mockUrl: string): OrgIdentityCommandsHttpClient {
   return new OrgIdentityCommandsHttpClient({ caller: 'sign', env: { ORG_SERVICE_URL: mockUrl, ORG_S2S_KEY_SIGN: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
 }
 
+function commerceClient(mockUrl: string): OrgIdentityCommandsHttpClient {
+  return new OrgIdentityCommandsHttpClient({ caller: 'commerce', env: { ORG_SERVICE_URL: mockUrl, ORG_S2S_KEY_COMMERCE: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
+}
+
 const nowSec = (): number => Math.floor(Date.now() / 1000);
 
 describe('sign-service → org command contracts (R-4)', () => {
-  it('roles/replace: the subscribing owner (a tenant admin) receives tenant_owner', async () => {
-    const request: OrgRolesReplaceRequestV1 = {
-      tenant_id: IDS.tenant,
-      user_id: IDS.admin,
-      role_keys: ['tenant_admin', 'tenant_owner'],
-      actor: { actor_type: 'system', actor_id: null },
-      request_id: 'pact-owner-activation',
-    };
-    const signed = buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_ROLES_REPLACE_PATH, body: request, caller: 'sign', secret: SECRET, nowSec: nowSec() });
-    await pacts.sign
-      .addInteraction()
-      .given('a Sign organization admin who may become its owner exists')
-      .uponReceiving('a role replace from sign-service')
-      .withRequest('POST', ORG_ROLES_REPLACE_PATH, (b) => {
-        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(request) }).headers(signedHeaders(signed.headers, 'sign', true)).jsonBody(request);
-      })
-      .willRespondWith(200, (b) => {
-        b.jsonBody({
-          tenant_id: IDS.tenant,
-          user_id: IDS.admin,
-          membership_id: regex(UUID_FORMAT, '00000000-0000-7000-8000-0c0d00000011'),
-          before_role_keys: ['tenant_admin'],
-          role_keys: ['tenant_admin', 'tenant_owner'],
-          changed: true,
-        });
-      })
-      .executeTest(async (mock) => {
-        const r = await signClient(mock.url).replaceRoles(request);
-        expect(r.changed).toBe(true);
-        expect(r.role_keys).toEqual(['tenant_admin', 'tenant_owner']);
-      });
-  });
-
   it('sign-custom-roles: the roles of the organization', async () => {
     const signed = buildOrgCommandGet({ baseUrl: 'http://org-service:3005', path: ORG_SIGN_CUSTOM_ROLES_PATH, tenant_id: IDS.tenant, caller: 'sign', secret: SECRET, nowSec: nowSec() });
     await pacts.sign
@@ -167,22 +142,56 @@ describe('sign-service → org command contracts (R-4)', () => {
   });
 });
 
-describe('sign-service → POST /internal/org/tenants/billing-region/lock (R-4)', () => {
+describe('commerce-service → org command contracts (COMMERCE-OWNER-1 S4a: the Sign billing flows)', () => {
+  it('roles/replace: the subscribing owner (a tenant admin) receives tenant_owner', async () => {
+    const request: OrgRolesReplaceRequestV1 = {
+      tenant_id: IDS.tenant,
+      user_id: IDS.admin,
+      role_keys: ['tenant_admin', 'tenant_owner'],
+      actor: { actor_type: 'system', actor_id: null },
+      request_id: 'pact-owner-activation',
+    };
+    const signed = buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_ROLES_REPLACE_PATH, body: request, caller: 'commerce', secret: SECRET, nowSec: nowSec() });
+    await pacts.commerce
+      .addInteraction()
+      .given('a Sign organization admin who may become its owner exists')
+      .uponReceiving('a role replace from commerce-service')
+      .withRequest('POST', ORG_ROLES_REPLACE_PATH, (b) => {
+        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(request) }).headers(signedHeaders(signed.headers, 'commerce', true)).jsonBody(request);
+      })
+      .willRespondWith(200, (b) => {
+        b.jsonBody({
+          tenant_id: IDS.tenant,
+          user_id: IDS.admin,
+          membership_id: regex(UUID_FORMAT, '00000000-0000-7000-8000-0c0d00000011'),
+          before_role_keys: ['tenant_admin'],
+          role_keys: ['tenant_admin', 'tenant_owner'],
+          changed: true,
+        });
+      })
+      .executeTest(async (mock) => {
+        const r = await commerceClient(mock.url).replaceRoles(request);
+        expect(r.changed).toBe(true);
+        expect(r.role_keys).toEqual(['tenant_admin', 'tenant_owner']);
+      });
+  });
+
+
   it('the Sign checkout holds an organization with no hold on record to the US', async () => {
     const request: OrgBillingRegionLockRequestV1 = { tenant_id: IDS.tenant, region: 'US', request_id: 'pact-billing-region-lock' };
-    const signed = buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_TENANT_BILLING_REGION_LOCK_PATH, body: request, caller: 'sign', secret: SECRET, nowSec: nowSec() });
-    await pacts.sign
+    const signed = buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_TENANT_BILLING_REGION_LOCK_PATH, body: request, caller: 'commerce', secret: SECRET, nowSec: nowSec() });
+    await pacts.commerce
       .addInteraction()
       .given('an organization with no billing-region hold exists')
-      .uponReceiving('a billing-region lock from sign-service')
+      .uponReceiving('a billing-region lock from commerce-service')
       .withRequest('POST', ORG_TENANT_BILLING_REGION_LOCK_PATH, (b) => {
-        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(request) }).headers(signedHeaders(signed.headers, 'sign', true)).jsonBody(request);
+        b.query({ [ORG_S2S_BODY_DIGEST_PARAM]: orgS2sBodyDigest(request) }).headers(signedHeaders(signed.headers, 'commerce', true)).jsonBody(request);
       })
       .willRespondWith(200, (b) => {
         b.jsonBody({ tenant_id: IDS.tenant, region: 'US', changed: true });
       })
       .executeTest(async (mock) => {
-        expect(await signClient(mock.url).lockBillingRegion(request)).toEqual({ tenant_id: IDS.tenant, region: 'US', changed: true });
+        expect(await commerceClient(mock.url).lockBillingRegion(request)).toEqual({ tenant_id: IDS.tenant, region: 'US', changed: true });
       });
   });
 });

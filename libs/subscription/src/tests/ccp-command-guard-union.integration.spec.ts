@@ -5,15 +5,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
 import {
   BILLING_COMMAND_KINDS,
   BILLING_COMMAND_KINDS_BY_ACTION,
   BILLING_COMMAND_STATES,
   canTransitionBillingCommand,
   type BillingCommandState,
-} from '../lib/billing/billing-provider-command.js';
-import { COMMERCIAL_ACTION_TYPES } from '../lib/commercial/commercial-change-request.js';
+  COMMERCIAL_ACTION_TYPES,
+} from '@aramo/commerce-contracts';
 
 import { POLICY_V1, TENANT_1, applyCcpA6Schema } from './support/ccp-a3-database.js';
 

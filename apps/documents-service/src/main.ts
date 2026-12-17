@@ -5,6 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { resolveReleaseRevision } from '@aramo/common';
+import { assertCommerceS2sKeys } from '@aramo/commerce-contracts';
 import { assertOrgS2sKeys } from '@aramo/org-connections';
 
 import { AppModule } from './app/app.module.js';
@@ -26,6 +27,9 @@ async function bootstrap(): Promise<void> {
   // service-to-service keys this service holds (one per direction). A missing key refuses boot; an
   // unset key is never treated as "skip".
   assertOrgS2sKeys('documents-service');
+  // COMMERCE-OWNER-1 (LOCKED) S2 — this service's own commerce key (aramo-commerce-s2s-v1): plan access is a
+  // signed commerce call on every guarded request. A missing key refuses boot.
+  assertCommerceS2sKeys('documents-service');
   const port = process.env['PORT'] ?? 3006;
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   applyTrustProxy(app);

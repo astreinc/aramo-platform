@@ -1,4 +1,5 @@
 import type { ExecutionContext } from '@nestjs/common';
+import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { OrgIdentityCommandsService } from '@aramo/identity';
 import {
   ORG_ROLES_REPLACE_PATH,
@@ -35,7 +36,7 @@ const MEMBERSHIP = '01900000-0000-7000-8000-0000000000c5';
 const ROLE = '01900000-0000-7000-8000-0000000000c6';
 
 beforeEach(() => {
-  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN']) process.env[k] = SECRET;
+  for (const k of ['ORG_S2S_KEY_ATS', 'ORG_S2S_KEY_AUTH', 'ORG_S2S_KEY_DOCUMENTS', 'ORG_S2S_KEY_PLATFORM', 'ORG_S2S_KEY_SIGN', 'ORG_S2S_KEY_COMMERCE']) process.env[k] = SECRET;
 });
 afterEach(() => {
   process.env = { ...SAVED };
@@ -51,6 +52,8 @@ function asRequest(r: { url: string; method: string; headers: Record<string, str
 }
 
 const SIGN_REQ = { orgS2sVerifiedCaller: 'sign' } as never;
+// COMMERCE-OWNER-1 S4a — roles/replace (subscribing-owner activation) and the region hold moved with the Sign billing flows.
+const COMMERCE_REQ = { orgS2sVerifiedCaller: 'commerce' } as never;
 const ATS_REQ = { orgS2sVerifiedCaller: 'ats' } as never;
 
 function service(over: { roleKeys?: string[]; membership?: unknown; user?: unknown; scopes?: string[] | null; tenant?: unknown; heldRegion?: string | null } = {}) {
@@ -105,7 +108,7 @@ const replaceBody = (role_keys: string[], extra: Record<string, unknown> = {}) =
 describe('the command routes are signed with aramo-org-s2s-v2 for exactly their callers', () => {
   const guard = new OrgS2sRequestGuard();
   const now = (): number => Math.floor(Date.now() / 1000);
-  const POSTS = [ORG_TENANT_BILLING_REGION_LOCK_PATH, ORG_SIGN_CUSTOM_ROLE_CREATE_PATH, ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH, ORG_SIGN_CUSTOM_ROLE_DELETE_PATH, ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH, ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH];
+  const POSTS = [ORG_SIGN_CUSTOM_ROLE_CREATE_PATH, ORG_SIGN_CUSTOM_ROLE_UPDATE_PATH, ORG_SIGN_CUSTOM_ROLE_DELETE_PATH, ORG_SIGN_CUSTOM_ROLE_ASSIGN_PATH, ORG_SIGN_CUSTOM_ROLE_UNASSIGN_PATH];
   const GETS = [ORG_SIGN_CUSTOM_ROLES_PATH, ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH];
 
   it.each([...POSTS, ...GETS])('%s lists [sign]; sign passes (and is recorded as the verified caller), every other product is 403', (path) => {
@@ -123,11 +126,25 @@ describe('the command routes are signed with aramo-org-s2s-v2 for exactly their 
     }
   });
 
-  it('/internal/org/roles/replace lists [sign, platform] (D-7(b) S3b adds the operator invite reconcile); every other product is 403', () => {
-    expect(orgS2sRouteCallers(ORG_ROLES_REPLACE_PATH)).toEqual(['sign', 'platform']);
-    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign'] as const) {
+  // COMMERCE-OWNER-1 S4a — the region hold moved with the Sign checkout (billing profile) to commerce-service.
+  it('/internal/org/tenants/billing-region/lock lists [commerce]; commerce passes (recorded as the verified caller), every other product is 403', () => {
+    expect(orgS2sRouteCallers(ORG_TENANT_BILLING_REGION_LOCK_PATH)).toEqual(['commerce']);
+    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign', 'commerce'] as const) {
+      const r = asRequest(buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_TENANT_BILLING_REGION_LOCK_PATH, body: replaceBody([]), caller, secret: SECRET, nowSec: now() }));
+      if (caller === 'commerce') {
+        expect(guard.canActivate(ctx(r))).toBe(true);
+        expect(r['orgS2sVerifiedCaller']).toBe('commerce');
+      } else {
+        expect(() => guard.canActivate(ctx(r))).toThrow(expect.objectContaining({ statusCode: 403 }));
+      }
+    }
+  });
+
+  it('/internal/org/roles/replace lists [commerce, platform] (COMMERCE-OWNER-1 S4a moved the subscribing-owner activation from sign) (D-7(b) S3b adds the operator invite reconcile); every other product is 403', () => {
+    expect(orgS2sRouteCallers(ORG_ROLES_REPLACE_PATH)).toEqual(['commerce', 'platform']);
+    for (const caller of ['ats', 'auth', 'documents', 'platform', 'sign', 'commerce'] as const) {
       const r = asRequest(buildOrgCommandRequest({ baseUrl: 'http://org-service:3005', path: ORG_ROLES_REPLACE_PATH, body: replaceBody([]), caller, secret: SECRET, nowSec: now() }));
-      if (caller === 'sign' || caller === 'platform') {
+      if (caller === 'commerce' || caller === 'platform') {
         expect(guard.canActivate(ctx(r))).toBe(true);
         expect(r['orgS2sVerifiedCaller']).toBe(caller);
       } else {
@@ -140,17 +157,17 @@ describe('the command routes are signed with aramo-org-s2s-v2 for exactly their 
     const s = service();
     const ctl = new OrgRolesReplaceController(s.svc);
     const body = replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']);
-    await expect(ctl.replace({ ...body, tenant_id: OTHER_TENANT }, orgS2sBodyDigest(body), SIGN_REQ, 'r')).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
-    await expect(ctl.replace(body, undefined, SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400 });
+    await expect(ctl.replace({ ...body, tenant_id: OTHER_TENANT }, orgS2sBodyDigest(body), COMMERCE_REQ, 'r')).rejects.toMatchObject({ code: 'AUTH_REQUIRED', statusCode: 401 });
+    await expect(ctl.replace(body, undefined, COMMERCE_REQ, 'r')).rejects.toMatchObject({ statusCode: 400 });
     expect(s.identityService.replaceMembershipRoles).not.toHaveBeenCalled();
   });
 });
 
 describe('roles/replace — the verified caller\'s change policy (version 1)', () => {
-  it('sign adds tenant_owner (system authority) to a tenant_admin; the owner writes, bumps (replaceMembershipRoles) and audits', async () => {
+  it('commerce adds tenant_owner (system authority) to a tenant_admin; the owner writes, bumps (replaceMembershipRoles) and audits', async () => {
     const s = service();
     const body = replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']);
-    const r = await new OrgRolesReplaceController(s.svc).replace(body, orgS2sBodyDigest(body), SIGN_REQ, 'r');
+    const r = await new OrgRolesReplaceController(s.svc).replace(body, orgS2sBodyDigest(body), COMMERCE_REQ, 'r');
     expect(r).toEqual({
       tenant_id: TENANT,
       user_id: USER,
@@ -164,13 +181,13 @@ describe('roles/replace — the verified caller\'s change policy (version 1)', (
     );
     expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
     expect(s.audit.writeEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ event_type: 'identity.tenant_user.role_assigned', tenant_id: TENANT, subject_id: USER, actor_type: 'system', actor_id: null, event_payload: expect.objectContaining({ added_role_keys: ['tenant_owner'], source: 'sign' }) }),
+      expect.objectContaining({ event_type: 'identity.tenant_user.role_assigned', tenant_id: TENANT, subject_id: USER, actor_type: 'system', actor_id: null, event_payload: expect.objectContaining({ added_role_keys: ['tenant_owner'], source: 'commerce' }) }),
     );
   });
 
   it('nothing to change ⇒ changed:false, nothing written or audited', async () => {
     const s = service({ roleKeys: ['tenant_owner'] });
-    const r = await s.svc.replaceRoles('sign', replaceBody(['tenant_owner']) as never);
+    const r = await s.svc.replaceRoles('commerce', replaceBody(['tenant_owner']) as never);
     expect(r.changed).toBe(false);
     expect(s.identityService.replaceMembershipRoles).not.toHaveBeenCalled();
     expect(s.audit.writeEvent).not.toHaveBeenCalled();
@@ -180,9 +197,9 @@ describe('roles/replace — the verified caller\'s change policy (version 1)', (
     ['another role added', ['tenant_admin', 'sign_sender', 'sign_admin'], undefined],
     ['a role removed', ['tenant_admin'], undefined],
     ['tenant_owner to a member without organization authority', ['sign_sender', 'tenant_owner'], ['sign_sender']],
-  ])('sign may not make this change: %s ⇒ 403 (nothing written)', async (_label, keys, held) => {
+  ])('commerce may not make this change: %s ⇒ 403 (nothing written)', async (_label, keys, held) => {
     const s = service(held === undefined ? {} : { roleKeys: held });
-    await expect(s.svc.replaceRoles('sign', replaceBody(keys) as never)).rejects.toMatchObject({ statusCode: 403, code: 'INSUFFICIENT_PERMISSIONS' });
+    await expect(s.svc.replaceRoles('commerce', replaceBody(keys) as never)).rejects.toMatchObject({ statusCode: 403, code: 'INSUFFICIENT_PERMISSIONS' });
     expect(s.identityService.replaceMembershipRoles).not.toHaveBeenCalled();
   });
 
@@ -202,7 +219,7 @@ describe('roles/replace — the verified caller\'s change policy (version 1)', (
     await p.svc.replaceRoles('platform', replaceBody(['tenant_member', 'sign_sender'], { actor: { actor_type: 'user', actor_id: ACTOR } }) as never, seatLimit);
     expect(typeof (p.identityService.replaceMembershipRoles.mock.calls[0]?.[0] as { seat_guard?: unknown }).seat_guard).toBe('function');
     const q = service();
-    await q.svc.replaceRoles('sign', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never, seatLimit);
+    await q.svc.replaceRoles('commerce', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never, seatLimit);
     expect(q.identityService.replaceMembershipRoles.mock.calls[0]?.[0]).not.toHaveProperty('seat_guard');
   });
 
@@ -215,7 +232,7 @@ describe('roles/replace — the verified caller\'s change policy (version 1)', (
   it('only a member of the REQUESTED tenant: a user of another tenant, an inactive membership or user ⇒ 404', async () => {
     for (const over of [{ user: { tenant_id: OTHER_TENANT, is_active: true } }, { membership: null }, { membership: { id: MEMBERSHIP, is_active: false } }, { user: { tenant_id: TENANT, is_active: false } }]) {
       const s = service(over);
-      await expect(s.svc.replaceRoles('sign', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never)).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'membership_not_found' } } });
+      await expect(s.svc.replaceRoles('commerce', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never)).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'membership_not_found' } } });
       expect(s.identityService.replaceMembershipRoles).not.toHaveBeenCalled();
     }
   });
@@ -228,13 +245,13 @@ describe('roles/replace — the verified caller\'s change policy (version 1)', (
   ])('a malformed body (%s) ⇒ 400', async (field, patch) => {
     const s = service();
     const body = replaceBody(['tenant_owner'], patch);
-    await expect(new OrgRolesReplaceController(s.svc).replace(body, orgS2sBodyDigest(body), SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field } } });
+    await expect(new OrgRolesReplaceController(s.svc).replace(body, orgS2sBodyDigest(body), COMMERCE_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field } } });
   });
 
   it('the audit row is best-effort after the committed change (the Settings S3b seam)', async () => {
     const s = service();
     s.audit.writeEvent.mockRejectedValueOnce(new Error('ledger down'));
-    await expect(s.svc.replaceRoles('sign', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never)).resolves.toMatchObject({ changed: true });
+    await expect(s.svc.replaceRoles('commerce', replaceBody(['tenant_admin', 'sign_sender', 'tenant_owner']) as never)).resolves.toMatchObject({ changed: true });
   });
 });
 
@@ -297,34 +314,34 @@ describe('Sign custom roles — the actor\'s scopes are resolved by org-service,
 describe('tenants/billing-region/lock — the verified caller\'s region policy (version 1)', () => {
   const lockBody = (region: string, extra: Record<string, unknown> = {}) => ({ tenant_id: TENANT, region, request_id: 'req-lock', ...extra });
 
-  it('sign holds an unheld tenant to US: the hold is written, audited once, and the answer is changed', async () => {
+  it('commerce holds an unheld tenant to US: the hold is written, audited once, and the answer is changed', async () => {
     const s = service();
     const body = lockBody('US');
-    await expect(new OrgBillingRegionLockController(s.svc).lock(body, orgS2sBodyDigest(body), SIGN_REQ, 'r')).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
+    await expect(new OrgBillingRegionLockController(s.svc).lock(body, orgS2sBodyDigest(body), COMMERCE_REQ, 'r')).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
     expect(s.regions.lock).toHaveBeenCalledWith(TENANT, 'US');
     expect(s.audit.writeEvent).toHaveBeenCalledTimes(1);
     expect(s.audit.writeEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ tenant_id: TENANT, actor_type: 'system', actor_id: null, event_type: 'identity.tenant.billing_region_locked', subject_id: TENANT, event_payload: { region: 'US', source: 'sign', request_id: 'req-lock' } }),
+      expect.objectContaining({ tenant_id: TENANT, actor_type: 'system', actor_id: null, event_type: 'identity.tenant.billing_region_locked', subject_id: TENANT, event_payload: { region: 'US', source: 'commerce', request_id: 'req-lock' } }),
     );
   });
 
   it('an existing hold is kept, never moved (ruling Q10): no write, no audit, changed false', async () => {
     const s = service({ heldRegion: 'US' });
-    await expect(s.svc.lockBillingRegion('sign', lockBody('IN'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: false });
+    await expect(s.svc.lockBillingRegion('commerce', lockBody('IN'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: false });
     expect(s.regions.lock).not.toHaveBeenCalled();
     expect(s.audit.writeEvent).not.toHaveBeenCalled();
   });
 
   it('a region outside the caller\'s policy, or a caller with no policy, is 403 (nothing written)', async () => {
     const s = service();
-    await expect(s.svc.lockBillingRegion('sign', lockBody('GB'))).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'billing_region_lock_not_allowed', region: 'GB' } } });
+    await expect(s.svc.lockBillingRegion('commerce', lockBody('GB'))).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'billing_region_lock_not_allowed', region: 'GB' } } });
     await expect(s.svc.lockBillingRegion('ats', lockBody('US'))).rejects.toMatchObject({ statusCode: 403 });
     expect(s.regions.lock).not.toHaveBeenCalled();
   });
 
   it('no tenant on record is 404 tenant_not_found', async () => {
     const s = service({ tenant: null });
-    await expect(s.svc.lockBillingRegion('sign', lockBody('US'))).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'tenant_not_found' } } });
+    await expect(s.svc.lockBillingRegion('commerce', lockBody('US'))).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'tenant_not_found' } } });
     expect(s.regions.lock).not.toHaveBeenCalled();
   });
 
@@ -339,5 +356,123 @@ describe('tenants/billing-region/lock — the verified caller\'s region policy (
     const extra = lockBody('US', { profile: {} });
     await expect(c.lock(extra, orgS2sBodyDigest(extra), SIGN_REQ, 'r')).rejects.toMatchObject({ statusCode: 400, context: { details: { field: 'profile' } } });
     expect(s.regions.lock).not.toHaveBeenCalled();
+  });
+});
+
+describe('roles/replace governed platform mode — the identity side of a governed CCP role change (COMMERCE-OWNER-1 S4d, D-3 / RQ-1)', () => {
+  const PLATFORM = PLATFORM_TENANT_SENTINEL_ID;
+  const CRID = '01900000-0000-7000-8000-0000000000c9';
+  const PLATFORM_MEMBERSHIP = '01900000-0000-7000-8000-0000000000ca';
+
+  /** A fake identity transaction answering the platform-role SQL (libs/identity commercial-platform-roles.ts). */
+  function governed(over: { member?: boolean; roles?: string[]; deleteFails?: Error } = {}) {
+    let roles = [...(over.roles ?? ['commercial_ops'])];
+    const writes: string[] = [];
+    const tx = {
+      $queryRawUnsafe: vi.fn(async (sql: string, ...args: unknown[]) => {
+        if (sql.includes('FROM identity."UserTenantMembership" m JOIN identity."User"')) return over.member === false ? [] : [{ membership_id: PLATFORM_MEMBERSHIP }];
+        if (sql.includes('FROM identity."UserTenantMembershipRole" mr JOIN identity."Role" r')) return roles.map((key) => ({ key }));
+        if (sql.includes('FROM identity."Role" WHERE key = $1')) return [{ id: `role:${String(args[0])}` }];
+        if (sql.startsWith('DELETE FROM identity."UserTenantMembershipRole"')) {
+          if (over.deleteFails !== undefined) throw over.deleteFails;
+          const key = String(args[1]).slice('role:'.length);
+          roles = roles.filter((k) => k !== key);
+          writes.push(`revoke:${key}`);
+          return [{ id: 'mr-1' }];
+        }
+        throw new Error(`unexpected query ${sql}`);
+      }),
+      $executeRawUnsafe: vi.fn(async (sql: string, ...args: unknown[]) => {
+        if (sql.startsWith('INSERT INTO identity."UserTenantMembershipRole"')) {
+          const key = String(args[2]).slice('role:'.length);
+          roles.push(key);
+          writes.push(`grant:${key}`);
+        } else if (sql.startsWith('INSERT INTO identity."AuthorizationVersion"')) writes.push('bump');
+        return 1;
+      }),
+    };
+    const s = service();
+    const committed: { roles: string[] } = { roles };
+    (s.prisma as unknown as { $transaction: unknown }).$transaction = vi.fn(async (fn: (t: unknown) => Promise<unknown>) => {
+      const snapshot = [...roles];
+      try {
+        const out = await fn(tx);
+        committed.roles = roles;
+        return out;
+      } catch (e) {
+        roles = snapshot; // rolled back
+        throw e;
+      }
+    });
+    return { ...s, tx, writes, rolesNow: () => roles };
+  }
+  const body = (extra: Record<string, unknown> = {}) => ({
+    tenant_id: PLATFORM,
+    user_id: USER,
+    role_keys: ['finance_admin'],
+    expected_role_keys: [],
+    change_request_id: CRID,
+    actor: { actor_type: 'user', actor_id: ACTOR },
+    request_id: 'req-g',
+    ...extra,
+  });
+
+  it('only commerce, only the platform sentinel tenant, only the CCP-governed operator roles', async () => {
+    const g = governed();
+    await expect(g.svc.replaceRoles('platform', body() as never)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(g.svc.replaceRoles('sign', body() as never)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(g.svc.replaceRoles('commerce', body({ tenant_id: TENANT }) as never)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(g.svc.replaceRoles('commerce', body({ role_keys: ['super_admin'] }) as never)).rejects.toMatchObject({ statusCode: 403, context: { details: { reason: 'role_change_not_allowed', role_keys: ['super_admin'] } } });
+    expect(g.writes).toEqual([]);
+  });
+
+  it('a grant applies the difference against the LIVE roles in ONE transaction: the role row, the version bump, the audit row naming the change request', async () => {
+    const g = governed({ roles: ['commercial_ops'] });
+    await expect(g.svc.replaceRoles('commerce', body() as never)).resolves.toEqual({
+      tenant_id: PLATFORM,
+      user_id: USER,
+      membership_id: PLATFORM_MEMBERSHIP,
+      before_role_keys: ['commercial_ops'],
+      role_keys: ['commercial_ops', 'finance_admin'],
+      changed: true,
+    });
+    expect(g.writes).toEqual(['grant:finance_admin', 'bump']);
+    expect(g.audit.writeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ tenant_id: PLATFORM, event_type: 'identity.tenant_user.role_assigned', actor_type: 'user', actor_id: ACTOR, event_payload: expect.objectContaining({ change_request_id: CRID, added_role_keys: ['finance_admin'], source: 'commerce' }) }),
+    );
+    // A revoke is the same difference the other way.
+    const r = governed({ roles: ['commercial_ops', 'finance_admin'] });
+    await expect(r.svc.replaceRoles('commerce', body({ role_keys: [], expected_role_keys: ['finance_admin'] }) as never)).resolves.toMatchObject({ role_keys: ['commercial_ops'], changed: true });
+    expect(r.writes).toEqual(['revoke:finance_admin', 'bump']);
+  });
+
+  it('idempotent on change_request_id: a replay of an applied change finds nothing to do (changed false, nothing written, no audit)', async () => {
+    const g = governed({ roles: ['commercial_ops', 'finance_admin'] });
+    await expect(g.svc.replaceRoles('commerce', body() as never)).resolves.toMatchObject({ changed: false, role_keys: ['commercial_ops', 'finance_admin'] });
+    expect(g.writes).toEqual([]);
+    expect(g.audit.writeEvent).not.toHaveBeenCalled();
+  });
+
+  it('dry_run is the precheck: the same writes run, then the transaction is rolled back; the answer says what would change', async () => {
+    const g = governed({ roles: ['commercial_ops'] });
+    await expect(g.svc.replaceRoles('commerce', body({ dry_run: true }) as never)).resolves.toMatchObject({ changed: true, role_keys: ['commercial_ops', 'finance_admin'], dry_run: true });
+    expect(g.writes).toEqual(['grant:finance_admin', 'bump']);
+    expect(g.rolesNow()).toEqual(['commercial_ops']);
+    expect(g.audit.writeEvent).not.toHaveBeenCalled();
+  });
+
+  it('refusals: no active platform membership → 404; the last-effective-platform_owner trigger → 409 TENANT_LAST_OWNER platform_last_owner', async () => {
+    const none = governed({ member: false });
+    await expect(none.svc.replaceRoles('commerce', body() as never)).rejects.toMatchObject({ statusCode: 404, context: { details: { reason: 'membership_not_found' } } });
+    const last = governed({ roles: ['platform_owner'], deleteFails: new Error('platform_last_owner: the platform must keep at least one active platform_owner') });
+    const err = await last.svc.replaceRoles('commerce', body({ role_keys: [], expected_role_keys: ['platform_owner'] }) as never).catch((e: unknown) => e);
+    expect(err).toMatchObject({ statusCode: 409, code: 'TENANT_LAST_OWNER', context: { details: { reason: 'platform_last_owner' } } });
+    expect(last.rolesNow()).toEqual(['platform_owner']);
+  });
+
+  it('the tenant mode is unchanged: a body without change_request_id never takes the governed path', async () => {
+    const s = service({ roleKeys: ['tenant_admin'] });
+    await s.svc.replaceRoles('commerce', replaceBody(['tenant_admin', 'tenant_owner']) as never);
+    expect(s.identityService.replaceMembershipRoles).toHaveBeenCalled();
   });
 });

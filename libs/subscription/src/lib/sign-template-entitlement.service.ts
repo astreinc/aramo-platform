@@ -1,8 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import {
+  SIGN_PRODUCT_KEY,
+  openBaseSubscription,
+  type SignTemplateEntitlement,
+  subscriptionSends,
+} from '@aramo/commerce-contracts';
 
-import { subscriptionSends } from './allowance.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { SIGN_PRODUCT_KEY, openBaseSubscription } from './product-registry.js';
 
 // Aramo Sign Feature-Parity 1.1 — the PLAN side of templates in Aramo Sign
 // (Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §1.1, §5 D-1; parent Catalog v2
@@ -24,10 +28,6 @@ import { SIGN_PRODUCT_KEY, openBaseSubscription } from './product-registry.js';
 //   INCLUDED        every paid plan (Standard, Business Standard, Business Professional,
 //                   Enterprise) and the pre-catalog operator plan.
 
-export type SignTemplateEntitlement =
-  | { kind: 'NOT_SUBSCRIBED' }
-  | { kind: 'NONE'; plan_key: string; reason: 'free_plan' | 'subscription_inactive' }
-  | { kind: 'INCLUDED'; plan_key: string };
 
 @Injectable()
 export class SignTemplateEntitlementService {

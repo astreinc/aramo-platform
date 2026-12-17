@@ -1,24 +1,21 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-
-import { BillingCommandService, type BillingCommandRow } from '../billing/billing-command.service.js';
 import {
+  BASE_COMPOSITION,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+  type BillingCommandRow,
   type AdjustmentCommandParams,
   BILLING_COMMAND_UNCONFIRMED_STATES,
   type BillingCommandState,
   REFETCH_CONFIRMATION,
   adjustmentRequestOf,
   isAdjustmentCommandKind,
-} from '../billing/billing-provider-command.js';
-import { BILLING_PROVIDER_ADJUSTMENT_PORT, type BillingProviderAdjustmentPort, type ProviderPaymentPicture } from '../billing/billing-provider.port.js';
-import { SubscriptionLifecycleService } from '../billing/subscription-lifecycle.service.js';
-import { takeBillingLock } from '../billing/governed-subscription.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from '../product-registry.js';
-
-import { CommercialApplyFailedError, recordApplyFailure } from './commercial-apply-records.js';
-import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { CommercialApplyRefusedError } from './commercial-approval-eligibility.js';
-import {
+  BILLING_PROVIDER_ADJUSTMENT_PORT,
+  type BillingProviderAdjustmentPort,
+  type ProviderPaymentPicture,
+  CommercialApplyFailedError,
+  CommercialApplyRefusedError,
   ADJUSTMENT_STEP,
   BillingAdjustmentFailure,
   type BillingAdjustmentOperation,
@@ -31,21 +28,38 @@ import {
   discountCouponRef,
   refundCannotComplete,
   refundReconciliationOutcome,
-} from './commercial-billing-adjustment.js';
-import type { CommercialBillingAdjustmentRow } from './commercial-billing-adjustment.ledger.js';
-import { COMMERCIAL_ACTIONS, type C4BillingAdjustmentAction, CommercialPayloadError, isBillingAdjustmentAction, validatePayload } from './commercial-change-request.js';
-import {
+  type CommercialBillingAdjustmentRow,
+  COMMERCIAL_ACTIONS,
+  type C4BillingAdjustmentAction,
+  CommercialPayloadError,
+  isBillingAdjustmentAction,
+  validatePayload,
   COMMERCIAL_CLOCK,
   type CommercialActor,
   type CommercialCallContext,
   type CommercialClock,
   CommercialChangeRequestError,
   type CommercialChangeRequestRow,
-  CommercialChangeRequestService,
-} from './commercial-change-request.service.js';
+  RefundRemainderRefusedError,
+  refundBindingOf,
+  refundGateDetail,
+  BillingAdjustmentStatus,
+  BillingAdjustmentView,
+  BillingAdjustmentApplyResult,
+} from '@aramo/commerce-contracts';
+
+import { PrismaService } from '../prisma/prisma.service.js';
+import { takeBillingLock } from '../billing/governed-subscription.js';
+import { SubscriptionLifecycleService } from '../billing/subscription-lifecycle.service.js';
+import { BillingCommandService } from '../billing/billing-command.service.js';
+
+import { evaluateRefundExecution } from './refund-execution-gate.js';
+import { RefundRemainderGate } from './refund-remainder.gate.js';
 import { CommercialOperatorRepository } from './commercial-operator.repository.js';
-import { RefundRemainderGate, RefundRemainderRefusedError, refundBindingOf } from './refund-remainder.gate.js';
-import { evaluateRefundExecution, refundGateDetail } from './refund-execution-gate.js';
+import { CommercialChangeRequestService } from './commercial-change-request.service.js';
+import { CommercialAuditRepository } from './commercial-audit.repository.js';
+import { recordApplyFailure } from './commercial-apply-records.js';
+
 
 // CCP-C4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C4, §10; Conversion Rule C-22, C-23;
 // Charter Amendment A1-Apply-Deadline AD-2…AD-8) — the requester-only apply of an APPROVED credit,
@@ -76,32 +90,6 @@ import { evaluateRefundExecution, refundGateDetail } from './refund-execution-ga
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 const TX_OPTIONS = { timeout: 15_000, maxWait: 10_000 } as const;
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
-
-/** The adjustment as an operator reads it (pending-provider shown until the provider confirms, C-23). */
-export type BillingAdjustmentStatus =
-  | 'NOT_APPLIED' // DRAFT / PENDING_APPROVAL / APPROVED / REJECTED / EXPIRED / WITHDRAWN / APPLY_EXPIRED
-  | 'APPLY_FAILED'
-  | 'PENDING_PROVIDER' // APPLYING: the command is queued, sent or awaiting the provider-confirmed effect
-  | 'COMMAND_FAILED' // APPLYING: the command FAILED (visible; the requester's apply re-arms it)
-  | 'APPLIED' // the provider-confirmed effect is recorded
-  | 'RESOLVED_NOT_EXECUTED'; // CCP-C4-R: a REFUND proven not executed, resolved by its requester (WITHDRAWN)
-
-export interface BillingAdjustmentView {
-  request: CommercialChangeRequestRow;
-  operation: BillingAdjustmentOperation | null;
-  status: BillingAdjustmentStatus;
-  /** C-23: true while a Stripe-owned operation of this request is not provider-confirmed. */
-  pending_provider: boolean;
-  /** CCP-DG: true for a REFUND while either gate (switch, approved refund policy) refuses new execution. */
-  refund_execution_disabled: boolean;
-  commands: BillingCommandRow[];
-  adjustment: CommercialBillingAdjustmentRow | null;
-}
-
-export interface BillingAdjustmentApplyResult extends BillingAdjustmentView {
-  /** Nothing was written by this call (already APPLIED, or pending-provider with a live command). */
-  replayed: boolean;
-}
 
 @Injectable()
 export class CommercialBillingAdjustmentService {
@@ -243,7 +231,7 @@ export class CommercialBillingAdjustmentService {
     req: CommercialChangeRequestRow,
     action: C4BillingAdjustmentAction,
     tenant_id: string,
-    product_key: ProductKey,
+    product_key: BillableProductKey,
     actor: CommercialActor,
     ctx: CommercialCallContext,
     now: Date,

@@ -5,23 +5,21 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-
-import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
 import {
+  CommercialApplyRefusedError,
   CommercialApprovalRefusedError,
   type CommercialActor,
   CommercialChangeRequestError,
-  CommercialChangeRequestService,
   CommercialNotBootstrappedError,
-} from '../lib/commercial/commercial-change-request.service.js';
-import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
-import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
-import {
   PLATFORM_OWNER_BOOTSTRAP_EVENT,
   PlatformOwnerBootstrapRefusedError,
-  runPlatformOwnerBootstrap,
-} from '../lib/commercial/commercial-platform-owner-bootstrap.js';
+} from '@aramo/commerce-contracts';
+
+import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
+import { CommercialChangeRequestService } from '../lib/commercial/commercial-change-request.service.js';
+import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
+import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
+import { runPlatformOwnerBootstrap } from '../lib/commercial/commercial-platform-owner-bootstrap.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { changeRequestsWithInProcessRoleChange } from '../index.js';
 
@@ -187,6 +185,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
       'subscription."CommercialAuditEvent"': 1,
       'subscription."CommercialChangeRequest"': 0,
       'subscription."CommercialApproval"': 0,
+      'subscription."CommercialRoleSync"': 0,
     });
     // The verbatim deploy/seed-prod.sh:224 assertion is the one used above (only the fixture role id differs).
     expect(readFileSync(resolve(REPO_ROOT, 'deploy/seed-prod.sh'), 'utf8')).toContain(SEED_PROD_SUPER_ADMIN_ASSERTION.replace(/"/g, '\\"'));
@@ -261,7 +260,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
     expect(await outcome(approve(id, P, ['super_admin', 'platform_owner']))).toBe('CCP_NOT_BOOTSTRAPPED');
     const P2 = await addOperator(pg, ['platform_owner']); // the second operator (arrives through the invite)
     const out = await approve(id, P2);
-    expect(out.apply).toEqual({ applied: true, request: expect.objectContaining({ state: 'APPLIED' }), reason: null, detail: {} });
+    // COMMERCE-OWNER-1 S4d: the platform role follows the commit through the role-sync port (in-process here): DONE.
+    expect(out.apply).toEqual({ applied: true, request: expect.objectContaining({ state: 'APPLIED' }), reason: null, detail: { role_sync: 'DONE' } });
     expect(out.request.state).toBe('APPLIED');
     expect(out.request.applied_at).not.toBeNull();
     expect(await rolesOf(X)).toEqual(['finance_admin']);
@@ -276,6 +276,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A9 bootstrap 
       'COMMERCIAL_CHANGE_REQUEST_APPROVED',
       'COMMERCIAL_OPERATOR_ATTESTATION_RECORDED',
       'COMMERCIAL_CHANGE_REQUEST_APPLIED',
+      'COMMERCIAL_ROLE_SYNC_DONE',
+    ]);
+    expect((await pg.query(`SELECT role_sync_state, role_sync_attempts, role_sync_last_error FROM subscription."CommercialRoleSync" WHERE change_request_id = $1`, [id])).rows).toEqual([
+      { role_sync_state: 'DONE', role_sync_attempts: 1, role_sync_last_error: null },
     ]);
   });
 

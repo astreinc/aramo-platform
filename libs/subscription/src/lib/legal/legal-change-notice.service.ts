@@ -1,4 +1,6 @@
 import {
+  LEGAL_DOCUMENTS,
+  type LegalDocumentVersion,
   LEGAL_CHANGE_NOTICE_TEMPLATE,
   LegalChangeNoticeRefusedError,
   assertTemplateSendable,
@@ -7,13 +9,14 @@ import {
   resolveLegalChangeNotice,
   templateSha256,
   type LegalChangeNoticeTemplate,
-} from './legal-change-notice.template.js';
-import type { LegalChangeNoticeRepository, LegalNoticeRunCounts } from './legal-change-notice.repository.js';
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from './legal-documents.js';
+  type LegalNoticeRunCounts,
+} from '@aramo/commerce-contracts';
+
+import { type LegalChangeNoticeRepository } from './legal-change-notice.repository.js';
 
 // Privacy Notice 1.1 remediation E-6 — the operator-triggered account-holder notice run.
 // Nothing calls this on a schedule or at boot: only the operator command
-// (apps/platform-admin legal-change-notice.main.ts) does, in one of two modes:
+// (apps/commerce-service legal-change-notice.main.ts) does, in one of two modes:
 //
 //   DRY_RUN  enumerates the active account holders and returns COUNTS only. No email is sent and
 //            no delivery row is written (the run row with its counts is the audit record).

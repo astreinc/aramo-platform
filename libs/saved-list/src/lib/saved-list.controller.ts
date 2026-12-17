@@ -17,7 +17,7 @@ import {
   RequireSiteMatch,
   RolesGuard,
 } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import type { AddSavedListEntryRequestDto } from './dto/add-saved-list-entry-request.dto.js';
 import type { CreateSavedListRequestDto } from './dto/create-saved-list-request.dto.js';

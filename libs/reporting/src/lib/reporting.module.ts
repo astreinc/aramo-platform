@@ -5,7 +5,7 @@ import { AuthorizationModule } from '@aramo/authorization';
 import { CalendarModule } from '@aramo/calendar';
 import { CompanyModule } from '@aramo/company';
 import { ContactModule } from '@aramo/contact';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { PipelineModule } from '@aramo/pipeline';
 import {
   PlacementCapacityModule,
@@ -31,7 +31,7 @@ import { ReportingService } from './reporting.service.js';
 // Reads-only over the 8 ATS-side domains:
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //   - CompanyModule       → CompanyRepository.count
 //   - ContactModule       → ContactRepository.count
 //   - TalentRecordModule  → TalentRecordRepository.count
@@ -66,7 +66,7 @@ import { ReportingService } from './reporting.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ActivityModule,
     CalendarModule,
     CompanyModule,

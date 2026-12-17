@@ -2,13 +2,14 @@
 // INSIDE the server, in the running ats-service container (`docker compose exec ats-service node
 // dist/apps/ats-service/src/tenant-reset/tenant-reset.command.js …`), never from the Mac with a DATABASE_URL. It
 // uses the container's own environment: DATABASE_URL (the aramo_ats_rw login) and the organization read that
-// proves the tenant exists (ORG_SERVICE_URL + ORG_S2S_KEY_ATS, caller ats).
+// proves the tenant exists (ORG_SERVICE_URL + ORG_S2S_KEY_ATS, caller ats). COMMERCE-OWNER-1 (LOCKED) S5 / F-2: the
+// retained-usage PRESERVE count is commerce's usage summary (COMMERCE_SERVICE_URL + COMMERCE_S2S_KEY_ATS, caller ats).
 //
 // The check runs before any connection is opened. A missing value refuses the run with a message that names the
 // variable only — a value (a key, a password inside a URL) is never printed.
 
 /** The variables the CLI needs, in the order they are reported. */
-export const TENANT_RESET_REQUIRED_ENV = ['DATABASE_URL', 'ORG_SERVICE_URL', 'ORG_S2S_KEY_ATS'] as const;
+export const TENANT_RESET_REQUIRED_ENV = ['DATABASE_URL', 'ORG_SERVICE_URL', 'ORG_S2S_KEY_ATS', 'COMMERCE_SERVICE_URL', 'COMMERCE_S2S_KEY_ATS'] as const;
 
 /** The refusal message when one or more required variables are missing or empty; `null` when all are set. */
 export function tenantResetEnvProblem(env: Readonly<Record<string, string | undefined>>): string | null {

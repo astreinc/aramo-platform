@@ -51,7 +51,10 @@ export interface OrgEffectiveAuthorizationRequestV1 {
 }
 
 export type OrgEffectiveAuthorizationResponseV1 =
-  | { status: 'ok'; scopes: string[] }
+  // COMMERCE-OWNER-1 R-4 — `capabilities` (optional, consumer `sign` only): the tenant's plan capabilities
+  // org-service read from commerce for the esign namespace check, so sign-service's plan guard makes no
+  // second read on the same request. Omitted when that read failed (the guard then reads itself).
+  | { status: 'ok'; scopes: string[]; capabilities?: string[] }
   | { status: 'stale' }
   | { status: 'unresolvable' };
 
@@ -100,7 +103,10 @@ export function isOrgEffectiveAuthorizationResponseV1(v: unknown): v is OrgEffec
   const o = v as Record<string, unknown>;
   const keys = Object.keys(o).sort();
   if (o['status'] === 'ok') {
-    return keys.length === 2 && keys[0] === 'scopes' && keys[1] === 'status' && Array.isArray(o['scopes']) && o['scopes'].every((s) => typeof s === 'string');
+    const strings = (x: unknown): boolean => Array.isArray(x) && x.every((s) => typeof s === 'string');
+    if (!strings(o['scopes'])) return false;
+    if (keys.length === 2) return keys[0] === 'scopes' && keys[1] === 'status';
+    return keys.length === 3 && keys[0] === 'capabilities' && keys[1] === 'scopes' && keys[2] === 'status' && strings(o['capabilities']);
   }
   return keys.length === 1 && (o['status'] === 'stale' || o['status'] === 'unresolvable');
 }
@@ -199,7 +205,11 @@ export class OrgEffectiveAuthorizationHttpClient {
       return this.fail(e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'org_unreachable');
     }
     if (!isOrgEffectiveAuthorizationResponseV1(body)) return this.fail('org_malformed');
-    return body.status === 'ok' ? { status: 'ok', scopes: [...body.scopes] } : { status: body.status };
+    if (body.status !== 'ok') return { status: body.status };
+    // R-4: the plan capabilities ride along for consumer `sign` only; anything else is dropped.
+    return body.capabilities !== undefined && input.consumer_type === 'sign'
+      ? { status: 'ok', scopes: [...body.scopes], capabilities: [...body.capabilities] }
+      : { status: 'ok', scopes: [...body.scopes] };
   }
 
   private fail(reason: string): OrgEffectiveAuthorizationResponseV1 {

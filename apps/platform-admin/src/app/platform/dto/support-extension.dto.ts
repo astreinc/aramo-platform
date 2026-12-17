@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
-import { PRODUCT_KEYS } from '@aramo/subscription';
+import { BILLABLE_PRODUCT_KEYS } from '@aramo/commerce-contracts';
 
 import type { CommercialChangeApplicationDto } from './commercial-change-application.dto.js';
 import type { CommercialChangeRequestDto } from './commercial-change-request.dto.js';
@@ -11,7 +11,7 @@ import type { CommercialChangeRequestDto } from './commercial-change-request.dto
 
 export class RequestSupportExtensionDto {
   @IsUUID() tenant_id!: string;
-  @IsIn(PRODUCT_KEYS) product_key!: (typeof PRODUCT_KEYS)[number];
+  @IsIn(BILLABLE_PRODUCT_KEYS) product_key!: (typeof BILLABLE_PRODUCT_KEYS)[number];
   @IsUUID() subscription_id!: string;
   @Type(() => Number) @IsInt() @Min(1) @Max(3650) requested_days!: number;
   @IsString() @Length(1, 2000) reason!: string;
@@ -20,7 +20,7 @@ export class RequestSupportExtensionDto {
 
 export class ListSupportExtensionsQueryDto {
   @IsUUID() tenant_id!: string;
-  @IsOptional() @IsIn(PRODUCT_KEYS) product_key?: (typeof PRODUCT_KEYS)[number];
+  @IsOptional() @IsIn(BILLABLE_PRODUCT_KEYS) product_key?: (typeof BILLABLE_PRODUCT_KEYS)[number];
 }
 
 export interface SupportExtensionDto {

@@ -3,10 +3,11 @@ import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { SignIntegrationRepository, SignUserGrantRepository } from '@aramo/sign';
-// D-7(b) (LOCKED) R-3 + D-4 — PO ruling 2026-12-15 (replaces typed divergence SU-DV-1): the tenant's `sign`
-// capability comes from org-service's GET /internal/org/tenants/capabilities (caller sign, never cached, fail
-// closed: an unreadable answer refuses the call), not from an in-process read of the entitlement store.
-import { ORG_TENANT_CAPABILITIES, type OrgTenantCapabilitiesReader } from '@aramo/org-connections';
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) F-7 — the tenant's `sign` capability comes from commerce-service's
+// GET /internal/commerce/tenants/capabilities (caller sign, 1 s, never cached, fail closed: an unreadable
+// answer is 503 COMMERCE_SERVICE_UNAVAILABLE and refuses the call). It replaces the D-7(b) org-service
+// tenants/capabilities read (PO ruling 2026-12-15), retired with this slice.
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { Request, Response } from 'express';
 
 import { SIGN_API_AUDIENCE, digest } from './credentials.js';
@@ -45,7 +46,7 @@ function unauthorized(requestId: string, reason: string): AramoError {
 export class SignApiGuard implements CanActivate {
   constructor(
     private readonly repo: SignIntegrationRepository,
-    @Inject(ORG_TENANT_CAPABILITIES) private readonly plans: OrgTenantCapabilitiesReader,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly plans: CommercePlanAccess,
     private readonly gate: SignPublicApiGate,
     private readonly grants: SignUserGrantRepository,
     private readonly limiter: SignApiRateLimiter,
@@ -84,7 +85,7 @@ export class SignApiGuard implements CanActivate {
     const inst = row.installation;
     if (inst.status !== 'ACTIVE' || inst.tenant_id !== row.tenant_id) throw unauthorized(requestId, 'installation_revoked');
     if (inst.application.status !== 'ACTIVE') throw unauthorized(requestId, 'application_disabled');
-    const caps = await this.plans.capabilities(row.tenant_id, requestId);
+    const caps = await this.plans.getCapabilities(row.tenant_id);
     if (!caps.has('sign')) {
       throw new AramoError('TENANT_CAPABILITY_NOT_ENTITLED', 'Aramo Sign is not part of this organization’s plan', 403, { requestId, details: { capability: 'sign' } });
     }

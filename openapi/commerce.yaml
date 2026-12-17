@@ -1,0 +1,2998 @@
+openapi: 3.1.0
+info:
+  title: Aramo Commerce API
+  version: 0.0.0
+  description: |
+    The commerce service (COMMERCE-OWNER-1, LOCKED bddec0fe): the only owner of the entitlement,
+    subscription and metering schemas (R-1). Every other service reaches it only through these signed
+    private-network contracts (R-2), never through the schemas.
+
+    Signing — aramo-commerce-s2s-v1: base64(HMAC-SHA256(caller key, canonical string)) over
+    `aramo-commerce-s2s-v1\ncaller\nMETHOD\npath\nnormalized query\ntimestamp`, one key per caller
+    (COMMERCE_S2S_KEY_ATS / _SIGN / _ORG / _DOCUMENTS / _PLATFORM), constant-time verification within
+    ±300 s. Each route lists its callers; a caller the route does not list is refused 403 before the
+    signature is checked; an unset key is 503 COMMERCE_SERVICE_UNAVAILABLE; any other signature
+    failure is 401 AUTH_REQUIRED. nginx never proxies /internal/.
+
+    The caller side never caches, times out after 1 s (the console contracts: 30 s), never retries, and fails closed: an unset key,
+    an unreachable service, a timeout, a non-2xx or a malformed answer refuse the request
+    (503 COMMERCE_SERVICE_UNAVAILABLE).
+
+    Public routes (R-6, S4): the Aramo Sign self-service billing routes and the provider webhooks under
+    /v1/sign/billing/ (tag `billing`) — public paths unchanged, nginx routes the prefix to commerce-service.
+    They are the Sign session (senderSession / senderBearer) or provider-signed routes, not the signed
+    contracts above; moved verbatim from openapi/sign.yaml in S4e.
+tags:
+  - name: Commerce Plan Access
+    description: |
+      COMMERCE-OWNER-1 R-2 / R-3 / R-11, D-14 — a tenant's plan capabilities, the tenants holding a
+      capability, and the signup / provisioning grant. The governed revoke stays inside commerce (the
+      CCP apply transaction); no service revokes over the wire.
+  - name: Commerce Subscriptions
+    description: |
+      COMMERCE-OWNER-1 S3 — the subscription read and command contracts: the account view behind the Sign plan
+      gates, the template plan, allowance and capacity (R-9: reserve outside the caller's transaction, then
+      consume or release; idempotent on the send key or upload ref), the ATS allowance fallback, the org seat
+      limit (R-10), billing regions and legal acceptance (D-4). Dates travel as {"$date": ISO-8601}.
+  - name: Commerce Console
+    description: |
+      COMMERCE-OWNER-1 S4c (R-7, PO ruling RQ-2) — the platform console contracts: one route per CCP controller family
+      (19), caller platform only. platform-admin keeps its operator routes, JWT, roles and scopes; each controller's
+      service call travels as { op, args } and is answered { result } / { void: true }, or { error } for a typed refusal
+      the console maps (rebuilt as its own class). The caller waits up to 30 s (commands may call a billing provider),
+      never retries and fails closed. Dates, bigints and bytes travel tagged ($date, $bigint, $bytes).
+  - name: Commerce Usage
+    description: |
+      COMMERCE-OWNER-1 S5 (R-8, F-2, F-3) — the usage ingest from the product usage outboxes (ats_usage / sign
+      "UsageOutbox", delivered by each service's relay; idempotent) and the tenant-reset usage summary.
+  - name: billing
+    description: Aramo Sign self-service billing (plans, account, Stripe checkout and portal, provider webhook).
+paths:
+  /internal/commerce/tenants/capabilities:
+    get:
+      operationId: getCommerceTenantCapabilities
+      tags: [Commerce Plan Access]
+      security: []
+      summary: A tenant's plan capabilities — called by ats-service, sign-service, org-service, documents-service and platform-admin.
+      description: >
+        The tenant's granted, non-revoked, known capabilities, sorted. An unknown tenant has none (an empty
+        list, not a refusal). Never cached (Cache-Control no-store). The tenant_id travels in the signed query.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: The V1 answer. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceTenantCapabilitiesV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/capabilities/tenants:
+    get:
+      operationId: listCommerceCapabilityTenants
+      tags: [Commerce Plan Access]
+      security: []
+      summary: One page of the tenants holding a capability — called by ats-service (D-14).
+      description: >
+        Tenants holding the capability (not revoked), ascending by tenant_id, strictly after `after`, at most
+        `limit` (1..1000, default 500). `next_after` is the last tenant_id of a full page and null on the last page.
+      parameters:
+        - name: capability
+          in: query
+          required: true
+          schema: { type: string }
+        - name: after
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 500 }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: One page. Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceCapabilityTenantsPageV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/grants:
+    post:
+      operationId: grantCommerceCapabilities
+      tags: [Commerce Plan Access]
+      security: []
+      summary: The signup / provisioning grant (R-11) — called by org-service (SIGNUP) and platform-admin (PROVISIONING).
+      description: >
+        An ungoverned grant: idempotent (an active capability is left as it is, already_held) and it never
+        clears a governed revoke (withheld_revoked, the CCP-A7 resurrection guard). The body is bound to the
+        signature by the signed `body_sha256` query parameter (sha256 hex of the canonical JSON body).
+      parameters:
+        - name: body_sha256
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceGrantRequestV1'
+      responses:
+        '200':
+          description: The provenance outcome (each list sorted). Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceGrantOutcomeV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+          content:
+            application/json:
+              schema:
+                $ref: 'common.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/accounts:
+    get:
+      operationId: getCommerceAccount
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: A tenant's product account view (subscription, allowance, storage, billing availability) — called by sign-service and platform-admin.
+      description: >
+        The R-15-identical AccountView of SubscriptionLifecycleService.account; drives the Sign plan gates (custom roles, SMS, WhatsApp, correction, public API, SharePoint, payments, branding).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: allowance_key
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/accounts/billing-events:
+    get:
+      operationId: listCommerceBillingEvents
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The tenant's recent billing-provider events (operator read-only view) — called by platform-admin.
+      description: >
+        Newest first; `limit` 1..100 (default 20, clamped by the service).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, maximum: 999 }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceBillingEventsV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/sign/template-plan:
+    get:
+      operationId: getCommerceSignTemplatePlan
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The tenant's Sign template plan — called by sign-service.
+      description: >
+        SignTemplateEntitlement: kind NOT_SUBSCRIBED, NONE or INCLUDED (with its limit).
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/status:
+    get:
+      operationId: getCommerceAllowanceStatus
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: An allowance's status for the current window — called by sign-service and ats-service (the ATS allowance fallback).
+      description: >
+        AllowanceReadResult; `subscribed` false carries the unsubscribed state.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: allowance_key
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/stale:
+    get:
+      operationId: listCommerceStaleReservations
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The send keys of expired, unresolved reservations (R-9 sweep) — called by sign-service.
+      description: >
+        The caller decides each key against its own records and consumes or releases it; commerce never calls back.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: allowance_key
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceSendKeysV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/tenants/seat-limit:
+    get:
+      operationId: getCommerceSeatLimit
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The tenant's seat limit for a product — called by org-service (R-10, read before the tenant-row lock).
+      description: >
+        null when the plan sets no seat limit.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: product_key
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/CommerceBillableProductKey' }
+        - name: at
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceSeatLimitV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/billing-regions:
+    get:
+      operationId: getCommerceBillingRegion
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The billing region for a country — called by org-service.
+      description: >
+        null when the country has no region (US only by default).
+      parameters:
+        - name: country
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[A-Z]{2}$' }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded (every date is {"$date": ISO-8601}). Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceBillingRegionV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/personal/free-subscription:
+    post:
+      operationId: ensureCommerceFreePersonalSubscription
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Ensure a Personal tenant's free subscription — called by sign-service.
+      description: >
+        Idempotent; refusals are answered as ok false with a reason. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/reserve:
+    post:
+      operationId: reserveCommerceAllowance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Reserve one unit of an allowance (R-9, outside the caller's transaction) — called by sign-service.
+      description: >
+        Idempotent on send_key (the envelope or upload id). The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/consume:
+    post:
+      operationId: consumeCommerceAllowance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Consume a reservation after the caller commits (R-9) — called by sign-service.
+      description: >
+        Idempotent on send_key: CONSUMED, ALREADY or MISSING. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceConsumeResultV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/allowances/release:
+    post:
+      operationId: releaseCommerceAllowance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Release a reservation when the caller's transaction did not commit (R-9) — called by sign-service.
+      description: >
+        Idempotent on send_key. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceReleasedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/capacity/reserve:
+    post:
+      operationId: reserveCommerceCapacity
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Reserve capacity (storage) for an upload (R-9) — called by sign-service.
+      description: >
+        Idempotent on ref. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/capacity/release:
+    post:
+      operationId: releaseCommerceCapacity
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Release a capacity reservation (R-9) — called by sign-service.
+      description: >
+        Idempotent on ref. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceReleasedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-acceptances:
+    post:
+      operationId: recordCommerceLegalAcceptance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Record a legal-document acceptance (D-4) — called by org-service (signup) and sign-service.
+      description: >
+        The document is named by key, version and sha256; commerce resolves its own registry entry and refuses a mismatched hash (400). The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceRecordedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-acceptances/accepted:
+    post:
+      operationId: listCommerceLegalAcceptances
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The documents a user has accepted, by key — called by sign-service.
+      description: >
+        At most 50 keys. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceAcceptedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-acceptances/in-app:
+    post:
+      operationId: recordCommerceInAppLegalAcceptance
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Record an in-app acceptance — called by sign-service.
+      description: >
+        Idempotent: RECORDED or ALREADY. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceInAppResultV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-notices/in-service:
+    post:
+      operationId: recordCommerceLegalNoticeEvent
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: Record an in-service legal change notice event (SHOWN or ACKNOWLEDGED) — called by sign-service.
+      description: >
+        Evidence of the notice at `now`. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceRecordedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/legal-notices/acknowledged:
+    post:
+      operationId: listCommerceAcknowledgedLegalNotices
+      tags: [Commerce Subscriptions]
+      security: []
+      summary: The notices a user has acknowledged in service — called by sign-service.
+      description: >
+        At most 50 notices; answered as sorted `key@version` strings. The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The answer, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceAcknowledgedV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/apply:
+    post:
+      operationId: callCommerceConsoleApply
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, apply family — the governed apply of an approved change request (CCP-A6). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/audit:
+    post:
+      operationId: callCommerceConsoleAudit
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, audit family — the commercial audit feed (CCP-A2). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing-adjustments:
+    post:
+      operationId: callCommerceConsoleBillingAdjustments
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing-adjustments family — credits, discounts and refunds: apply, refund resolution and the read (CCP-C4). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing-regions:
+    post:
+      operationId: callCommerceConsoleBillingRegions
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing-regions family — the billing-region console read (India Billing §4.10). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing-status:
+    post:
+      operationId: callCommerceConsoleBillingStatus
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing-status family — read-through invoice and payment status, portal configuration, store price reconciliation, the price-mismatch report and refundable payments (CCP-C3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/billing:
+    post:
+      operationId: callCommerceConsoleBilling
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, billing family — the billing command outbox and webhook inbox views (CCP-C1). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/catalog:
+    post:
+      operationId: callCommerceConsoleCatalog
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, catalog family — catalog reads and drafts, plan rename, and the billing products (CCP-B2, BP); carries the Apple review screenshot (body cap 12 MB). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/change-requests:
+    post:
+      operationId: callCommerceConsoleChangeRequests
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, change-requests family — commercial change requests and approvals (CCP-A3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/contract-payments:
+    post:
+      operationId: callCommerceConsoleContractPayments
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, contract-payments family — the contract payment-status read (CCP-C8-PR). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/contracts:
+    post:
+      operationId: callCommerceConsoleContracts
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, contracts family — enterprise contract reads (CCP-B4). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/conversions:
+    post:
+      operationId: callCommerceConsoleConversions
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, conversions family — the governed conversion apply and read (CCP-C2). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/finance:
+    post:
+      operationId: callCommerceConsoleFinance
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, finance family — the Finance reports (CCP-C6). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/governance:
+    post:
+      operationId: callCommerceConsoleGovernance
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, governance family — policy drafts, the operator roster and the audit export (CCP-B5). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/observability:
+    post:
+      operationId: callCommerceConsoleObservability
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, observability family — the alert register and the operations metrics (CCP-D3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/refund-report:
+    post:
+      operationId: callCommerceConsoleRefundReport
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, refund-report family — the refund report (CCP-C4-P). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/revenue:
+    post:
+      operationId: callCommerceConsoleRevenue
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, revenue family — revenue reporting (CCP-D2). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/subscriptions:
+    post:
+      operationId: callCommerceConsoleSubscriptions
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, subscriptions family — the Subscriptions workbench and the tenant commercial overview (CCP-B3). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/support-extension:
+    post:
+      operationId: callCommerceConsoleSupportExtension
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, support-extension family — the support exception overlay (CCP-A8). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/ccp/usage:
+    post:
+      operationId: callCommerceConsoleUsage
+      tags: [Commerce Console]
+      security: []
+      summary: 'Platform console, usage family — usage periods and reconciliation (CCP-D1). Called by platform-admin.'
+      description: >
+        One call of one allow-listed operation of the family (`<port>.<method>`, positional arguments). The wire-encoded
+        body is bound to the signature by the signed `body_sha256` query parameter.
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceConsoleCallV1'
+      responses:
+        '200':
+          $ref: '#/components/responses/CommerceConsoleAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/usage-events:
+    post:
+      operationId: ingestCommerceUsageEvents
+      tags: [Commerce Usage]
+      security: []
+      summary: Deliver a batch of usage events from a product usage outbox (R-8) — called by ats-service and sign-service relays.
+      description: >
+        Body {events: UsageIngestEventV1[]} (1..200; wire-encoded, occurred_at {"$date"}). Each event: event_id (uuid, the
+        outbox row id), kind (metering from ats; ledger from sign — any other pairing is refused
+        kind_not_allowed_for_caller), tenant_id, event_type (the metering event type or the metered unit), quantity
+        (1..1000000), occurred_at, idempotency_key and source_ref (ledger only, else null). The source of every event is
+        the verified caller. metering → one metering."UsageEvent", idempotent on (source, event_id); ledger → the Sign
+        metered-usage ledger, idempotent on (tenant_id, idempotency_key), priced at occurred_at. Answers
+        {results: [{event_id, outcome: recorded | duplicate | refused, reason}]}, one per event; a refusal is permanent.
+        The wire-encoded body is bound to the signature by the signed `body_sha256` query parameter. The caller waits up
+        to 10 s and keeps every row of a batch it got no answer for (retried with backoff, never dropped).
+      parameters:
+        - $ref: '#/components/parameters/CommerceBodySha256'
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceWireObjectV1'
+      responses:
+        '200':
+          description: 'The per-event results, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/BodySignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  /internal/commerce/usage/summary:
+    get:
+      operationId: getCommerceUsageSummary
+      tags: [Commerce Usage]
+      security: []
+      summary: The tenant's retained usage as of a time (F-2) — called by the ats-service tenant-reset CLI.
+      description: >
+        {tenant_id, as_of, retained_count}: metering."UsageEvent" rows of the tenant recorded by commerce at or before
+        as_of (the reset's PRESERVE count; usage delivered during the reset never moves it). Wire-encoded.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: as_of
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/CommerceS2sCaller'
+        - $ref: '#/components/parameters/CommerceS2sTimestamp'
+        - $ref: '#/components/parameters/CommerceS2sSignature'
+      responses:
+        '200':
+          description: 'The summary, wire-encoded. Cache-Control no-store.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceWireObjectV1'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/SignatureRequired'
+        '403':
+          $ref: '#/components/responses/CallerNotAllowed'
+        '503':
+          $ref: '#/components/responses/NotConfigured'
+  # COMMERCE-OWNER-1 (LOCKED bddec0fe) R-6 / S4a+S4e — the Sign self-service billing routes and provider webhooks are
+  # commerce-service's (public paths unchanged; nginx /v1/sign/billing/ → aramo_commerce). Moved verbatim from sign.yaml.
+  /v1/sign/billing/plans:
+    get:
+      operationId: listBillingPlans
+      summary: Sellable Aramo Sign plans and their included allowances.
+      description: >
+        Prices are held by the billing provider and shown on its checkout page. purchasable is false when online billing is not configured. Requires the esign consumer and the tenant esign capability.
+        Sign Mobile M-A12 R-2 (A5) — filtered to the caller's tenant kind: a PERSONAL tenant sees PERSONAL plans only, a BUSINESS tenant BUSINESS plans only (plans of no kind are listed for both).
+        Each plan carries its pinned store products (empty while store billing is off) and the regional list price for the caller's billing country (A1-3).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      parameters:
+        - name: country
+          in: query
+          required: false
+          description: M-A12 A1-3 — the caller's billing country (the app sends the store storefront country, ISO 3166-1 alpha-2). Absent ⇒ a PERSONAL tenant's declared residence; else none.
+          schema:
+            type: string
+            pattern: '^[A-Za-z]{2}$'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plans, terms, sales_contact_url]
+                properties:
+                  plans:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingPlan'
+                  terms:
+                    type: [object, 'null']
+                    description: The APPROVED Terms of Service a checkout must accept (version, url); null while none is approved.
+                  sales_contact_url:
+                    type: [string, 'null']
+                  billing_gateway:
+                    type: string
+                    enum: [STRIPE, RAZORPAY]
+                    description: India Billing Regions + Razorpay (directive v1.0 §4.4, §4.11) — the web gateway of the caller's billing region (Personal residence, Business registered country); STRIPE when no region routes elsewhere. A RAZORPAY checkout shows the auto-pay mandate disclosure before the redirect.
+                  billing_currency:
+                    type: string
+                    description: India Billing §4.11 — the ISO 4217 currency of the caller's billing region (USD when none).
+                  coming_soon:
+                    type: array
+                    description: COMING-SOON-1 (LOCKED d81df592) R-3 — features that are planned but not launched, for the caller's tenant kind. Decided by the server; screens only display it (empty when nothing is pending).
+                    items:
+                      type: object
+                      required: [key, label]
+                      properties:
+                        key:
+                          type: string
+                        label:
+                          type: string
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/billing/account:
+    get:
+      operationId: getBillingAccount
+      summary: The organization's Aramo Sign plan, subscription status, period and usage.
+      description: >
+        Backend-authoritative. Requires sign:envelope:read or sign:billing:manage. can_manage_billing is true for a BUSINESS tenant principal holding sign:billing:manage (ROLES-1 §3.4 — the organization owner, tenant_owner; tenant:admin:settings alone no longer manages billing).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingAccount'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/billing/checkout:
+    post:
+      operationId: startBillingCheckout
+      summary: Start a Stripe Checkout session for a sellable plan.
+      description: >
+        Requires sign:billing:manage (the organization owner, tenant_owner — ROLES-1 §3.4) in a BUSINESS tenant. Return URLs are built by the server. The subscription opens only when the verified provider webhook (or reconciliation) confirms it; the subscribing user is the tenant's tenant_owner (no product-level owner role is granted).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_key]
+              properties:
+                plan_key:
+                  type: string
+                  maxLength: 100
+                accept_terms:
+                  type: boolean
+                  description: Required true when an approved Terms of Service version exists.
+                seats:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+                  description: >-
+                    Sign Business per-seat pricing (directive v1.0 §3.3.1) — the seats to buy on a plan whose
+                    price_unit is SEAT (default 1; the provider line-item quantity). Given for a plan priced per
+                    organization → 422 seats_not_applicable.
+                term:
+                  type: string
+                  enum: [MONTHLY, ANNUAL_COMMIT]
+                  description: >-
+                    Sign Monthly and Annual-Commitment Pricing v1.0 §3.3 — the billing term to buy (both are billed
+                    monthly): MONTHLY (no commitment, cancel anytime) or ANNUAL_COMMIT (12-month commitment at its own
+                    monthly price, web only). Omitted: the plan's default term (MONTHLY when the plan sells it, else
+                    its only term). A term the plan does not sell on the caller's gateway → 422 term_not_available;
+                    any other value → 400 term_invalid. Recorded on the checkout and the subscription; the
+                    commitment comes from the chosen term.
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRedirect'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '422':
+          description: VALIDATION_ERROR seats_not_applicable — `seats` was given for a plan priced per organization; VALIDATION_ERROR term_not_available — `term` names a billing term the plan does not sell on the caller's gateway.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/seats:
+    post:
+      operationId: changeBillingSeats
+      summary: Sign Business per-seat pricing — change the organization's purchased seats.
+      description: >
+        Directive v1.0 §3.3.3 (O-2, O-3). The organization owner or an admin (tenant_owner / tenant_admin;
+        else 403 seat_manage_role_required) of a BUSINESS tenant whose Stripe-billed self-service subscription
+        is priced per seat. An increase changes the provider quantity with proration now (effective NOW); a
+        decrease applies at the end of the current period with no refund (effective PERIOD_END;
+        pending_purchased until then) and is refused below the seats in use (409 seats_below_usage, details
+        used). A plan priced per organization, a store-billed or a contract subscription is refused (409
+        seats_not_applicable); the current count is refused (409 seats_unchanged).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [seats]
+              properties:
+                seats:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingSeatChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/portal:
+    post:
+      operationId: openBillingPortal
+      summary: Open the Stripe billing portal (payment method, invoices, cancellation).
+      description: Requires sign:billing:manage (the organization owner, tenant_owner — ROLES-1 §3.4).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingRedirect'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/self-service:
+    get:
+      operationId: getSelfServiceBilling
+      summary: CCP-C7 — the organization's Aramo Sign self-service state.
+      description: >
+        Requires sign:envelope:read or sign:billing:manage. Read only. The product's legal-terms state, its open self-service subscription, every self-service change still pending at the provider (pending_provider; Conversion Rule C-23) and, per action, whether it is available and the stable reason when it is not. The view and the actions run the same gates. While the Sign Terms of Service have no APPROVED version, every action reads available false with reason SELF_SERVICE_TERMS_NOT_APPROVED (the designed disabled state; PBD §10, NOT DELIVERED until approved legal terms).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfServiceBilling'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/self-service/cancel:
+    post:
+      operationId: cancelSelfServiceSubscription
+      summary: CCP-C7 — the owner's at-period-end cancel of the self-service subscription.
+      description: >
+        Requires sign:billing:manage (tenant_owner only, ADR-0035 D-3) in a BUSINESS tenant. Refused 503 ESIGN_BILLING_UNAVAILABLE reason self_service_terms_not_approved while the Sign Terms of Service are not APPROVED. Otherwise it records the owner's request and a durable Stripe command (CCP-C1 outbox, idempotency key derived from the request) in one local transaction; the provider call happens later, outside it. 202: pending_provider is true until the applied provider state confirms the cancel. Refused 409 (details.reason) while a governed subscription is open, an activation is held, a conversion is in progress, a provider change is pending, the subscription already ends at the period end, or inside a commitment term (financial_treatment_undefined). A repeat returns the recorded request (replayed true).
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '202':
+          description: Accepted; pending at the provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfServiceBillingAccepted'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/self-service/upgrade:
+    post:
+      operationId: upgradeSelfServiceSubscription
+      summary: CCP-C7 — the owner's plan change of the self-service subscription (gated; not yet available).
+      description: >
+        Requires sign:billing:manage (tenant_owner only) in a BUSINESS tenant. Refused 503 reason self_service_terms_not_approved while the Sign Terms of Service are not APPROVED; refused 400 plan_not_available for a plan that is not an eligible, active self-service plan other than the current one; otherwise refused 409 financial_treatment_undefined, because a provider price change has no approved proration or usage-transition treatment (decision request DR-C7-1). Nothing is written and no provider call is made. 202 is reserved for the ruled path.
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_key]
+              properties:
+                plan_key:
+                  type: string
+                  maxLength: 100
+      responses:
+        '202':
+          description: Reserved (not returned until DR-C7-1 is ruled).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfServiceBillingAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/usage:
+    get:
+      operationId: getBillingUsage
+      summary: Sign Feature Parity D-2 — the organization's metered usage this billing period.
+      description: >
+        Requires sign:envelope:read or sign:billing:manage. Read only. Per-unit usage (SMS and WhatsApp delivery, SMS one-time passcodes, ID verification, knowledge-based checks, qualified signatures, e-stamps) recorded in the usage ledger for the current billing period of the organization's open Sign subscription, priced at the unit prices of its pinned plan version. Amounts are minor units of currency. A unit_price_minor of null means the unit is not sold on the current plan version. While metered billing is off (SIGN_USAGE_BILLING_ENABLED unset, the default) it answers enabled false and period null. period is null when the organization has no open Sign subscription.
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingUsage'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/store/intent:
+    post:
+      operationId: createStorePurchaseIntent
+      summary: Sign Mobile M-A12 — the tenant-bound token for one in-app store purchase.
+      description: >
+        Requires sign:billing:manage. Dark unless SIGN_STORE_BILLING_ENABLED=1 (503 store_billing_disabled). A1-2 — the tenant must have exactly one active member (the purchaser): PERSONAL buys Personal plans only, BUSINESS Business self-service plans only. An open Stripe or governed subscription refuses (409 billing_managed_elsewhere).
+        The app passes app_account_token to the store (iOS appAccountToken; Android obfuscatedAccountId). It equals intent_id.
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [platform, product_id]
+              properties:
+                platform:
+                  type: string
+                  enum: [ios, android]
+                product_id:
+                  type: string
+                  maxLength: 150
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [intent_id, app_account_token]
+                properties:
+                  intent_id:
+                    type: string
+                    format: uuid
+                  app_account_token:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/store/verify:
+    post:
+      operationId: verifyStorePurchase
+      summary: Sign Mobile M-A12 — verify one in-app store purchase server-side and apply it.
+      description: >
+        iOS — the signed transaction's x5c chain to Apple Root CA G3, bundle, environment and appAccountToken are verified, then the state is re-fetched from the App Store Server API. Android — purchases.subscriptionsv2.get for the package and the obfuscated account id (= intent_id); the purchase is acknowledged.
+        Idempotent on the store reference. A purchase bound to another tenant → 409 store_purchase_bound_elsewhere; an unverifiable purchase → 422 store_purchase_invalid. Answers the account view.
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [platform, product_id, intent_id]
+              properties:
+                platform:
+                  type: string
+                  enum: [ios, android]
+                product_id:
+                  type: string
+                  maxLength: 150
+                intent_id:
+                  type: string
+                  format: uuid
+                signed_transaction:
+                  type: string
+                  description: iOS — the StoreKit 2 signed transaction (JWS). Required for ios.
+                purchase_token:
+                  type: string
+                  description: Android — the Play purchase token. Required for android.
+      responses:
+        '200':
+          description: The account view after the purchase is applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingAccount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '422':
+          description: The purchase could not be verified (reason store_purchase_invalid).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/store/restore:
+    post:
+      operationId: restoreStorePurchases
+      summary: Sign Mobile M-A12 — verify and apply the store purchases the device holds.
+      description: >
+        Each signed transaction (iOS) or purchase token (Android) is verified as in store/verify and must be bound to this tenant. At most 10. Answers the account view.
+      tags: [billing]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [platform]
+              properties:
+                platform:
+                  type: string
+                  enum: [ios, android]
+                signed_transactions:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                purchase_tokens:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: The account view after the purchases are applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingAccount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/SenderUnauthorized'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '409':
+          $ref: '#/components/responses/BillingConflict'
+        '422':
+          description: A purchase could not be verified (reason store_purchase_invalid).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/webhook/app-store:
+    post:
+      operationId: receiveAppStoreNotification
+      summary: App Store Server Notifications v2 receiver (Sign Mobile M-A12).
+      description: >
+        No session. Authenticity is the signedPayload's x5c chain to Apple Root CA G3 (and the bundle and environment). The verified event is recorded in the billing webhook inbox; the subscription state is re-fetched from the App Store Server API, never taken from the payload. 404 while store billing is off.
+      tags: [billing]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signedPayload]
+              properties:
+                signedPayload:
+                  type: string
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received, outcome]
+                properties:
+                  received:
+                    type: boolean
+                  outcome:
+                    type: string
+                    enum: [APPLIED, IGNORED, DUPLICATE]
+        '401':
+          description: The signed payload failed verification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Store billing is off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/webhook/google-play:
+    post:
+      operationId: receiveGooglePlayNotification
+      summary: Google Play Real-time Developer Notifications receiver, Pub/Sub push (Sign Mobile M-A12).
+      description: >
+        No session. Authenticity is the Pub/Sub push OIDC bearer (Google keys, issuer accounts.google.com, the configured audience and service account) and the package name. The verified event is recorded in the billing webhook inbox; the state is re-fetched with purchases.subscriptionsv2.get. 404 while store billing is off.
+      tags: [billing]
+      security: []
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: object
+                subscription:
+                  type: string
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received, outcome]
+                properties:
+                  received:
+                    type: boolean
+                  outcome:
+                    type: string
+                    enum: [APPLIED, IGNORED, DUPLICATE]
+        '401':
+          description: The push token or message failed verification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Store billing is off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/webhook/razorpay:
+    post:
+      operationId: receiveRazorpayBillingWebhook
+      summary: Razorpay webhook receiver (India Billing).
+      description: >
+        No session. Authenticity is the X-Razorpay-Signature header (hex HMAC-SHA256 over the raw body). Each event is recorded in the billing webhook inbox and processed at most once (keyed by X-Razorpay-Event-Id); the subscription state is re-fetched from Razorpay before it is applied. A processing failure returns 5xx so Razorpay redelivers. 404 while Razorpay billing is off (SIGN_RAZORPAY_BILLING_ENABLED not 1).
+      tags: [billing]
+      security: []
+      parameters:
+        - name: X-Razorpay-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Razorpay-Event-Id
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received, outcome]
+                properties:
+                  received:
+                    type: boolean
+                  outcome:
+                    type: string
+                    enum: [APPLIED, IGNORED, DUPLICATE]
+        '401':
+          description: The signature is missing or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Razorpay billing is off.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+  /v1/sign/billing/webhook/stripe:
+    post:
+      operationId: receiveStripeBillingWebhook
+      summary: Stripe webhook receiver.
+      description: >
+        No session. Authenticity is the Stripe-Signature header (HMAC-SHA256 over the raw body, 300 second tolerance). Each event is processed at most once; the subscription state is re-fetched from Stripe before it is applied. A processing failure returns 5xx so Stripe redelivers.
+      tags: [billing]
+      security: []
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received, outcome]
+                properties:
+                  received:
+                    type: boolean
+                  outcome:
+                    type: string
+                    enum: [APPLIED, IGNORED, DUPLICATE]
+        '401':
+          description: The signature is missing, stale or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/BillingUnavailable'
+components:
+  securitySchemes:
+    senderSession:
+      type: apiKey
+      in: cookie
+      name: aramo_access_token_sign
+      description: The HttpOnly esign consumer session cookie (sent with X-Aramo-Consumer sign).
+    senderBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The shared auth-service access token for the esign consumer.
+  parameters:
+    CommerceBodySha256:
+      name: body_sha256
+      in: query
+      required: true
+      description: sha256 hex of the canonical JSON of the wire-encoded body (signed with the query).
+      schema: { type: string, pattern: '^[0-9a-f]{64}$' }
+    CommerceS2sCaller:
+      name: X-Aramo-Commerce-S2S-Caller
+      in: header
+      required: true
+      description: The calling service. Each route lists its callers; any other caller is refused (403) before the signature is checked.
+      schema:
+        type: string
+        enum: [ats, sign, org, documents, platform]
+    CommerceS2sTimestamp:
+      name: X-Aramo-Commerce-S2S-Timestamp
+      in: header
+      required: true
+      description: Unix epoch seconds when the request was signed. Rejected if outside ±300s of now.
+      schema: { type: string }
+    CommerceS2sSignature:
+      name: X-Aramo-Commerce-S2S-Signature
+      in: header
+      required: true
+      description: base64(HMAC-SHA256(caller key, canonical aramo-commerce-s2s-v1 string)).
+      schema: { type: string }
+  responses:
+    CommerceConsoleAnswer:
+      description: 'The answer, wire-encoded: the result, void, or a typed refusal. Cache-Control no-store.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CommerceConsoleAnswerV1'
+    BodySignatureRequired:
+      description: 'Missing, malformed, stale or invalid signature, or a body that does not match body_sha256 (AUTH_REQUIRED).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: 'A missing or malformed parameter or body field (VALIDATION_ERROR, `details.field`).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    SignatureRequired:
+      description: 'Missing, malformed, stale or invalid signature (AUTH_REQUIRED).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    CallerNotAllowed:
+      description: 'The declared caller may not call this route (INSUFFICIENT_PERMISSIONS, `details.reason` `caller_not_allowed`).'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    NotConfigured:
+      description: '`COMMERCE_SERVICE_UNAVAILABLE` (`not_configured`) — request authentication is not configured.'
+      content:
+        application/json:
+          schema:
+            $ref: 'common.yaml#/components/schemas/ErrorResponse'
+    BillingConflict:
+      description: >-
+        ESIGN_BILLING_CONFLICT (details.reason) — already subscribed (ALREADY_SUBSCRIBED), no billing
+        account yet (NO_BILLING_ACCOUNT), an incomplete or non-US organization profile, an unverified
+        domain, a plan that needs ATS (PLAN_NOT_ELIGIBLE), or an open governed subscription managed by
+        Aramo (governed_subscription_open; CCP-A6, Conversion Rule C-1 and C-4: a conversion is a
+        governed change request, never a checkout). CCP-C7 self-service actions add (lower-case
+        reasons): governed_subscription_open, activation_pending, conversion_in_progress,
+        no_self_service_subscription, provider_change_pending, already_canceling and
+        financial_treatment_undefined. Sign Business per-seat pricing adds seats_not_applicable,
+        seats_below_usage (details used) and seats_unchanged (POST seats).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BillingUnavailable:
+      description: ESIGN_BILLING_UNAVAILABLE — online billing is not configured or the provider is unreachable. CCP-C7 self-service actions also answer it with details.reason self_service_terms_not_approved (the designed disabled state while the Sign Terms of Service are not APPROVED) or product_not_self_service.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    SenderUnauthorized:
+      description: No valid esign session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    SenderForbidden:
+      description: Not the esign consumer, the tenant lacks the esign capability, the scope is missing, or a PERSONAL tenant attempted a write.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BadRequest:
+      description: The request failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    CommerceTenantCapabilitiesV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, capabilities]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        capabilities:
+          type: array
+          items: { type: string }
+    CommerceCapabilityTenantsPageV1:
+      type: object
+      additionalProperties: false
+      required: [capability, tenant_ids, next_after]
+      properties:
+        capability: { type: string }
+        tenant_ids:
+          type: array
+          items: { type: string, format: uuid }
+        next_after: { type: [string, 'null'], format: uuid }
+    CommerceGrantRequestV1:
+      type: object
+      additionalProperties: false
+      required: [tenant_id, capabilities, granted_source, granted_by]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        capabilities:
+          type: array
+          minItems: 1
+          items: { type: string }
+        granted_source: { type: string, enum: [SIGNUP, PROVISIONING] }
+        granted_by: { type: [string, 'null'], minLength: 1, maxLength: 200 }
+    CommerceGrantOutcomeV1:
+      type: object
+      additionalProperties: false
+      required: [granted, already_held, withheld_revoked]
+      properties:
+        granted: { type: array, items: { type: string } }
+        already_held: { type: array, items: { type: string } }
+        withheld_revoked: { type: array, items: { type: string } }
+    CommerceBillableProductKey:
+      type: string
+      description: A billable product key (BILLABLE_PRODUCT_KEYS).
+    CommerceConsoleCallV1:
+      type: object
+      additionalProperties: false
+      required: [op, args]
+      properties:
+        op:
+          type: string
+          pattern: '^[a-zA-Z]{1,40}\.[a-zA-Z]{1,40}$'
+          description: The operation, `<port>.<method>` from the family's allow-list (@aramo/commerce-contracts COMMERCE_CCP_FAMILIES).
+        args:
+          type: array
+          description: The positional arguments, each wire-encoded; a positional undefined is {"$undefined":true}.
+          items: {}
+    CommerceConsoleAnswerV1:
+      type: object
+      description: Exactly one of `result`, `void` or `error`.
+      properties:
+        result:
+          description: The method's answer, wire-encoded (null allowed).
+        void:
+          type: boolean
+          const: true
+        error:
+          type: object
+          additionalProperties: false
+          required: [name, message, props]
+          properties:
+            name: { type: string, description: 'The refusal class (libs/subscription CCP_WIRE_ERRORS).' }
+            message: { type: string }
+            props: { type: object, additionalProperties: true, description: "The refusal's own fields, wire-encoded." }
+    CommerceWireObjectV1:
+      type: object
+      additionalProperties: true
+      description: >
+        A wire-encoded object (encodeCommerceWire): the @aramo/commerce-contracts view or input named by the
+        operation, with every date as {"$date": ISO-8601} and undefined fields omitted.
+    CommerceBillingEventsV1:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [event_type, outcome, detail, event_created_at, received_at]
+            properties:
+              event_type: { type: string }
+              outcome: { type: string }
+              detail: { type: [string, 'null'] }
+              event_created_at: { $ref: '#/components/schemas/CommerceWireDate' }
+              received_at: { $ref: '#/components/schemas/CommerceWireDate' }
+    CommerceWireDate:
+      type: object
+      additionalProperties: false
+      required: [$date]
+      properties:
+        $date: { type: string, format: date-time }
+    CommerceSendKeysV1:
+      type: object
+      additionalProperties: false
+      required: [send_keys]
+      properties:
+        send_keys: { type: array, items: { type: string } }
+    CommerceSeatLimitV1:
+      type: object
+      additionalProperties: false
+      required: [seat_limit]
+      properties:
+        seat_limit: { type: [integer, 'null'], minimum: 0 }
+    CommerceBillingRegionV1:
+      type: object
+      additionalProperties: false
+      required: [region]
+      properties:
+        region:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CommerceWireObjectV1'
+    CommerceConsumeResultV1:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [CONSUMED, ALREADY, MISSING] }
+    CommerceReleasedV1:
+      type: object
+      additionalProperties: false
+      required: [released]
+      properties:
+        released: { type: boolean }
+    CommerceRecordedV1:
+      type: object
+      additionalProperties: false
+      required: [recorded]
+      properties:
+        recorded: { type: boolean, const: true }
+    CommerceAcceptedV1:
+      type: object
+      additionalProperties: false
+      required: [accepted]
+      properties:
+        accepted:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [document_key, version, sha256]
+            properties:
+              document_key: { type: string }
+              version: { type: string }
+              sha256: { type: string }
+    CommerceInAppResultV1:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [RECORDED, ALREADY] }
+    CommerceAcknowledgedV1:
+      type: object
+      additionalProperties: false
+      required: [acknowledged]
+      properties:
+        acknowledged: { type: array, items: { type: string } }
+    BillingPlan:
+      type: object
+      description: A catalog plan (Commercial Plans Amendment A1). Prices are display values in minor units; the charge is the provider price. reference_price is present only when substantiated.
+      required: [key, name, sales_model, status, price, reference_price, commitment_months, eligibility, eligible, allowances, capacities, features, purchasable, price_unit]
+      properties:
+        price_unit:
+          type: string
+          enum: [ACCOUNT, SEAT]
+          description: Sign Business per-seat pricing — SEAT when price is per seat (per Sign-sending member) per interval; ACCOUNT when per organization.
+        key:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        tenant_kind:
+          type: [string, 'null']
+        sales_model:
+          type: string
+          enum: [SELF_SERVICE, FREE, CONTACT_SALES, OPERATOR]
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        price:
+          type: [object, 'null']
+          properties:
+            amount_minor:
+              type: integer
+            currency:
+              type: string
+            interval:
+              type: [string, 'null']
+        reference_price:
+          type: [object, 'null']
+          properties:
+            amount_minor:
+              type: integer
+            currency:
+              type: string
+        commitment_months:
+          type: [integer, 'null']
+        eligibility:
+          type: [string, 'null']
+        eligible:
+          type: boolean
+        support_tier:
+          type: [string, 'null']
+        activation_note:
+          type: [string, 'null']
+        allowances:
+          type: array
+          items:
+            type: object
+            required: [allowance_key, included_quantity, unlimited, period, available]
+            properties:
+              allowance_key:
+                type: string
+              included_quantity:
+                type: [integer, 'null']
+              unlimited:
+                type: boolean
+              period:
+                type: string
+                enum: [MONTHLY]
+              available:
+                type: boolean
+                description: The capability is built and operational (an entitlement that is not available is never advertised).
+        capacities:
+          type: array
+          items:
+            type: object
+            required: [capacity_key, limit, unlimited, available]
+            properties:
+              capacity_key:
+                type: string
+              limit:
+                type: [integer, 'null']
+              unlimited:
+                type: boolean
+              available:
+                type: boolean
+        features:
+          type: array
+          items:
+            type: object
+            required: [feature_key, label, enabled, available]
+            properties:
+              feature_key:
+                type: string
+              label:
+                type: string
+                description: COMING-SOON-1 R-4 — the feature's display name (the one set of names; screens keep none of their own).
+              enabled:
+                type: boolean
+                description: Included by the plan (entitlement).
+              available:
+                type: boolean
+                description: Built and operational (launch availability). Never true for an AI feature while the D-4 advertising hold stands (COMING-SOON-1 R-4).
+        purchasable:
+          type: boolean
+        billing_terms:
+          type: array
+          description: >-
+            Sign Monthly and Annual-Commitment Pricing v1.0 §3.5 — every billing term the published version sells,
+            MONTHLY first, each billed monthly at its own price. A version without explicit terms shows ONE term
+            derived from its price and commitment (a commitment → ANNUAL_COMMIT). Empty for a contract-priced plan.
+            On a non-Stripe web gateway only the default term is listed. The plan-level price, commitment_months and
+            purchasable are the default term's.
+          items:
+            $ref: '#/components/schemas/BillingTermOption'
+        store_products:
+          type: array
+          description: M-A12 W1-G — the store products pinned to the plan's published version (empty while store billing is off). The interval comes from the pin.
+          items:
+            type: object
+            required: [platform, product_id, interval]
+            properties:
+              platform:
+                type: string
+                enum: [ios, android]
+              product_id:
+                type: string
+              interval:
+                type: string
+                enum: [MONTH, YEAR]
+        regional_price:
+          description: M-A12 A1-3 — the published regional list price for the caller's billing country (the monthly one when both exist); null when none. Display only; the store charges its own localized price.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/BillingRegionalPrice'
+        regional_prices:
+          type: array
+          description: M-A12 A1-3 — every published regional price for the caller's billing country (MONTH and YEAR).
+          items:
+            $ref: '#/components/schemas/BillingRegionalPrice'
+        display_price:
+          type: [object, 'null']
+          description: India Billing Regions + Razorpay (directive v1.0 §4.11, ruling Q8) — the price to show for the caller's billing region. On a Stripe region it is `price`; on a Razorpay region it is the version's regional MONTH price in the region's currency (null when the version has none; such a plan is not sold there).
+          properties:
+            amount_minor:
+              type: integer
+            currency:
+              type: string
+            interval:
+              type: [string, 'null']
+    BillingTermOption:
+      type: object
+      description: Sign Monthly and Annual-Commitment Pricing v1.0 — one billing term of a plan.
+      required: [term, price, commitment_months, default, purchasable, web_only]
+      properties:
+        term:
+          type: string
+          enum: [MONTHLY, ANNUAL_COMMIT]
+        price:
+          type: object
+          required: [amount_minor, currency, interval]
+          description: The term's monthly price (per seat when price_unit is SEAT).
+          properties:
+            amount_minor:
+              type: integer
+            currency:
+              type: string
+            interval:
+              type: string
+              enum: [MONTH]
+        commitment_months:
+          type: [integer, 'null']
+          description: null for MONTHLY (cancel anytime); 12 for ANNUAL_COMMIT.
+        default:
+          type: boolean
+          description: The term a checkout without `term` buys.
+        purchasable:
+          type: boolean
+        web_only:
+          type: boolean
+          description: True for an ANNUAL_COMMIT term of a two-term version (the apps sell the MONTHLY term only).
+    BillingRegionalPrice:
+      type: object
+      required: [country, currency, amount_minor, interval]
+      properties:
+        country:
+          type: string
+        currency:
+          type: string
+        amount_minor:
+          type: integer
+        interval:
+          type: string
+          enum: [MONTH, YEAR]
+    BillingSeatChange:
+      type: object
+      additionalProperties: false
+      description: Sign Business per-seat pricing — the seats after a change (POST /v1/sign/billing/seats).
+      required: [purchased, used, pending_purchased, effective]
+      properties:
+        purchased:
+          type: integer
+          minimum: 1
+        used:
+          type: integer
+          minimum: 0
+        pending_purchased:
+          type: [integer, 'null']
+          minimum: 1
+        effective:
+          type: string
+          enum: [NOW, PERIOD_END]
+    TaxAvailability:
+      type: object
+      additionalProperties: false
+      description: >-
+        CCP-C5 (PBD §5.2 row C5, §10) — tax is a designed disabled state until Stripe Tax
+        registration. Always enabled=false with reason STRIPE_TAX_NOT_REGISTERED; no setting enables
+        it, and no tax is calculated, collected or shown.
+      required: [enabled, reason]
+      properties:
+        enabled:
+          type: boolean
+          enum: [false]
+        reason:
+          type: string
+          enum: [STRIPE_TAX_NOT_REGISTERED]
+    BillingAccount:
+      type: object
+      required: [subscription, allowance, storage, billing_available, tax, tenant_kind, self_service_eligible, can_manage_billing, price_unit, seats, can_manage_seats]
+      properties:
+        price_unit:
+          type: [string, 'null']
+          enum: [ACCOUNT, SEAT, null]
+          description: Sign Business per-seat pricing — the shown subscription's pinned price unit (null without a subscription).
+        seats:
+          type: [object, 'null']
+          description: >-
+            Sign Business per-seat pricing — null unless the open subscription is priced per seat. purchased is the
+            seat limit now; used the active, accepted members holding Sign send access (S-4); pending_purchased a
+            decrease scheduled for the end of the current period (null when none).
+          required: [purchased, used, pending_purchased]
+          properties:
+            purchased:
+              type: integer
+              minimum: 1
+            used:
+              type: integer
+              minimum: 0
+            pending_purchased:
+              type: [integer, 'null']
+              minimum: 1
+        can_manage_seats:
+          type: boolean
+          description: The caller is the owner or an admin and the per-seat subscription is billed through Stripe (POST seats).
+        tax:
+          $ref: '#/components/schemas/TaxAvailability'
+        pending_activation:
+          type: [object, 'null']
+          description: >-
+            CCP-A6-R (Conversion Rule C-8) — a self-service activation is held because the organization's
+            subscription is managed by Aramo. A safe billing-support state only: it never reports an
+            activation and exposes no internal reason.
+          required: [state, message]
+          properties:
+            state:
+              type: string
+              enum: [PENDING]
+            message:
+              type: string
+              enum: ['Subscription activation pending — contact support']
+        subscription:
+          type: [object, 'null']
+          required: [plan_key, plan_name, source, status, sending, started_at, cancel_at_period_end, billing_managed]
+          properties:
+            plan_key:
+              type: string
+            plan_name:
+              type: string
+            source:
+              type: string
+              enum: [MANUAL, DEVELOPMENT, SELF_SERVICE, FREE]
+              description: FREE — the system-opened Personal Free subscription (no billing provider).
+            status:
+              type: string
+              enum: [TRIALING, ACTIVE, PAST_DUE, CANCELED, INCOMPLETE]
+            sending:
+              type: boolean
+            started_at:
+              type: string
+              format: date-time
+            ended_at:
+              type: [string, 'null']
+              format: date-time
+            current_period_end:
+              type: [string, 'null']
+              format: date-time
+            cancel_at_period_end:
+              type: boolean
+            grace_until:
+              type: [string, 'null']
+              format: date-time
+            billing_managed:
+              type: boolean
+            arranged:
+              type: boolean
+              description: >-
+                CCP-PERSONAL-ARRANGED-1 — always sent by the server; true when the plan is arranged with Aramo (a governed plan with no store or web
+                billing; at no charge or at a price agreed outside them). The client shows it as arranged with
+                Aramo, with no price, commitment or billing controls; list_price, commitment_months and term are
+                null for it. A purchase while it is open is refused, as for any plan managed by Aramo.
+            commitment_months:
+              type: [integer, 'null']
+            term:
+              type: [string, 'null']
+              enum: [MONTHLY, ANNUAL_COMMIT, null]
+              description: Sign Monthly and Annual-Commitment Pricing v1.0 — the subscription's billing term (a subscription sold before terms reads as its version's one derived term; null for a contract-priced plan).
+            commitment_end:
+              type: [string, 'null']
+              format: date-time
+            cancel_requested_within_commitment:
+              type: boolean
+            eligibility_state:
+              type: [string, 'null']
+              enum: [OK, LAPSED, null]
+            list_price:
+              type: [object, 'null']
+            features:
+              type: array
+              items:
+                type: object
+            export_access_until:
+              type: [string, 'null']
+              format: date-time
+        allowance:
+          type: object
+          description: >
+            Subscribed allowance status (limit — null when unlimited, unlimited, used, remaining — null when unlimited,
+            period_start, period_end, threshold, and — only when the plan has a day window, e.g. Personal Free — daily)
+            or { subscribed false, state }.
+          properties:
+            daily:
+              type: object
+              description: Personal Free v1.1 §4 — the day window (any 24 hours) on top of the monthly allowance. Absent for plans without one.
+              required: [window, limit, used, remaining, next_available_at]
+              properties:
+                window:
+                  type: string
+                  enum: [DAY]
+                limit:
+                  type: integer
+                used:
+                  type: integer
+                remaining:
+                  type: integer
+                next_available_at:
+                  type: [string, 'null']
+                  format: date-time
+                  description: When the oldest counted send leaves the window (null while under the cap).
+        storage:
+          type: [object, 'null']
+          description: Storage used against the plan (capacity_key, limit — null when not limited, unlimited, used); null without a subscription.
+        billing_available:
+          type: boolean
+        tenant_kind:
+          type: string
+          enum: [BUSINESS, PERSONAL]
+        self_service_eligible:
+          type: boolean
+        can_manage_billing:
+          type: boolean
+        managed_by:
+          type: [string, 'null']
+          enum: [STRIPE, APP_STORE, GOOGLE_PLAY, RAZORPAY, null]
+          description: M-A12 W1-G item 5 — where the open self-service plan is billed (null without one).
+        store_purchase_eligible:
+          type: boolean
+          description: M-A12 A1-2 — the caller may buy a plan in the app now.
+        store_purchase_block_reason:
+          type: [string, 'null']
+          enum: [store_billing_disabled, not_billing_manager, store_purchase_seats_unsupported, billing_managed_elsewhere, null]
+        manage_url:
+          type: [string, 'null']
+          description: The store subscription-management page (App Store / Google Play) or the web billing page (Stripe); null without a self-service plan.
+        display_price:
+          type: [object, 'null']
+          description: India Billing Regions + Razorpay (directive v1.0 §4.11) — the current Razorpay-billed plan's regional MONTH price in its region's currency; null otherwise (the list price applies).
+          properties:
+            amount_minor:
+              type: integer
+            currency:
+              type: string
+            interval:
+              type: [string, 'null']
+    SelfServiceActionState:
+      type: object
+      additionalProperties: false
+      required: [available, reason]
+      properties:
+        available:
+          type: boolean
+        reason:
+          type: [string, 'null']
+          enum: [PRODUCT_NOT_SELF_SERVICE, SELF_SERVICE_TERMS_NOT_APPROVED, GOVERNED_SUBSCRIPTION_OPEN, ACTIVATION_PENDING, CONVERSION_IN_PROGRESS, NO_SELF_SERVICE_SUBSCRIPTION, PROVIDER_CHANGE_PENDING, ALREADY_CANCELING, PLAN_NOT_AVAILABLE, FINANCIAL_TREATMENT_UNDEFINED, null]
+    BillingUsage:
+      type: object
+      additionalProperties: false
+      required: [enabled, period]
+      properties:
+        enabled:
+          type: boolean
+        period:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [start, end, currency, units, total_amount_minor]
+          properties:
+            start:
+              type: string
+              format: date-time
+            end:
+              type: string
+              format: date-time
+            currency:
+              type: string
+              enum: [USD]
+            units:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [unit_key, name, quantity_label, quantity, unit_price_minor, amount_minor]
+                properties:
+                  unit_key:
+                    type: string
+                    enum: [sign.sms_message, sign.whatsapp_message, sign.sms_otp, sign.id_verification, sign.kba, sign.qes_signature, sign.india_estamp]
+                  name:
+                    type: string
+                  quantity_label:
+                    type: string
+                    enum: [message, verification, signature, stamp]
+                  quantity:
+                    type: integer
+                    minimum: 0
+                  unit_price_minor:
+                    type: [integer, 'null']
+                    minimum: 0
+                  amount_minor:
+                    type: integer
+                    minimum: 0
+            total_amount_minor:
+              type: integer
+              minimum: 0
+    SelfServiceBilling:
+      type: object
+      additionalProperties: false
+      description: CCP-C7 — the self-service state of one registered product (v1 registry, sign only).
+      required: [product_key, terms, subscription, pending_provider, pending_changes, actions, can_manage_billing]
+      properties:
+        product_key:
+          type: string
+          enum: [sign]
+        terms:
+          type: object
+          additionalProperties: false
+          required: [state, document_key, version, url]
+          properties:
+            state:
+              type: string
+              enum: [APPROVED, NOT_APPROVED]
+            document_key:
+              type: string
+            version:
+              type: [string, 'null']
+            url:
+              type: [string, 'null']
+        subscription:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [plan_key, status, current_period_end, cancel_at_period_end, commitment_end]
+          properties:
+            plan_key:
+              type: string
+            status:
+              type: string
+            current_period_end:
+              type: [string, 'null']
+              format: date-time
+            cancel_at_period_end:
+              type: boolean
+            commitment_end:
+              type: [string, 'null']
+              format: date-time
+        pending_provider:
+          type: boolean
+        pending_changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [action, state, requested_at, confirmed_at]
+            properties:
+              action:
+                type: string
+                enum: [CANCEL_AT_PERIOD_END]
+              state:
+                type: string
+                enum: [PENDING_PROVIDER, CONFIRMED]
+              requested_at:
+                type: string
+                format: date-time
+              confirmed_at:
+                type: [string, 'null']
+                format: date-time
+        actions:
+          type: object
+          additionalProperties: false
+          required: [cancel, upgrade]
+          properties:
+            cancel:
+              $ref: '#/components/schemas/SelfServiceActionState'
+            upgrade:
+              $ref: '#/components/schemas/SelfServiceActionState'
+        can_manage_billing:
+          type: boolean
+    SelfServiceBillingAccepted:
+      type: object
+      additionalProperties: false
+      required: [request_id, action, status, pending_provider, replayed]
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [CANCEL_AT_PERIOD_END]
+        status:
+          type: string
+          enum: [PENDING_PROVIDER, CONFIRMED]
+        pending_provider:
+          type: boolean
+        replayed:
+          type: boolean
+    BillingRedirect:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+    ErrorResponse:
+      type: object
+      description: The canonical Aramo error envelope.
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string

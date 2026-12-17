@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-
-import { CATALOG_RENAME_SCOPE, PLAN_NAME_MAX, planNameRefusal } from '../lib/commercial/commercial-catalog.service.js';
+import { CATALOG_RENAME_SCOPE, PLAN_NAME_MAX, planNameRefusal } from '@aramo/commerce-contracts';
 
 // PLAN-NAMES-1 A2-1 — the plan-name rules the Owner rename applies (422 before anything is read).
 describe('PLAN-NAMES-1 A2 — plan name rules', () => {

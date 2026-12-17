@@ -15,7 +15,7 @@ import {
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, EntitlementRepository, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 
 import { TemplatesRepository } from './templates.repository.js';
 import {
@@ -129,9 +129,9 @@ export class DocumentTemplateLibraryController {
     @Optional() @Inject(TEMPLATE_TENANT_BRANDING) private readonly branding?: TemplateTenantBrandingPort,
     // ORG-UX-1 §5.4 — selection set / cleared are audited (non-swallowing seam).
     @Optional() @Inject(TEMPLATE_AUDIT) private readonly audit?: TemplateAuditPort,
-    // TEMPLATE-PRODUCT-1 §6.3 — E (EntitlementModule, imported by DocumentsModule: always
+    // TEMPLATE-PRODUCT-1 §6.3 — E (CommercePlanAccessModule, imported by DocumentsModule: always
     // injected). Absent only when the controller is constructed directly (unit specs).
-    @Inject(EntitlementRepository) private readonly entitlements?: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements?: CommercePlanAccess,
   ) {}
 
   // §6.3 — the template products the tenant is entitled to (E ∩ {ats, sign}).

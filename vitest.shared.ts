@@ -139,6 +139,8 @@ export default defineConfig({
       // /v1/selections controller + relocated consumers (evidence,
       // outbox-publisher, record-reconcile, seed-e2e) resolve the domain here.
       '@aramo/selection': resolve(root, 'libs/selection/src/index.ts'),
+      // COMMERCE-OWNER-1 R-12 — the database-free commerce surface (guard, decorator, billable products).
+      '@aramo/commerce-contracts': resolve(root, 'libs/commerce-contracts/src/index.ts'),
       // PR-A1b §2 — new leaf lib hosting EntitlementGuard + @RequireCapability
       // decorator. Mirrors tsconfig.base.json @aramo/entitlement alias so
       // vitest runtime resolves the AppModule import (apps/ats-service wires
@@ -196,6 +198,8 @@ export default defineConfig({
       // $transaction arrays). Leaf: deps = @aramo/common + 'uuid'; no
       // back-edge into any domain.
       '@aramo/metering': resolve(root, 'libs/metering/src/index.ts'),
+      // COMMERCE-OWNER-1 S5 (R-8) — the product usage outboxes and their relay.
+      '@aramo/usage-outbox': resolve(root, 'libs/usage-outbox/src/index.ts'),
       // Multi-Provider directive §B — plan/subscription/allowance authority.
       '@aramo/subscription': resolve(root, 'libs/subscription/src/index.ts'),
       // Multi-Provider directive §D/§E — provider selection + frozen request routes.

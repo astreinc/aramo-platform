@@ -3,7 +3,7 @@ import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { CompanyModule } from '@aramo/company';
 import { ContactModule } from '@aramo/contact';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { RequisitionModule } from '@aramo/requisition';
 import { TalentRecordModule } from '@aramo/talent-record';
 
@@ -16,7 +16,7 @@ import { SavedListRepository } from './saved-list.repository.js';
 // Leaf import set (lint:nx-boundaries — directional edges only):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //   - CompanyModule       → CompanyRepository (typed-polymorphism owner check)
 //   - ContactModule       → ContactRepository (typed-polymorphism owner check)
 //   - RequisitionModule   → RequisitionRepository (typed-polymorphism owner check)
@@ -31,7 +31,7 @@ import { SavedListRepository } from './saved-list.repository.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     CompanyModule,
     ContactModule,
     RequisitionModule,

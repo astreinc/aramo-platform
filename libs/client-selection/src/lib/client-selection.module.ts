@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { ConsentModule } from '@aramo/consent';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 
 import { PrismaService } from './prisma/prisma.service.js';
 import { ClientSelectionProcessRepository } from './client-selection.repository.js';
@@ -17,7 +17,7 @@ import { ClientSelectionController } from './client-selection.controller.js';
 // this lib so no cycle). No Pipeline import edge — Pipeline must never write this owner
 // (I15/SB-7).
 @Module({
-  imports: [AuthModule, AuthorizationModule, ConsentModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, ConsentModule, CommercePlanAccessModule],
   controllers: [ClientSelectionController],
   providers: [
     PrismaService,

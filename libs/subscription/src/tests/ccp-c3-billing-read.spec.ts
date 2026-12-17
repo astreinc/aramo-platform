@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
 import {
   BILLING_PROVIDER_COMMAND_PORT,
   BILLING_PROVIDER_PORT,
@@ -12,9 +11,13 @@ import {
   type ProviderInvoiceState,
   type ProviderPortalConfigurationState,
   type ProviderSubscriptionState,
-} from '../lib/billing/billing-provider.port.js';
-import { BillingStatusQueryError, BillingStatusReadService, invoicePaymentState } from '../lib/billing/billing-status-read.service.js';
-import { STRIPE_READ_ADAPTER_METHODS, StripeBillingReadAdapter } from '../lib/billing/stripe-billing-read.adapter.js';
+  BillingStatusQueryError,
+  invoicePaymentState,
+} from '@aramo/commerce-contracts';
+
+import { STRIPE_READ_ADAPTER_METHODS } from '../lib/billing/stripe-billing-read.adapter.js';
+import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
+import { StripeBillingReadAdapter } from '../lib/billing/stripe-billing-read.adapter.js';
 import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 

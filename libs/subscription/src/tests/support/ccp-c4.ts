@@ -1,11 +1,6 @@
+import { type BillingProviderAdjustmentPort, BillingProviderUnavailableError, type ProviderAdjustmentEffect, type ProviderAdjustmentRequest, type ProviderPaymentPicture } from '@aramo/commerce-contracts';
+
 import { BillingCommandService } from '../../lib/billing/billing-command.service.js';
-import {
-  type BillingProviderAdjustmentPort,
-  BillingProviderUnavailableError,
-  type ProviderAdjustmentEffect,
-  type ProviderAdjustmentRequest,
-  type ProviderPaymentPicture,
-} from '../../lib/billing/billing-provider.port.js';
 import { BillingWebhookInboxService } from '../../lib/billing/billing-webhook-inbox.service.js';
 import { SubscriptionLifecycleService } from '../../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../../lib/capacity.service.js';

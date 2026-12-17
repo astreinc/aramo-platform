@@ -4,16 +4,19 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  CommercialApplyFailedError,
+  CommercialApplyRefusedError,
+  payloadChecksum,
+  CommercialChangeRequestError,
+  type CommercialChangeRequestRow,
+  commercialPolicyChecksum,
+} from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply-records.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
 import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { payloadChecksum } from '../lib/commercial/commercial-change-request.js';
-import { CommercialChangeRequestError, type CommercialChangeRequestRow } from '../lib/commercial/commercial-change-request.service.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
 import { CommercialPolicyGovernanceService } from '../lib/commercial/commercial-policy-governance.service.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
-import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';

@@ -1,7 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { SignJWT, importPKCS8 } from 'jose';
-
-import { BillingProviderUnavailableError, type ProviderSubscriptionState, type VerifiedBillingEvent } from '../billing-provider.port.js';
+import { BillingProviderUnavailableError, type ProviderSubscriptionState, type VerifiedBillingEvent } from '@aramo/commerce-contracts';
 
 import { AppleJwsError, type AppleJwsVerifier, type AppleNotificationPayload, type AppleRenewalInfoPayload, type AppleTransactionPayload } from './apple-jws.verifier.js';
 import type { AppleEnvironment, AppleStoreConfig } from './store-billing.config.js';

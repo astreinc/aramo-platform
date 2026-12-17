@@ -5,16 +5,19 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  CommercialApplyFailedError,
+  CommercialApplyRefusedError,
+  CommercialApprovalRefusedError,
+  CommercialChangeRequestError,
+  type PlanCreatePayload,
+  planVersionTerms,
+} from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply-records.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
-import { CommercialApprovalRefusedError, CommercialChangeRequestError } from '../lib/commercial/commercial-change-request.service.js';
 import { CommercialCatalogService } from '../lib/commercial/commercial-catalog.service.js';
 import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
-import { type PlanCreatePayload } from '../lib/commercial/commercial-plan-create.js';
-import { planVersionTerms } from '../lib/plan-version.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

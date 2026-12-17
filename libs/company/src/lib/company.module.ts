@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 
 import { AddressLookupController } from './address-lookup.controller.js';
 import { AddressLookupService } from './address-lookup.service.js';
@@ -22,7 +22,7 @@ import { UserClientAssignmentRepository } from './user-client-assignment.reposit
 // Import set (lint:nx-boundaries — directional edges only):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //   (AUTHZ-D4a; D-7(b) R-4: the D4a audit writes go through COMPANY_AUDIT_SINK, bound
 //     by the composing app; D-7(b) (LOCKED) R-7 / S6 removed the IdentityCoreModule import). Audit events
 //     for company-side D4a writes (user_client_assignment,
@@ -35,7 +35,7 @@ import { UserClientAssignmentRepository } from './user-client-assignment.reposit
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
   ],
   controllers: [
     CompanyController,

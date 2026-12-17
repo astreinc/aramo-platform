@@ -8,14 +8,15 @@ import {
   LEGAL_DOCUMENT_REGISTRY,
   LEGAL_DOCUMENT_TITLES,
   BUSINESS_LEGAL_DOCUMENT_KEYS,
-  LegalAcceptanceService,
   PERSONAL_LEGAL_DOCUMENT_KEYS,
   effectiveLegalDocument,
   effectivePersonalLegalDocument,
   systemLegalClock,
   type LegalClock,
   type LegalDocumentVersion,
-} from '@aramo/subscription';
+  COMMERCE_LEGAL_ACCEPTANCES,
+  type CommerceLegalAcceptances,
+} from '@aramo/commerce-contracts';
 
 import { signTenantById } from '../org-directory/sign-org-directory.js';
 
@@ -66,7 +67,7 @@ export class PersonalLegalStatusService {
   private readonly clock: LegalClock;
 
   constructor(
-    private readonly acceptances: LegalAcceptanceService,
+    @Inject(COMMERCE_LEGAL_ACCEPTANCES) private readonly acceptances: CommerceLegalAcceptances,
     // D-7(b) R-3 — the tenant kind and the user's email come from org-service's read contracts.
     @Inject(ORG_IDENTITY_DIRECTORY) private readonly org: OrgIdentityDirectory,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],

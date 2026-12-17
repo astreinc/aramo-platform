@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { commercialPolicyChecksum } from '@aramo/subscription';
+import { commercialPolicyChecksum } from '@aramo/commerce-contracts';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent)
 import { CCP_BUNDLES, PLATFORM_TENANT, revokeAttestation } from '../../../../libs/subscription/src/tests/support/ccp-a3-database.js';

@@ -4,8 +4,9 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { formatReconciliationReport, planVersionChecksum, type ReconciliationReport } from '@aramo/commerce-contracts';
 
-import { BillingFinanceReportService, formatReconciliationReport, type ReconciliationReport } from '../lib/billing/billing-finance-report.service.js';
+import { BillingFinanceReportService } from '../lib/billing/billing-finance-report.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { pinPerSeatTestPrices } from './fixtures/ccp-a8.js';
@@ -327,7 +328,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-C6 Finance re
     await pg.query(`INSERT INTO subscription."Plan" (id, key, name, product_key, sales_model, status, list_price_minor, currency, billing_interval) VALUES ('019a0000-c6c6-7000-8000-000000000001', 'c6-eur-fixture', 'EUR fixture', 'sign', 'OPERATOR', 'ACTIVE', 1900, 'EUR', 'MONTH')`);
     const content = await pg.query(`SELECT subscription.ccp_plan_live_content('019a0000-c6c6-7000-8000-000000000001'::uuid) AS c`);
     const c = content.rows[0].c;
-    const { planVersionChecksum } = await import('../lib/plan-version.js');
     await pg.query(
       `INSERT INTO subscription."PlanVersion" (id, plan_id, version_number, status, content, content_checksum, created_by, created_at) VALUES ('019a0000-c6c6-7000-8000-000000000002', '019a0000-c6c6-7000-8000-000000000001', 1, 'DRAFT', $1::jsonb, $2, 'c6-spec', now())`,
       [JSON.stringify(c), planVersionChecksum(c)],

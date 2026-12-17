@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-
-import { type AppliedSupportExtension } from '../lib/commercial/commercial-policy-boundaries.js';
-import { parseCommercialPolicyContent, type CommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
 import {
+  type AppliedSupportExtension,
+  parseCommercialPolicyContent,
+  type CommercialPolicyContent,
   CommercialPayloadError,
   boundedExceptionChain,
   parseRequiredChain,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import { decideSupportExtension, overlayCovers, supportExtensionWindow } from '../lib/commercial/support-extension.js';
+  decideSupportExtension,
+  overlayCovers,
+  supportExtensionWindow,
+} from '@aramo/commerce-contracts';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 

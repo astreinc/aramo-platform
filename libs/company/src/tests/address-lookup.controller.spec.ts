@@ -8,7 +8,7 @@ import {
   REQUIRES_SITE_MATCH_KEY,
   RolesGuard,
 } from '@aramo/authorization';
-import { REQUIRED_CAPABILITIES_KEY } from '@aramo/entitlement';
+import { REQUIRED_CAPABILITIES_KEY } from '@aramo/commerce-contracts';
 
 import { AddressLookupController } from '../lib/address-lookup.controller.js';
 import { AddressLookupService } from '../lib/address-lookup.service.js';

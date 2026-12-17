@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ClientSelectionModule, ClientSelectionPrismaService } from '@aramo/client-selection';
 import { PipelineModule } from '@aramo/pipeline';
 
@@ -19,7 +19,7 @@ import { ClientDecisionOrchestrator } from './client-decision.orchestrator.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ClientSelectionModule,
     PipelineModule,
   ],

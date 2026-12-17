@@ -1,6 +1,6 @@
 import type { AuthContextType } from '@aramo/auth';
 import { AramoError } from '@aramo/common';
-import { financeAmountAccess, withholdProviderText, type FinanceReader } from '@aramo/subscription';
+import { financeAmountAccess, withholdProviderText, type FinanceReader } from '@aramo/commerce-contracts';
 
 // CCP-R3 — Aramo-CCP-A1-Amendment-A1-Finance-Amount-Scope-v1_0 (LOCKED) FA-1 / FA-5: the
 // field-authorization decision of every platform-admin mapper that can carry a tenant-specific

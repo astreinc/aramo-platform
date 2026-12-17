@@ -18,12 +18,11 @@ import {
   type EffectiveAuthorizationResolution,
   type EffectiveAuthorizationResolver,
 } from '@aramo/auth';
+import { COMMERCE_ACCOUNTS, COMMERCE_PLAN_ACCESS } from '@aramo/commerce-contracts';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementRepository } from '@aramo/entitlement';
 import { PLATFORM_ROLE_KEYS, filterScopesForConsumer } from '@aramo/identity-contracts';
 import { AbuseReportService } from '@aramo/sign';
 import { ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE } from '@aramo/org-connections';
-import { SubscriptionLifecycleService } from '@aramo/subscription';
 
 import { InviteUserRequestDto } from '../app/platform/dto/invite-user.request.dto.js';
 import { PlatformController } from '../app/platform/platform.controller.js';
@@ -174,8 +173,8 @@ describe('CCP A1 §4.2.1 — per-role platform-admin authorization (real JwtAuth
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
         { provide: PlatformInvitationService, useValue: svc.invitations },
-        { provide: EntitlementRepository, useValue: svc.entitlements },
-        { provide: SubscriptionLifecycleService, useValue: svc.lifecycle },
+        { provide: COMMERCE_PLAN_ACCESS, useValue: svc.entitlements },
+        { provide: COMMERCE_ACCOUNTS, useValue: svc.lifecycle },
         { provide: SIGN_PERSONAL_RISK, useValue: svc.risk },
         { provide: AbuseReportService, useValue: svc.reports },
         { provide: ORG_PLATFORM_COMMANDS, useValue: svc.org },

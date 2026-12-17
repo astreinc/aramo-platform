@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { createAramoLogger } from '@aramo/common';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import {
   ClientSelectionModule,
   ClientSelectionPrismaService,
@@ -16,13 +16,13 @@ import { ClientSelectionCreateFromSubmittalService } from './client-selection-cr
 // (@aramo/client-selection) deliberately does not: reads the foreign Submittal +
 // Pipeline aggregates (raw parameterized SQL) to derive the owner's denormalized keys,
 // then delegates the atomic write to the owner's ClientSelectionProcessRepository.
-//   - AuthModule / AuthorizationModule / EntitlementModule — the ATS guard chain
+//   - AuthModule / AuthorizationModule / CommercePlanAccessModule — the ATS guard chain
 //     (JwtAuthGuard, RolesGuard, EntitlementGuard) the controller declares.
 //   - ClientSelectionModule — exports ClientSelectionProcessRepository (the write) +
 //     ClientSelectionPrismaService (bound as 'ClientSelectionCreateDb' for the raw
 //     cross-schema reads; the same singleton the repository uses).
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule, ClientSelectionModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule, ClientSelectionModule],
   controllers: [ClientSelectionOrchestrationController],
   providers: [
     ClientSelectionCreateFromSubmittalService,

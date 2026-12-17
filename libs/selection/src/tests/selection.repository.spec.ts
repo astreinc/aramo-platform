@@ -108,8 +108,8 @@ interface MockPrismaService {
   outboxEvent: {
     create: ReturnType<typeof vi.fn>;
   };
-  // PR-A1c §4 — recordUsage helper calls prisma.$executeRaw (cross-schema
-  // INSERT into metering."UsageEvent"). The unit-test mock stubs it so
+  // COMMERCE-OWNER-1 S5 — recordAtsUsage helper calls prisma.$executeRaw (cross-schema
+  // INSERT into ats_usage."UsageOutbox"). The unit-test mock stubs it so
   // building the $transaction array does not throw at call time; the
   // real PG-transactional guarantee is exercised by the dedicated
   // integration spec at libs/metering/src/tests/transactional-guarantee.
@@ -138,7 +138,7 @@ function makeMockPrisma(): MockPrismaService {
     outboxEvent: {
       create: vi.fn(),
     },
-    // PR-A1c §4 — recordUsage(this.prisma, …) is invoked inline when
+    // PR-A1c §4 — recordAtsUsage(this.prisma, …) is invoked inline when
     // building the $transaction array; $executeRaw returns a Promise<1>
     // by default so the construction completes without throwing.
     $executeRaw: vi.fn().mockResolvedValue(1),

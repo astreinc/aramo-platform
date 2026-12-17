@@ -405,6 +405,8 @@ describe('ErrorCode catalog parity (TS tuple ↔ openapi/common.yaml)', () => {
       // D-7(b) (LOCKED) R-2 / R-5, PO ruling H1 — auth-service's sign-in link contracts are unavailable (503).
       'AUTH_SERVICE_UNAVAILABLE',
       'SIGN_SERVICE_UNAVAILABLE',
+      // COMMERCE-OWNER-1 (LOCKED) R-2 / R-3 — a commerce contract is unavailable (503).
+      'COMMERCE_SERVICE_UNAVAILABLE',
     ]);
   });
 });

@@ -2,7 +2,7 @@ import { Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Query, Use
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequestId } from '@aramo/common';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { EntitlementGuard, RequireCapability } from '@aramo/entitlement';
+import { EntitlementGuard, RequireCapability } from '@aramo/commerce-contracts';
 
 import { CommunicationTimelineService } from './communication-timeline.service.js';
 import type { TalentCommunicationTimelineResponseDto } from './dto/communications.dto.js';

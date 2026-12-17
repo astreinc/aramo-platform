@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import {
   PolicyStore,
   PrismaService as PolicyStorePrismaService,
@@ -31,7 +31,7 @@ import { GuaranteeTermsController } from './guarantee-terms.controller.js';
 // `app.get(PolicyStore, { strict: false })` resolves through (the Offer/add-talent
 // lesson: a bare third provider shifts that resolution).
 @Module({
-  imports: [AuthModule, AuthorizationModule, EntitlementModule],
+  imports: [AuthModule, AuthorizationModule, CommercePlanAccessModule],
   controllers: [PlacementController, GuaranteeTermsController],
   providers: [
     PrismaService,

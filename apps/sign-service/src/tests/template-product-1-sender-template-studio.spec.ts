@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContextType } from '@aramo/auth';
-import { FEATURE_AVAILABILITY, type SignTemplateEntitlement } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY, type SignTemplateEntitlement } from '@aramo/commerce-contracts';
 import { ESIGN_S2S_SIGNATURE_HEADER, ESIGN_S2S_TIMESTAMP_HEADER, signTemplateBodyDigest, verifyEsignServiceRequest } from '@aramo/documents-contracts';
 
 import { DocumentTemplateStudioHttpAdapter, type DocumentTemplateStudioPort } from '../app/document-template-studio-http.adapter.js';

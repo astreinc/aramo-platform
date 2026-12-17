@@ -1,9 +1,8 @@
 import { Module } from '@nestjs/common';
 import type { SignatureProviderPort } from '@aramo/documents-contracts';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { RevisionSourceService } from '@aramo/ats-documents';
 import { SignatureRoutingRepository, SignatureRoutingStoreModule, type SignatureProviderKey } from '@aramo/signature-routing';
-import { SubscriptionModule } from '@aramo/subscription';
 
 import { ESIGN_REVISION_SOURCE, ESIGN_ROUTE_READER, EsignServiceApiProvider } from '../sign/esign-service-api.provider.js';
 import { SignApiClient } from '../sign/sign-api.client.js';
@@ -24,7 +23,7 @@ import { SignatureRoutingService } from './signature-routing.service.js';
 // Acrobat Sign adapters register here when they land (PR 4/5). A selected
 // provider missing from the registry reads PROVIDER_UNAVAILABLE.
 @Module({
-  imports: [EntitlementModule, SubscriptionModule, SignatureRoutingStoreModule, ExternalSignatureProvidersModule],
+  imports: [CommercePlanAccessModule, SignatureRoutingStoreModule, ExternalSignatureProvidersModule],
   providers: [
     // Addendum S6 — the authenticated Sign API transport, the only one (Domain
     // Isolation V1 §3 H-2 retired the unauthenticated internal path; Documents

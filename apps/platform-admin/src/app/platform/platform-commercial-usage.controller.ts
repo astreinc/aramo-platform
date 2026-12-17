@@ -1,12 +1,17 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { ProductContextError, UsageRollupService, type UsageReconciliation } from '@aramo/subscription';
+import {
+  type UsageReconciliation,
+  ProductContextError,
+} from '@aramo/commerce-contracts';
+import { type CcpUsagePort } from '@aramo/commerce-contracts';
 
 import type { CommercialUsagePeriodsResponseDto, CommercialUsageReconciliationResponseDto } from './dto/commercial-usage.dto.js';
 import { CommercialUsagePeriodsQueryDto, CommercialUsageReconciliationQueryDto } from './dto/commercial-usage.dto.js';
+import { CCP_USAGE } from './commerce-ccp.module.js';
 
 // CCP-D1 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D1) — the READ-ONLY usage
 // roll-up surface. platform:subscription:read (CCP A1 §4.1: platform_owner, finance_admin,
@@ -22,7 +27,7 @@ import { CommercialUsagePeriodsQueryDto, CommercialUsageReconciliationQueryDto }
 @Controller('platform/commercial/usage')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialUsageController {
-  constructor(private readonly usage: UsageRollupService) {}
+  constructor(@Inject(CCP_USAGE) private readonly usage: CcpUsagePort) {}
 
   @Get('reconciliation')
   @RequireScopes('platform:subscription:read')

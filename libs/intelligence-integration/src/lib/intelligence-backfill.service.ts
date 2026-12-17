@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
 import { v5 as uuidv5 } from 'uuid';
-import { EntitlementRepository } from '@aramo/entitlement';
+import { COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { TalentIngestRequest } from '@aramo/intelligence-contracts';
 import { TalentEvidenceRepository } from '@aramo/talent-evidence';
 import { TalentIntelligenceRepository, type AdmissibleTalentRecord } from '@aramo/talent-record';
@@ -119,7 +119,7 @@ export class IntelligenceBackfillService {
 
   constructor(
     private readonly client: IntelligenceClient,
-    private readonly entitlements: EntitlementRepository,
+    @Inject(COMMERCE_PLAN_ACCESS) private readonly entitlements: CommercePlanAccess,
     private readonly entitlementSync: IntelligenceEntitlementSyncService,
     private readonly records: TalentIntelligenceRepository,
     private readonly evidence: TalentEvidenceRepository,

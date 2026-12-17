@@ -1,40 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  BASE_COMPOSITION,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+  type EnsureFreeResult,
+  type PersonalSignupMode,
+  FreePersonalPlanKey,
+  FREE_SUBSCRIPTION_SOURCE,
+} from '@aramo/commerce-contracts';
 
 import { currentPublishedVersion } from './plan-version.repository.js';
 import { PrismaService } from './prisma/prisma.service.js';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type ProductKey } from './product-registry.js';
 
-// Aramo-Sign-Personal-Free-Launch-Directive-v1_1-LOCKED §4 — the FREE subscription
-// of a Personal Free tenant.
-//
-//   plan    aramo-sign-free-personal-v1 (the catalog row stays INACTIVE and not
-//           sellable: it is never offered or purchasable; FREE is a system act)
-//   source  FREE — no billing provider, no provider objects, no charge, no trial,
-//           no automatic paid conversion (a CHECK forbids billing linkage)
-//   when    only for a PERSONAL tenant that is ACTIVE (federated binding done,
-//           §3.6) and only while SIGN_PERSONAL_SIGNUP_MODE is not `off` (§10)
-// Idempotent: a tenant that already has an open subscription keeps it.
-// CCP-A4 (MP-A2 N-11) — the product is explicit (the FREE plan is a Sign plan; a plan of
-// another product is refused) and only that product's open BASE subscription is read.
-
-export const FreePersonalPlanKey = 'aramo-sign-free-personal-v1';
-export const FREE_SUBSCRIPTION_SOURCE = 'FREE';
 const SYSTEM_ACTOR = 'system:personal-free';
-
-export type PersonalSignupMode = 'off' | 'invite' | 'open';
-
-/** SIGN_PERSONAL_SIGNUP_MODE — unset or anything unrecognised is `off` (fail closed). */
-export function personalSignupMode(env: NodeJS.ProcessEnv = process.env): PersonalSignupMode {
-  const v = env['SIGN_PERSONAL_SIGNUP_MODE']?.trim().toLowerCase();
-  return v === 'invite' || v === 'open' ? v : 'off';
-}
-
-export type FreeSubscriptionRefusal = 'personal_mode_off' | 'tenant_not_personal' | 'tenant_not_active' | 'plan_missing';
-
-export type EnsureFreeResult =
-  | { readonly ok: true; readonly opened: boolean; readonly subscription_id: string; readonly source: string }
-  | { readonly ok: false; readonly reason: FreeSubscriptionRefusal };
 
 type Db = Parameters<Parameters<PrismaService['$transaction']>[0]>[0] | PrismaService;
 
@@ -46,7 +26,7 @@ type Db = Parameters<Parameters<PrismaService['$transaction']>[0]>[0] | PrismaSe
  */
 export async function openFreePersonalInTx(
   db: Db,
-  input: { tenant_id: string; product_key: ProductKey; tenant_kind: string | null; tenant_status: string | null; mode: PersonalSignupMode; at: Date },
+  input: { tenant_id: string; product_key: BillableProductKey; tenant_kind: string | null; tenant_status: string | null; mode: PersonalSignupMode; at: Date },
 ): Promise<EnsureFreeResult> {
   if (input.mode === 'off') return { ok: false, reason: 'personal_mode_off' };
   if (input.tenant_kind !== 'PERSONAL') return { ok: false, reason: 'tenant_not_personal' };
@@ -82,7 +62,7 @@ export class FreePersonalSubscriptionService {
 
   async ensure(input: {
     tenant_id: string;
-    product_key: ProductKey;
+    product_key: BillableProductKey;
     tenant_kind: string;
     tenant_status: string;
     mode: PersonalSignupMode;

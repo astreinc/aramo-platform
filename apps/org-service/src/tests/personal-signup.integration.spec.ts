@@ -16,7 +16,7 @@ import {
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule } from '@aramo/commerce-contracts';
 import {
   IdentityCoreModule,
   PersonalSignupRepository,
@@ -37,11 +37,9 @@ import { MAILER_PORT } from '@aramo/mailer';
 import {
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
-  LegalAcceptanceService,
   PERSONAL_LEGAL_PREDECESSORS,
-  SubscriptionPrismaService,
   type LegalDocumentVersion,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
 
 import { PersonalLapseSweeper } from '../app/signup/personal-lapse-sweeper.service.js';
 import { PersonalSignupAttemptPurgeSweeper } from '../app/signup/personal-signup-attempt-purge-sweeper.service.js';
@@ -52,8 +50,11 @@ import { SignSignupController } from '../app/signup/sign-signup.controller.js';
 import { SignSignupService, SignupBudget } from '../app/signup/sign-signup.service.js';
 import { AddressSuggestService } from '../app/signup/address-suggest.service.js';
 import { OrgSignupSignInLinksModule } from '../app/signup/signup.module.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import { type CommerceOwner, commerceOwnerLegalRegistry, startCommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 
 import { ConfigurableTestResolver, generateTestKeyPair } from './support/test-auth-harness.js';
+ 
 
 // Aramo-Sign-Personal-Free-Launch-Directive-v1_1 (LOCKED) — the PUBLIC Personal
 // (Free) signup on REAL Postgres 17 (stubbed GeoIP / robot
@@ -123,6 +124,7 @@ const smsStub: SmsVerificationPort = {
 describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — Sign Personal (Free) signup (real Postgres 17)', () => {
   let container: StartedPostgreSqlContainer;
   let module: TestingModule;
+  let owner: CommerceOwner | undefined;
   const riskState = new InMemoryPersonalSignupRiskState();
   let app: INestApplication;
   let db: IdentityPrismaService;
@@ -157,8 +159,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
     db = new IdentityPrismaService(url);
     await db.$connect();
 
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — plan grants and legal acceptances are commerce-service's: the real owner,
+
+    // in-process on this database, reached over the signed wire as caller `org` (as org-service's AppModule binds it).
+
+    owner = await startCommerceOwner({ imports: [commerceOwnerLegalRegistry(registryDocs)] });
+
     module = await withInProcessPersonalSignupSignInLinks(Test.createTestingModule({
-      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, EntitlementModule, OrgSignupSignInLinksModule],
+      imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, CommerceCallerModule.forRoot('org'), CommercePlanAccessModule, CommerceSubscriptionsModule, OrgSignupSignInLinksModule],
       controllers: [PersonalSignupController, SignSignupController],
       providers: [
         PersonalSignupService,
@@ -169,8 +177,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
         SignupBudget,
         PersonalLapseSweeper,
         PersonalSignupAttemptPurgeSweeper,
-        LegalAcceptanceService,
-        SubscriptionPrismaService,
         { provide: LEGAL_DOCUMENT_REGISTRY, useValue: registryDocs },
         { provide: MAILER_PORT, useValue: { send: async (m: { to: string; subject: string; html: string }) => (mail.push(m), { message_id: 'm' }) } },
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: new ConfigurableTestResolver() },
@@ -194,6 +200,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
 
   afterAll(async () => {
     await app?.close();
+    await owner?.close();
     await db?.$disconnect();
     await sql?.end();
     await container?.stop();

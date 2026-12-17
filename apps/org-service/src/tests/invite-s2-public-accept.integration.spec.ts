@@ -18,6 +18,8 @@ import { MAILER_PORT } from '@aramo/mailer';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
+
 // Invite-S2 (Pattern-2) — the PUBLIC acceptance endpoint over HTTP (§3).
 //
 // The service logic (validation / single-use / expiry / revoke / state flip)
@@ -178,7 +180,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_PUBLIC_KEY'] =
         '-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEXAMPLE\n-----END PUBLIC KEY-----';
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(MAILER_PORT)
         .useValue(mailerSpy)
         .compile();

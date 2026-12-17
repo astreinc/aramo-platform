@@ -118,6 +118,11 @@ const METERING_INIT_MIGRATION_PATH = resolve(
   __dirname,
   '../../../metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
 );
+// COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metered transitions now write (recordAtsUsage).
+const ATS_USAGE_OUTBOX_MIGRATION_PATH = resolve(
+  __dirname,
+  '../../../usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
+);
 const EXAMINATION_INIT_PATH = resolve(
   __dirname,
   '../../../examination/prisma/migrations/20260517200000_init_examination_model/migration.sql',
@@ -244,6 +249,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         readFileSync(SUBMITTAL_SW2_PROVENANCE_MIGRATION_PATH, 'utf8'),
         // PR-A1c §4 — metering schema (in-tx UsageEvent INSERT).
         readFileSync(METERING_INIT_MIGRATION_PATH, 'utf8'),
+        readFileSync(ATS_USAGE_OUTBOX_MIGRATION_PATH, 'utf8'),
       ];
 
       setupClient = new PrismaService(url);

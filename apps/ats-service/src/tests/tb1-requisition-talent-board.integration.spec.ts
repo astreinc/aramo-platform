@@ -41,6 +41,8 @@ const MIGRATIONS = [
   ...migrationsFor('requisition'),
   ...migrationsFor('activity'),
   ...migrationsFor('metering'),
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  ...migrationsFor('usage-outbox'),
   ...migrationsFor('pipeline'),
   ...migrationsFor('submittal'),
   ...migrationsFor('client-selection'),
@@ -336,7 +338,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }
     // TB-chips — RTR is EXPLICITLY relaxed for a requisition (effective policy declares
     // rtr_present NOT_REQUIRED) — distinct from an ungoverned requisition with no policy.
-    // eslint-disable-next-line @typescript-eslint/require-await -- awaited by callers; kept async for call-site parity
+     
     async function seedRtrNotRequired(_tenant: string, req: string): Promise<void> {
       rtrNotRequiredReqs.add(req);
     }

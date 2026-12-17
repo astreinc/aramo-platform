@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { ConsentModule } from '@aramo/consent';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { JobDomainModule } from '@aramo/job-domain';
 import { TalentEvidenceModule } from '@aramo/talent-evidence';
 import { TalentRecordModule } from '@aramo/talent-record';
@@ -29,7 +29,7 @@ import {
   imports: [
     AuthModule,
     ConsentModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     TalentRecordModule,
     JobDomainModule,
     TalentEvidenceModule,

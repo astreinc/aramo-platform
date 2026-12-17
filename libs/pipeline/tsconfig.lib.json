@@ -8,13 +8,13 @@
     "declaration": true,
     "types": ["node"],
     "paths": {
+      "@aramo/commerce-contracts": ["../../dist/libs/commerce-contracts/src/index.d.ts"],
       "@aramo/activity": ["../../dist/libs/activity/src/index.d.ts"],
       "@aramo/auth": ["../../dist/libs/auth/src/index.d.ts"],
       "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
       "@aramo/consent": ["../../dist/libs/consent/src/index.d.ts"],
-      "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
-      "@aramo/metering": ["../../dist/libs/metering/src/index.d.ts"],
+      "@aramo/usage-outbox": ["../../dist/libs/usage-outbox/src/index.d.ts"],
       "@aramo/policy-engine": ["../../dist/libs/policy-engine/src/index.d.ts"],
       "@aramo/policy-store": ["../../dist/libs/policy-store/src/index.d.ts"],
       "@aramo/requisition": ["../../dist/libs/requisition/src/index.d.ts"]

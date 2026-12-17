@@ -8,11 +8,14 @@ import { PLATFORM_TENANT, applyCcpA3Schema, grantRole } from './ccp-a3-database.
 
 // CCP-A9 shared real-Postgres test support (the libs/subscription A9 spec and the
 // apps/platform-admin A9 route spec): the CCP-A3 schema (whose identity chain now carries the
-// A9 last-owner trigger through IDENTITY_MIGRATIONS) plus the A9 subscription migration, and
+// A9 last-owner trigger through IDENTITY_MIGRATIONS) plus the A9 subscription migration (and, COMMERCE-OWNER-1
+// S4d, the role-sync table an APPLIED governed role change writes), and
 // the T2-F1-H3 :28 operator (purush@aramo.ai, super_admin on the sentinel, no attestation).
 
 const REPO_ROOT = resolve(__dirname, '../../../../..');
 export const CCP_A9_MIGRATION = resolve(REPO_ROOT, 'libs/subscription/prisma/migrations/20261025180100_ccp_a9_role_change_apply_bootstrap/migration.sql');
+/** COMMERCE-OWNER-1 S4d — the role-sync table an APPLIED governed role change writes (subscription only, after A3). */
+export const COMMERCE_ROLE_SYNC_MIGRATION = resolve(REPO_ROOT, 'libs/subscription/prisma/migrations/20261216100000_commerce_owner_1_role_sync/migration.sql');
 export const BOOTSTRAP_OPERATOR_ID = '0190dddd-0000-7000-8000-0000000000b0';
 export const BOOTSTRAP_OPERATOR_EMAIL = 'purush@aramo.ai';
 
@@ -27,6 +30,7 @@ const uuidFrom = (s: string): string => {
 export async function applyCcpA9Schema(pg: Client): Promise<void> {
   await applyCcpA3Schema(pg);
   await pg.query(readFileSync(CCP_A9_MIGRATION, 'utf8'));
+  await pg.query(readFileSync(COMMERCE_ROLE_SYNC_MIGRATION, 'utf8'));
 }
 
 /**
@@ -62,6 +66,7 @@ export async function footprint(pg: Client): Promise<Record<string, number>> {
     'subscription."CommercialAuditEvent"',
     'subscription."CommercialChangeRequest"',
     'subscription."CommercialApproval"',
+    'subscription."CommercialRoleSync"',
   ];
   const out: Record<string, number> = {};
   for (const t of tables) out[t] = await count(pg, `SELECT count(*)::int AS n FROM ${t}`);

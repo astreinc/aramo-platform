@@ -84,6 +84,12 @@ upstream aramo_documents {
   zone aramo_documents 64k;
   server documents-service:3006 resolve;
 }
+# COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / S1 — the commerce service. S4a (R-6): the Sign billing routes and
+# the billing webhooks (location /v1/sign/billing/ on sign.aramo.ai) proxy here on their unchanged public paths.
+upstream aramo_commerce {
+  zone aramo_commerce 64k;
+  server commerce-service:3007 resolve;
+}
 # Phase 3 (LOCKED) R-1 — the edge zone of the organization Microsoft 365 connection
 # (/v1/org/microsoft on the tenant and Sign hosts): an admin's panel makes a handful of calls per
 # visit; org-service decides everything else.
@@ -600,13 +606,14 @@ server {
     client_max_body_size 1k;
     proxy_pass http://aramo_sign;
   }
-  # Workspace — self-service billing (plans, account, checkout, portal) and the
-  # billing-provider webhook. The webhook carries no session: sign-service
-  # verifies the provider signature over the raw body (so no body rewriting here).
+  # Workspace — self-service billing (plans, account, checkout, portal, store flows) and the
+  # billing-provider webhooks. COMMERCE-OWNER-1 (LOCKED) S4a (R-6): served by commerce-service; the
+  # public path is unchanged, so no provider re-registration. The webhooks carry no session:
+  # commerce-service verifies the provider signature over the raw body (so no body rewriting here).
   location /v1/sign/billing/ {
     limit_req zone=sign_workspace burst=20 nodelay;
     client_max_body_size 1m;
-    proxy_pass http://aramo_sign;
+    proxy_pass http://aramo_commerce;
   }
   # Aramo Sign 1.14 — the Stripe Connect webhook (payments collected for organizations).
   # Session-less: sign-service verifies the Connect endpoint signature over the raw body

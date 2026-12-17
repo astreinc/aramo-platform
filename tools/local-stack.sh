@@ -86,6 +86,15 @@ load_env() {
   # D-7(b) R-1/R-2 — auth-service signs its authorization and sign-in calls to org-service as `auth`.
   export ORG_S2S_KEY_AUTH="${ORG_S2S_KEY_AUTH:-local-dev-org-s2s-key-auth}"
   export ORG_TO_ATS_S2S_KEY="${ORG_TO_ATS_S2S_KEY:-local-dev-org-to-ats-s2s-key}"
+  # COMMERCE-OWNER-1 (LOCKED) F-5 / R-2 — commerce-service's organization key (org-service and
+  # commerce-service refuse to start without it) and the per-caller commerce keys
+  # (aramo-commerce-s2s-v1; commerce-service holds all five). LOCAL-ONLY defaults, one distinct value each.
+  export ORG_S2S_KEY_COMMERCE="${ORG_S2S_KEY_COMMERCE:-local-dev-org-s2s-key-commerce}"
+  export COMMERCE_S2S_KEY_ATS="${COMMERCE_S2S_KEY_ATS:-local-dev-commerce-s2s-key-ats}"
+  export COMMERCE_S2S_KEY_SIGN="${COMMERCE_S2S_KEY_SIGN:-local-dev-commerce-s2s-key-sign}"
+  export COMMERCE_S2S_KEY_ORG="${COMMERCE_S2S_KEY_ORG:-local-dev-commerce-s2s-key-org}"
+  export COMMERCE_S2S_KEY_DOCUMENTS="${COMMERCE_S2S_KEY_DOCUMENTS:-local-dev-commerce-s2s-key-documents}"
+  export COMMERCE_S2S_KEY_PLATFORM="${COMMERCE_S2S_KEY_PLATFORM:-local-dev-commerce-s2s-key-platform}"
   # D-7(b) R-2/R-5, PO ruling H1 — auth-service's sign-in link contracts (aramo-auth-s2s-v1): auth-service
   # holds both keys, org-service AUTH_S2S_KEY_ORG, sign-service AUTH_S2S_KEY_SIGN; each refuses to start
   # without its own. LOCAL-ONLY defaults unless .env sets them — never production values.

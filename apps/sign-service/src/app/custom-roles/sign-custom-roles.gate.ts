@@ -1,7 +1,8 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_ENVELOPE_ALLOWANCE, SIGN_PRODUCT_KEY, SubscriptionLifecycleService } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
+import { SIGN_PRODUCT_KEY, COMMERCE_ACCOUNTS, type CommerceAccounts } from '@aramo/commerce-contracts';
 
 import { SenderContextService } from '../sender/sender-context.service.js';
 import { SIGN_CUSTOM_ROLES_FEATURE, SignFeatureGate } from '../sign-feature.gate.js';
@@ -32,7 +33,7 @@ export interface SignPlanFeatureReader {
 
 @Injectable()
 export class SubscriptionPlanFeatureReader implements SignPlanFeatureReader {
-  constructor(private readonly lifecycle: SubscriptionLifecycleService) {}
+  constructor(@Inject(COMMERCE_ACCOUNTS) private readonly lifecycle: CommerceAccounts) {}
 
   async planFeatureEnabled(tenant_id: string, feature_key: string): Promise<boolean> {
     const account = await this.lifecycle.account(tenant_id, SIGN_PRODUCT_KEY, ESIGN_ENVELOPE_ALLOWANCE);

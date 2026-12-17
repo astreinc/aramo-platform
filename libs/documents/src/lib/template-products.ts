@@ -1,4 +1,4 @@
-import type { Capability } from '@aramo/entitlement';
+import type { Capability } from '@aramo/commerce-contracts';
 
 // TEMPLATE-PRODUCT-1 (Implementation Directive v1.0 LOCKED) §2.1 — template product tags
 // are the entitlement capability keys (libs/entitlement CAPABILITY_VALUES / Prisma enum

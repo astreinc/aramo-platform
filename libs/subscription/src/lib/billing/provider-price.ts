@@ -1,9 +1,26 @@
+import {
+  type BillableProductKey,
+  type BillingTerm,
+  type PlanPriceUnit,
+  type WebBillingProviderKey,
+  defaultBillingTerm,
+  hasExplicitTerms,
+  planVersionTerms,
+  priceUnitOf,
+  type PlanVersionContent,
+  BILLING_PRICE_PROVIDER,
+  parsePlanPrices,
+  PinTerm,
+  EffectivePrice,
+  PriceResolution,
+  StoreProvider,
+  PriceParityStatus,
+  PriceParityEntry,
+  PriceParityReport,
+} from '@aramo/commerce-contracts';
+
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { currentPublishedVersion } from '../plan-version.repository.js';
-import { type BillingTerm, defaultBillingTerm, hasExplicitTerms, planVersionTerms, priceUnitOf, type PlanPriceUnit, type PlanVersionContent } from '../plan-version.js';
-import type { ProductKey } from '../product-registry.js';
-
-import type { WebBillingProviderKey } from './billing-provider.port.js';
 
 // CCP-A5 (MP-A2 N-17; Charter D3 "moved into PlanVersion data, with an env-parity check during
 // cutover") — the provider price is pinned to the plan version (subscription."PlanVersionPrice")
@@ -22,46 +39,10 @@ import type { WebBillingProviderKey } from './billing-provider.port.js';
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 type Db = Tx | PrismaService;
 
-export const BILLING_PRICE_PROVIDER = 'STRIPE' as const;
-export type BillingPriceProvider = typeof BILLING_PRICE_PROVIDER;
-
-// India Billing Regions + Razorpay (directive v1.0 §4.3) — the checkout price and the webhook price
-// resolution take the web gateway (default STRIPE = BILLING_PRICE_PROVIDER, so every existing call is
-// unchanged). STRIPE_PLAN_PRICES is a Stripe cutover map: it never applies to another gateway (a
-// Razorpay price is its version pin only, the Razorpay plan id in provider_price_ref).
-
-/** STRIPE_PLAN_PRICES = "plan-key=price_x,other-key=price_y" (operator config; cutover fallback). */
-export function parsePlanPrices(raw: string | undefined): Map<string, string> {
-  const m = new Map<string, string>();
-  for (const pair of (raw ?? '').split(',')) {
-    const i = pair.indexOf('=');
-    if (i <= 0) continue;
-    const k = pair.slice(0, i).trim();
-    const v = pair.slice(i + 1).trim();
-    if (k !== '' && v !== '') m.set(k, v);
-  }
-  return m;
-}
-
-// Sign Monthly and Annual-Commitment Pricing Directive v1.0 (LOCKED) §3.2 — a web pin sells one billing
-// term. A version WITH content.terms pins one price per term (PlanVersionPrice.term set); a version
-// without (every version before the directive) keeps its one legacy pin (term NULL), which sells the
-// version's one derived term. `PinTerm` names the slot: a term, or null for the legacy pin.
-export type PinTerm = BillingTerm | null;
-
-/** The pin slot a term of a version sells through: the term on a version with explicit terms, else the legacy pin. */
-export function pinTermFor(content: Pick<PlanVersionContent, 'terms'>, term: BillingTerm): PinTerm {
-  return hasExplicitTerms(content) ? term : null;
-}
-
 /** The web pin of a version, provider and slot (null: not pinned). */
 export function findWebPin(db: Db, plan_version_id: string, provider: WebBillingProviderKey, term: PinTerm) {
   return db.planVersionPrice.findFirst({ where: { plan_version_id, provider, term } });
 }
-
-export type EffectivePrice =
-  | { readonly ok: true; readonly ref: string; readonly source: 'PIN' | 'ENV' }
-  | { readonly ok: false; readonly reason: 'NO_PRICE' | 'PARITY_MISMATCH' };
 
 /** The checkout price of a plan's CURRENT (PUBLISHED) version under the cutover rule. */
 export async function effectiveProviderPrice(
@@ -87,18 +68,6 @@ export async function effectiveProviderPrice(
   return { ok: false, reason: 'NO_PRICE' };
 }
 
-export interface PriceResolution {
-  readonly plan_id: string;
-  readonly plan_version_id: string;
-  readonly version_status: string;
-  // M-A12 — STORE: resolved through a store product pin (stable across versions of one plan).
-  readonly source: 'PIN' | 'ENV' | 'STORE';
-  // Billing terms — the term the price sells: a web pin's term, else the version's default term (the legacy
-  // pin and the env fallback sell the version's one derived term). Null for a store product (its interval
-  // decides) or a version without a list price.
-  readonly term: BillingTerm | null;
-}
-
 /** The term a resolved web pin sells: its own, else the version's default (derived) term. */
 function pinSells(pin_term: string | null | undefined, version: { id: string; content: unknown; content_checksum: string }): BillingTerm | null {
   if (pin_term === 'MONTHLY' || pin_term === 'ANNUAL_COMMIT') return pin_term;
@@ -110,16 +79,12 @@ function pinSells(pin_term: string | null | undefined, version: { id: string; co
   }
 }
 
-// ---- M-A12 W1-G: store product pins ---------------------------------------------------------
-
-export type StoreProvider = 'APP_STORE' | 'GOOGLE_PLAY';
-
 /**
  * A store product → the version of its plan a purchase opens: the plan's PUBLISHED version when that
  * version pins the product, else the newest non-DRAFT version pinning it (a grandfathered product on a
  * RETIRED version). Null when the product is unpinned, or its plan is not a sellable plan of the product.
  */
-export async function resolveStoreProductToVersion(db: Db, provider: StoreProvider, product_id: string, product_key: ProductKey): Promise<PriceResolution | null> {
+export async function resolveStoreProductToVersion(db: Db, provider: StoreProvider, product_id: string, product_key: BillableProductKey): Promise<PriceResolution | null> {
   const pins = await db.planVersionPrice.findMany({
     where: { provider, provider_price_ref: product_id, plan_version: { status: { not: 'DRAFT' } } },
     include: { plan_version: { include: { plan: true } } },
@@ -153,7 +118,7 @@ export async function storeProductsOfVersion(db: Db, plan_version_id: string): P
 export async function resolvePriceToVersion(
   db: Db,
   price_ref: string,
-  product_key: ProductKey,
+  product_key: BillableProductKey,
   env: ReadonlyMap<string, string>,
   provider: WebBillingProviderKey = BILLING_PRICE_PROVIDER,
 ): Promise<PriceResolution | null> {
@@ -184,28 +149,6 @@ export async function resolvePriceToVersion(
     return { plan_id: plan.id, plan_version_id: current.id, version_status: current.status, source: 'ENV', term: pinSells(null, current) };
   }
   return null;
-}
-
-// ---- the read-only cutover parity check ------------------------------------------------------
-
-export type PriceParityStatus = 'MATCH' | 'ENV_FALLBACK' | 'PINNED_ONLY' | 'MISMATCH' | 'UNKNOWN_PLAN' | 'NO_PUBLISHED_VERSION' | 'DUPLICATE_PRICE';
-
-export interface PriceParityEntry {
-  readonly plan_key: string;
-  readonly status: PriceParityStatus;
-  readonly env_price_ref: string | null;
-  readonly pinned_price_ref: string | null;
-  readonly plan_version_id: string | null;
-  readonly version_number: number | null;
-  readonly detail?: string;
-}
-
-export interface PriceParityReport {
-  readonly ok: boolean;
-  readonly strict: boolean;
-  readonly provider: BillingPriceProvider;
-  readonly entries: readonly PriceParityEntry[];
-  readonly failures: number;
 }
 
 const ALWAYS_FAILING: ReadonlySet<PriceParityStatus> = new Set(['MISMATCH', 'UNKNOWN_PLAN', 'NO_PUBLISHED_VERSION', 'DUPLICATE_PRICE']);

@@ -4,9 +4,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  REVENUE_EXCLUSION_REASONS,
+  formatRevenueReport,
+  type RevenueReport,
+  planVersionChecksum,
+} from '@aramo/commerce-contracts';
 
-import { BillingRevenueReportService, REVENUE_EXCLUSION_REASONS, formatRevenueReport, type RevenueReport } from '../lib/billing/billing-revenue-report.service.js';
-import { planVersionChecksum } from '../lib/plan-version.js';
+import { BillingRevenueReportService } from '../lib/billing/billing-revenue-report.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { pinPerSeatTestPrices } from './fixtures/ccp-a8.js';

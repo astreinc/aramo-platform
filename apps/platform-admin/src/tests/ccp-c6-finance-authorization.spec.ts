@@ -18,9 +18,9 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingFinanceReportService } from '@aramo/subscription';
 
 import { PlatformCommercialFinanceController } from '../app/platform/platform-commercial-finance.controller.js';
+import { CCP_FINANCE } from '../app/platform/commerce-ccp.module.js';
 
 import { generateTestKeyPair } from './test-keys.js';
 
@@ -163,7 +163,7 @@ describe('CCP-C6 — per-role authorization on the Finance read routes (real Jwt
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
         { provide: APP_FILTER, useClass: AramoExceptionFilter },
-        { provide: BillingFinanceReportService, useValue: reports },
+        { provide: CCP_FINANCE, useValue: reports },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

@@ -38,7 +38,7 @@ describe('R-1 — effective authorization', () => {
     org.seedMember({ tenant_id: T, user_id: U, scopes: ['esign:read'] });
     org.seedSignCustomRole({ tenant_id: T, name: 'Reviewer', scope_keys: ['sign:review'], member_user_ids: [U] });
     expect(await org.authorization.resolve({ tenant_id: T, principal_id: U, consumer_type: 'portal', token_authz_version: 2 })).toEqual({ status: 'stale' });
-    expect(await org.authorization.resolve({ tenant_id: T, principal_id: U, consumer_type: 'sign', token_authz_version: 1 })).toEqual({ status: 'ok', scopes: ['esign:read', 'sign:review'] });
+    expect(await org.authorization.resolve({ tenant_id: T, principal_id: U, consumer_type: 'sign', token_authz_version: 1 })).toEqual({ status: 'ok', scopes: ['esign:read', 'sign:review'], capabilities: ['sign'] });
     expect(seen).toEqual([true]);
   });
 });
@@ -65,11 +65,11 @@ describe('R-3 — reads', () => {
 describe('R-4 — commands', () => {
   it('roles/replace writes, bumps the version and audits; an unknown membership is refused', async () => {
     const org = world();
-    const r = await org.commands('sign').replaceRoles({ tenant_id: T, user_id: U, role_keys: ['tenant_owner'], actor: { actor_type: 'user', actor_id: U }, request_id: 'r1' });
+    const r = await org.commands('commerce').replaceRoles({ tenant_id: T, user_id: U, role_keys: ['tenant_owner'], actor: { actor_type: 'user', actor_id: U }, request_id: 'r1' });
     expect(r.changed).toBe(true);
     expect(org.authzVersion(T, U)).toBe(2);
     expect(org.auditOf('identity.membership.roles_replaced')).toHaveLength(1);
-    await expect(org.commands('sign').replaceRoles({ tenant_id: T, user_id: V, role_keys: [], actor: { actor_type: 'system', actor_id: null }, request_id: 'r2' })).rejects.toBeInstanceOf(AramoError);
+    await expect(org.commands('commerce').replaceRoles({ tenant_id: T, user_id: V, role_keys: [], actor: { actor_type: 'system', actor_id: null }, request_id: 'r2' })).rejects.toBeInstanceOf(AramoError);
   });
 
   it('platform provisioning, lifecycle and console reads agree', async () => {
@@ -113,13 +113,23 @@ describe('R-4 — commands', () => {
   });
 });
 
-describe('ORG_TENANT_CAPABILITIES', () => {
-  it("answers the tenant's seeded capabilities (an unknown tenant has none); fails closed when unavailable", async () => {
+describe('COMMERCE_PLAN_ACCESS (F-14, shared tenant state)', () => {
+  it("answers the tenant's seeded capabilities (an unknown tenant has none); fails closed when commerce is unavailable", async () => {
     const org = world();
     org.grantCapability(T, 'core');
-    expect([...(await org.tenantCapabilities.capabilities(T))].sort()).toEqual(['core', 'sign']);
-    expect((await org.tenantCapabilities.capabilities(V)).size).toBe(0);
-    org.unavailable = true;
-    await expect(org.tenantCapabilities.capabilities(T)).rejects.toBeInstanceOf(AramoError);
+    expect([...(await org.planAccess.getCapabilities(T))].sort()).toEqual(['core', 'sign']);
+    expect((await org.planAccess.getCapabilities(V)).size).toBe(0);
+    expect(await org.planAccess.listTenantIdsWithCapability('sign')).toEqual([T]);
+    org.unavailable = true; // org down does not take commerce down
+    expect((await org.planAccess.getCapabilities(T)).has('sign')).toBe(true);
+    org.unavailable = false;
+    org.commerceUnavailable = true;
+    await expect(org.planAccess.getCapabilities(T)).rejects.toMatchObject({ statusCode: 503, code: 'COMMERCE_SERVICE_UNAVAILABLE' });
+  });
+
+  it('a grant adds to the same set R-1 reads; a held capability is already_held', async () => {
+    const org = world();
+    expect(await org.planAccess.grantCapabilities({ tenant_id: T, capabilities: ['ats', 'sign'], granted_source: 'SIGNUP' })).toEqual({ granted: ['ats'], already_held: ['sign'], withheld_revoked: [] });
+    expect([...(await org.planAccess.getCapabilities(T))].sort()).toEqual(['ats', 'sign']);
   });
 });

@@ -23,11 +23,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 — ONE org-service DB-backed spec for the
 // command contracts, against real Postgres 17 with every repo migration applied, over HTTP through the
 // STRICT production OrgS2sRequestGuard, called with the production OrgIdentityCommandsHttpClient:
-//   (1) roles/replace — sign may make a tenant admin the owner: the membership roles change, the
+//   (1) roles/replace — commerce (COMMERCE-OWNER-1 S4a; was sign) may make a tenant admin the owner: the membership roles change, the
 //       AuthorizationVersion moves on, the IdentityAuditEvent rows are written; a replay is changed:false;
 //   (2) roles/replace refusals — a user of another tenant is 404 (no cross-tenant act); a role outside
 //       sign's policy is 403; a caller with no policy (ats) is 403;
@@ -66,6 +67,7 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-s3-itest-key-documents',
   auth: 'd7b-s3-itest-key-auth',
   platform: 'd7b-s3-itest-key-platform',
+  commerce: 'd7b-s3-itest-key-commerce',
   org: 'd7b-s3-itest-org-to-ats-key',
 };
 
@@ -145,7 +147,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-4 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(resolver)
       .compile();
@@ -177,19 +179,19 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-4 — or
 
   it('(1) roles/replace makes a tenant admin the owner, moves the authorization version on and audits it', async () => {
     const before = await versionOf(ADMIN);
-    const r = await cmd('sign').replaceRoles(replace(ADMIN, TENANT, ['tenant_admin', 'tenant_owner']));
+    const r = await cmd('commerce').replaceRoles(replace(ADMIN, TENANT, ['tenant_admin', 'tenant_owner']));
     expect(r).toMatchObject({ tenant_id: TENANT, user_id: ADMIN, membership_id: membershipOf(ADMIN), before_role_keys: ['tenant_admin'], changed: true });
     expect([...r.role_keys].sort()).toEqual(['tenant_admin', 'tenant_owner']);
     expect(await versionOf(ADMIN)).toBeGreaterThan(before);
     const audit = await owner.query(`SELECT event_type FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND subject_id = $2`, [TENANT, ADMIN]);
     expect(audit.rows.map((x) => x['event_type'])).toContain('identity.tenant_user.role_assigned');
-    await expect(cmd('sign').replaceRoles(replace(ADMIN, TENANT, ['tenant_admin', 'tenant_owner']))).resolves.toMatchObject({ changed: false });
+    await expect(cmd('commerce').replaceRoles(replace(ADMIN, TENANT, ['tenant_admin', 'tenant_owner']))).resolves.toMatchObject({ changed: false });
   });
 
   it('(2) roles/replace refuses another tenant, a role outside the policy and a caller with no policy', async () => {
-    await expect(cmd('sign').replaceRoles(replace(FOREIGN, TENANT, ['tenant_admin', 'tenant_owner']))).rejects.toMatchObject({ refusal: { status: 404 } });
-    await expect(cmd('sign').replaceRoles(replace(MEMBER, TENANT, ['tenant_owner']))).rejects.toBeInstanceOf(OrgCommandRefusedError);
-    await expect(cmd('sign').replaceRoles(replace(ADMIN, TENANT, ['tenant_owner']))).rejects.toMatchObject({ refusal: { status: 403 } });
+    await expect(cmd('commerce').replaceRoles(replace(FOREIGN, TENANT, ['tenant_admin', 'tenant_owner']))).rejects.toMatchObject({ refusal: { status: 404 } });
+    await expect(cmd('commerce').replaceRoles(replace(MEMBER, TENANT, ['tenant_owner']))).rejects.toBeInstanceOf(OrgCommandRefusedError);
+    await expect(cmd('commerce').replaceRoles(replace(ADMIN, TENANT, ['tenant_owner']))).rejects.toMatchObject({ refusal: { status: 403 } });
     await expect(cmd('ats').replaceRoles(replace(ADMIN, TENANT, ['tenant_admin']))).rejects.toThrow();
     const roles = await owner.query(
       `SELECT r.key FROM identity."UserTenantMembershipRole" mr JOIN identity."Role" r ON r.id = mr.role_id WHERE mr.membership_id = $1`,
@@ -229,16 +231,16 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-4 — or
     expect(await post('identity.tenant_user.role_assigned')).toBe(400);
   });
 
-  it('(5) tenants/billing-region/lock: sign holds a tenant once (kept, never moved), audits the hold; outside the policy is refused', async () => {
+  it('(5) tenants/billing-region/lock: commerce holds a tenant once (kept, never moved), audits the hold; outside the policy is refused', async () => {
     const lock = (tenant_id: string, region: string, request_id: string) => ({ tenant_id, region, request_id });
-    await expect(cmd('sign').lockBillingRegion(lock(TENANT, 'US', 'itest-l1'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
-    await expect(cmd('sign').lockBillingRegion(lock(TENANT, 'IN', 'itest-l2'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: false });
+    await expect(cmd('commerce').lockBillingRegion(lock(TENANT, 'US', 'itest-l1'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: true });
+    await expect(cmd('commerce').lockBillingRegion(lock(TENANT, 'IN', 'itest-l2'))).resolves.toEqual({ tenant_id: TENANT, region: 'US', changed: false });
     const held = await owner.query(`SELECT region FROM identity."TenantBillingRegionPolicy" WHERE tenant_id = $1`, [TENANT]);
     expect(held.rows.map((x) => x['region'])).toEqual(['US']);
     const audit = await owner.query(`SELECT event_payload FROM identity."IdentityAuditEvent" WHERE tenant_id = $1 AND event_type = 'identity.tenant.billing_region_locked'`, [TENANT]);
-    expect(audit.rows.map((x) => x['event_payload'])).toEqual([{ region: 'US', source: 'sign', request_id: 'itest-l1' }]);
-    await expect(cmd('sign').lockBillingRegion(lock(OTHER_TENANT, 'GB', 'itest-l3'))).rejects.toMatchObject({ refusal: { status: 403 } });
-    await expect(cmd('sign').lockBillingRegion(lock('01900000-0000-7000-8000-0000000d7dff', 'US', 'itest-l4'))).rejects.toMatchObject({ refusal: { status: 404 } });
+    expect(audit.rows.map((x) => x['event_payload'])).toEqual([{ region: 'US', source: 'commerce', request_id: 'itest-l1' }]);
+    await expect(cmd('commerce').lockBillingRegion(lock(OTHER_TENANT, 'GB', 'itest-l3'))).rejects.toMatchObject({ refusal: { status: 403 } });
+    await expect(cmd('commerce').lockBillingRegion(lock('01900000-0000-7000-8000-0000000d7dff', 'US', 'itest-l4'))).rejects.toMatchObject({ refusal: { status: 404 } });
     await expect(cmd('ats').lockBillingRegion(lock(OTHER_TENANT, 'US', 'itest-l5'))).rejects.toThrow();
     const other = await owner.query(`SELECT 1 FROM identity."TenantBillingRegionPolicy" WHERE tenant_id = $1`, [OTHER_TENANT]);
     expect(other.rowCount).toBe(0);

@@ -2,19 +2,15 @@ import { Body, Controller, Header, HttpCode, HttpStatus, Post, Query, UseGuards 
 import { AramoError, RequestId } from '@aramo/common';
 import {
   ORG_S2S_BODY_DIGEST_PARAM,
-  orgCommercialRoleChangeApplyRequestProblem,
   orgDomainCommandRequestProblem,
   orgInvitationRejectCrossTenantRequestProblem,
   orgOwnerInviteRecordedRequestProblem,
-  orgPlatformOwnerBootstrapRequestProblem,
   orgS2sBodyDigest,
   orgTenantDeactivateRequestProblem,
   orgTenantLifecycleRequestProblem,
   orgTenantProvisionRequestProblem,
   orgTenantSubdomainRequestProblem,
   orgUserCreateRequestProblem,
-  type OrgCommercialRoleChangeApplyRequestV1,
-  type OrgCommercialRoleChangeApplyResultV1,
   type OrgDomainClaimOperatorViewV1,
   type OrgDomainClaimPromoteRequestV1,
   type OrgDomainClaimReleaseRequestV1,
@@ -23,8 +19,6 @@ import {
   type OrgInvitationRejectCrossTenantRequestV1,
   type OrgOwnerInviteRecordedRequestV1,
   type OrgOwnerInviteRecordedV1,
-  type OrgPlatformOwnerBootstrapRequestV1,
-  type OrgPlatformOwnerBootstrapResultV1,
   type OrgTenantDeactivatedV1,
   type OrgTenantDeactivateRequestV1,
   type OrgTenantLifecycleRequestV1,
@@ -42,11 +36,14 @@ import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
 import { OrgPlatformCommandsService } from './org-platform-commands.service.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — the organization commands of the
-// operator console (caller platform) and the CCP bootstrap CLI. Private network only, never proxied by nginx;
+// operator console (caller platform). Private network only, never proxied by nginx;
 // authenticated by `aramo-org-s2s-v2` (OrgS2sRequestGuard: the route's caller list from @aramo/org-connections
 // ORG_S2S_ROUTE_CALLERS — `platform` only — method, exact path, query and timestamp signed); every body is bound by
 // the signed body_sha256 and shape-checked. The literal paths equal the ORG_*_PATH constants of
 // platform-commands-contract.ts (contract parity needs literals). The work is OrgPlatformCommandsService's.
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) S4d (D-3): POST commercial/role-change/apply is retired — commerce-service
+// commits the governed CCP role change and calls roles/replace (governed platform mode). S6 (R-13): POST
+// commercial/platform-owner-bootstrap is retired too (org-service holds no commerce schema grant).
 // A missing digest or a malformed body is 400 VALIDATION_ERROR; a body that does not match its digest 401; the
 // owner services' own refusals (400 / 403 / 404 / 409 / 422) unchanged.
 
@@ -65,20 +62,6 @@ function signedBody<T>(body: unknown, digest: string | undefined, problem: (v: u
 @UseGuards(OrgS2sRequestGuard)
 export class OrgPlatformCommandsController {
   constructor(private readonly commands: OrgPlatformCommandsService) {}
-
-  @Post('commercial/role-change/apply')
-  @HttpCode(HttpStatus.OK)
-  @Header('Cache-Control', 'no-store')
-  applyRoleChange(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgCommercialRoleChangeApplyResultV1> {
-    return this.commands.applyCommercialRoleChange(signedBody<OrgCommercialRoleChangeApplyRequestV1>(body, digest, orgCommercialRoleChangeApplyRequestProblem, requestId));
-  }
-
-  @Post('commercial/platform-owner-bootstrap')
-  @HttpCode(HttpStatus.OK)
-  @Header('Cache-Control', 'no-store')
-  bootstrap(@Body() body: unknown, @Query(ORG_S2S_BODY_DIGEST_PARAM) digest: string | undefined, @RequestId() requestId: string): Promise<OrgPlatformOwnerBootstrapResultV1> {
-    return this.commands.bootstrapPlatformOwner(signedBody<OrgPlatformOwnerBootstrapRequestV1>(body, digest, orgPlatformOwnerBootstrapRequestProblem, requestId));
-  }
 
   @Post('tenants/provision')
   @HttpCode(HttpStatus.OK)

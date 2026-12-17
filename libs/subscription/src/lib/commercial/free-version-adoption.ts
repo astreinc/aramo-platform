@@ -1,11 +1,20 @@
-import { billingPeriodAt } from '../billing-period.js';
-import { FREE_SUBSCRIPTION_SOURCE } from '../free-personal-subscription.js';
-import { PIN_REASON_CHANGE_REQUEST, type PlanVersionContent, planVersionTerms } from '../plan-version.js';
-import type { PrismaService } from '../prisma/prisma.service.js';
-import { BASE_COMPOSITION } from '../product-registry.js';
+import {
+  BASE_COMPOSITION,
+  billingPeriodAt,
+  FREE_SUBSCRIPTION_SOURCE,
+  PIN_REASON_CHANGE_REQUEST,
+  type PlanVersionContent,
+  planVersionTerms,
+  ApplyFailure,
+  type TermChange,
+  changedTerms,
+  undefinedTermTreatment,
+  FreeAdoptionMove,
+  freeAdoptionRefusals,
+} from '@aramo/commerce-contracts';
 
-import { ApplyFailure } from './commercial-apply-records.js';
-import { type TermChange, changedTerms, undefinedTermTreatment } from './commercial-apply.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+
 
 // SIGN-FREE-PARITY-1 S1 (LOCKED 2026-11-27; typed divergence D-1) — the opt-in part of an approved
 // PLAN_VERSION_PUBLISH of a FREE plan (`adopt_free_subscriptions: true`): every open FREE-source BASE
@@ -22,22 +31,6 @@ import { type TermChange, changedTerms, undefinedTermTreatment } from './commerc
 // Any refusal fails the whole apply (nothing is published, nothing moves): FREE_ADOPTION_REFUSED.
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-export interface FreeAdoptionMove {
-  readonly subscription_id: string;
-  readonly tenant_id: string;
-  readonly product_key: string;
-  readonly from_plan_version_id: string;
-  readonly period_anchor: Date;
-}
-
-/** The terms the move would lower or leave undefined (empty = an improvement). Pure. */
-export function freeAdoptionRefusals(from: PlanVersionContent, to: PlanVersionContent): { refused: TermChange[]; zeroUsageRequired: TermChange[] } {
-  const changes = changedTerms(from, to);
-  const lowered = changes.filter((c) => c.change === 'lowered');
-  const { refused, zeroUsageRequired } = undefinedTermTreatment(changes, to, FREE_SUBSCRIPTION_SOURCE);
-  return { refused: [...lowered, ...refused], zeroUsageRequired };
-}
 
 export async function adoptFreeSubscriptions(
   tx: Tx,

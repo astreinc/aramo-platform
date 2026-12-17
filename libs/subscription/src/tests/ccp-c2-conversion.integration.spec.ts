@@ -4,11 +4,13 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  BillingRefusedError,
+  CommercialApplyRefusedError,
+  CommercialChangeRequestError,
+  ConversionApplyFailedError,
+} from '@aramo/commerce-contracts';
 
-import { BillingRefusedError } from '../lib/billing/subscription-lifecycle.service.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
-import { CommercialChangeRequestError } from '../lib/commercial/commercial-change-request.service.js';
-import { ConversionApplyFailedError } from '../lib/commercial/commercial-conversion.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { pinPerSeatTestPrices } from './fixtures/ccp-a8.js';

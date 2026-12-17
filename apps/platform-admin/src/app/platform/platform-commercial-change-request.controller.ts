@@ -1,25 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  CommercialApprovalRefusedError,
-  CommercialChangeRequestCursorError,
-  CommercialChangeRequestError,
-  CommercialChangeRequestService,
-  CommercialNotBootstrappedError,
-  CommercialPolicyUnavailableError,
-  type ChangeRequestView,
-  type CommercialActor,
-  type CommercialApprovalRow,
-  type CommercialCallContext,
-  type CommercialChangeRequestRow,
-  type FinanceReader,
-  projectApprovalNotes,
-  projectChangeRequestFinance,
-  withholdProviderText,
-} from '@aramo/subscription';
+import { CommercialApprovalRefusedError, CommercialChangeRequestCursorError, CommercialChangeRequestError, CommercialNotBootstrappedError, CommercialPolicyUnavailableError, type ChangeRequestView, type CommercialActor, type CommercialApprovalRow, type CommercialCallContext, type CommercialChangeRequestRow, type FinanceReader, projectApprovalNotes, projectChangeRequestFinance, withholdProviderText } from '@aramo/commerce-contracts';
+import { type CcpChangeRequestsPort } from '@aramo/commerce-contracts';
 
 import {
   ApproveCommercialChangeRequestDto,
@@ -32,6 +17,7 @@ import {
   RejectCommercialChangeRequestDto,
 } from './dto/commercial-change-request.dto.js';
 import { amountAccess, financeReader } from './finance-amount-access.js';
+import { CCP_CHANGE_REQUESTS } from './commerce-ccp.module.js';
 
 // CCP-A3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A3) — the commercial
 // change-request and approval surface. Platform consumer only (the DDR §13.1 tripwire).
@@ -57,7 +43,7 @@ import { amountAccess, financeReader } from './finance-amount-access.js';
 @Controller('platform/commercial/change-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PlatformCommercialChangeRequestController {
-  constructor(private readonly service: CommercialChangeRequestService) {}
+  constructor(@Inject(CCP_CHANGE_REQUESTS) private readonly service: CcpChangeRequestsPort) {}
 
   @Post()
   @RequireScopes('platform:approval:read')

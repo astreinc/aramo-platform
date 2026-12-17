@@ -2,9 +2,8 @@ import { createHmac } from 'node:crypto';
 
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentExecutedWriteBackService } from '@aramo/ats-documents';
-import type { EntitlementRepository } from '@aramo/entitlement';
+import type { CommerceAllowances, CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { SignatureRoutingRepository, SignatureProviderKey } from '@aramo/signature-routing';
-import type { AllowanceService } from '@aramo/subscription';
 import type { Request, Response } from 'express';
 
 import { ESignatureIntegrationService } from '../document-signing/esignature-integration.service.js';
@@ -47,7 +46,7 @@ function availabilityWith(adapter: ExternalSignatureAdapter, provider: Signature
   const r = routing({ getSelectedProvider: vi.fn(async () => ({ provider, explicit: true })) });
   const registry = new Map<SignatureProviderKey, never>([['aramo_sign', {} as never], ['docusign', adapter as never]]);
   return {
-    availability: new SignatureAvailabilityService(r, { getCapabilities: async () => new Set(['ats']) } as unknown as EntitlementRepository, {} as AllowanceService, registry),
+    availability: new SignatureAvailabilityService(r, { getCapabilities: async () => new Set(['ats']) } as unknown as CommercePlanAccess, {} as CommerceAllowances, registry),
     registry,
     routing: r,
   };

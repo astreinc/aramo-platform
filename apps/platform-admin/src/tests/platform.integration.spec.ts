@@ -31,7 +31,6 @@ import {
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule, EntitlementRepository } from '@aramo/entitlement';
 import {
   ORG_PLATFORM_COMMANDS,
   ORG_PLATFORM_CONSOLE,
@@ -45,7 +44,7 @@ import { PlatformInvitationService } from '../app/platform/platform-invitation.s
 import { TenantPolicyProvisioningService } from '../app/platform/tenant-policy-provisioning.service.js';
 
 import { ConfigurableAuthzResolver } from './support/configurable-authz-resolver.js';
-import { newPlatformOrgFake, platformOrgFakeProviders } from './support/org-contract-fake.js';
+import { newPlatformOrgFake, platformCommerce, platformOrgFakeProviders } from './support/org-contract-fake.js';
 import { generateTestKeyPair } from './test-keys.js';
 
 // AUTHZ-2 §5 integration proofs (the HTTP surface, real entitlement store, mocked
@@ -220,7 +219,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           CommonModule,
           AuthModule,
           AuthorizationModule,
-          EntitlementModule,
         ],
         controllers: [PlatformController],
         providers: [
@@ -357,7 +355,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       });
       expect(org.tenants.get(tenantId)?.name).toBe('Acme Corp');
       expect(userByEmail('owner@acme.corp')?.user_id).toBe(res.body.owner_user_id);
-      const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
+      const entitled = await platformCommerce(org).planAccess.getCapabilities(tenantId);
       expect([...entitled].sort()).toEqual(['ats', 'core', 'portal']);
       // The first owner invite is recorded on the tenant (org-service's command).
       expect(callsOf('recordOwnerInviteSent').at(-1)?.args).toMatchObject({ tenant_id: tenantId, owner_user_id: res.body.owner_user_id, reason: 'first_send' });
@@ -510,7 +508,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(res.body.capabilities).toEqual(['core', 'sign']);
       const tenantId = res.body.tenant_id as string;
       expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({ name: 'SignOnly Corp', capabilities: ['core', 'sign'], kind: 'BUSINESS' });
-      const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
+      const entitled = await platformCommerce(org).planAccess.getCapabilities(tenantId);
       expect([...entitled].sort()).toEqual(['core', 'sign']);
       expect(userByEmail('owner@signonly.corp')?.tenant_id).toBe(tenantId);
       // NO ATS projection ran
@@ -537,7 +535,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(callsOf('provisionTenant').at(-1)?.args).toMatchObject({ name: 'Jane Doe', kind: 'PERSONAL', capabilities: ['core', 'sign'] });
       expect(org.tenants.get(tenantId)?.kind).toBe('PERSONAL');
       expect(org.tenants.get(tenantId)?.status).toBe('PROVISIONED');
-      const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
+      const entitled = await platformCommerce(org).planAccess.getCapabilities(tenantId);
       expect([...entitled].sort()).toEqual(['core', 'sign']);
       expect(org.memberships.filter((m) => m.user_id === res.body.owner_user_id)).toHaveLength(1);
       expect(policyPublishSpy).not.toHaveBeenCalled();
@@ -606,7 +604,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const tenantId = res.body.tenant_id as string;
       expect(callsOf('provisionTenant').filter((c) => (c.args as { name: string }).name === 'Both Corp')).toHaveLength(1);
       expect([...org.users.values()].filter((u) => u.email === 'owner@both.corp')).toHaveLength(1);
-      const entitled = await module.get(EntitlementRepository).getCapabilities(tenantId);
+      const entitled = await platformCommerce(org).planAccess.getCapabilities(tenantId);
       expect([...entitled].sort()).toEqual(['ats', 'core', 'portal', 'sign']);
       expect(policyPublishSpy).toHaveBeenCalledWith(tenantId);
       // DOC-TEMPLATE-LIB-1 T-3 (§5.3) — no RTR template copy any more.

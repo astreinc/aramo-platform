@@ -1,4 +1,4 @@
-import type { ProviderSubscriptionState, StoreBillingProviderKey } from '../billing-provider.port.js';
+import { type ProviderSubscriptionState, type StoreBillingProviderKey } from '@aramo/commerce-contracts';
 
 // Aramo Sign Mobile M-A12 W1-G — the store boundary. The lifecycle re-fetches a store subscription
 // through STORE_SUBSCRIPTION_READER (never trusting a payload), exactly as it re-fetches Stripe

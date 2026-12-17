@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   COMMERCIAL_ACTIONS,
   COMMERCIAL_A3_TRANSITIONS,
@@ -9,15 +8,15 @@ import {
   canTransitionFor,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import {
   BOOTSTRAP_CLI_FLAGS,
   BOOTSTRAP_TARGET_EMAIL,
   PlatformOwnerBootstrapRefusedError,
   parseBootstrapArgs,
-} from '../lib/commercial/commercial-platform-owner-bootstrap.js';
-import { parseCommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
-import { deterministicMembershipRoleId, isPlatformLastOwnerViolation, RoleChangeApplyError } from '../lib/commercial/commercial-role-change.js';
+  parseCommercialPolicyContent,
+  deterministicMembershipRoleId,
+  isPlatformLastOwnerViolation,
+  RoleChangeApplyError,
+} from '@aramo/commerce-contracts';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 

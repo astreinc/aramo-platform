@@ -88,6 +88,7 @@ const SUBMITTAL_TI1DD_RESUME_EDITION = resolve(ROOT, 'libs/submittal/prisma/migr
 const SUBMITTAL_SW2_PROVENANCE = resolve(ROOT, 'libs/submittal/prisma/migrations/20261002120000_sw2_submitted_to_client_provenance/migration.sql');
 // PR-A1c §4 — metering schema required (in-tx UsageEvent INSERT).
 const METERING_INIT = resolve(ROOT, 'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql');
+const ATS_USAGE_OUTBOX = resolve(ROOT, 'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql');
 
 const ISSUER = 'Aramo Core Auth';
 const AUDIENCE = 'aramo-selection-controller-spec';
@@ -180,6 +181,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         SUBMITTAL_SW2_PROVENANCE,
         SELECTION_INIT,
         METERING_INIT,
+        ATS_USAGE_OUTBOX,
         resolve(ROOT, 'libs/requisition/prisma/migrations/20260803120000_recruiting_status_supersession/migration.sql'),
         resolve(ROOT, 'libs/requisition/prisma/migrations/20260907120000_add_requisition_postal_code/migration.sql'),
       ]) {

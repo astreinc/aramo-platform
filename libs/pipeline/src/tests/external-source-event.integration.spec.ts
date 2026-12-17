@@ -23,6 +23,8 @@ const MIGRATIONS = [
   '../../../../libs/activity/prisma/migrations/20260801120000_add_activity_redaction_fields/migration.sql',
   '../../../../libs/activity/prisma/migrations/20260921160000_rn1_activity_note_extension/migration.sql',
   '../../../../libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  '../../../../libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
   '../../prisma/migrations/20260602150000_init_pipeline_model/migration.sql',
   '../../prisma/migrations/20260807100000_e6_pipeline_live_episode_unique/migration.sql',
   '../../prisma/migrations/20260827120000_l2a_pipeline_version_column/migration.sql',

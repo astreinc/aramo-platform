@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { ObjectStorageModule } from '@aramo/object-storage';
 import { TalentRecordModule } from '@aramo/talent-record';
 
@@ -15,7 +15,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 // Leaf import set (lint:nx-boundaries):
 //   - AuthModule          → JwtAuthGuard
 //   - AuthorizationModule → RolesGuard
-//   - EntitlementModule   → EntitlementGuard
+//   - CommercePlanAccessModule   → EntitlementGuard
 //   - ObjectStorageModule → ObjectStorageService (A8-3b: the orphan-
 //                           sweep coordination on is_resume=true attach;
 //                           markResumeCommitted clears the tag baked
@@ -31,7 +31,7 @@ import { PrismaService } from './prisma/prisma.service.js';
   imports: [
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
+    CommercePlanAccessModule,
     ObjectStorageModule,
     TalentRecordModule,
   ],

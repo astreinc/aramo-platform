@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
 import { AramoError, LOCK_TIMEOUT_SQL, LOCKED_TX_OPTIONS, rethrowTransactionConflict, type AramoLogger } from '@aramo/common';
-import { recordUsage } from '@aramo/metering';
+import { recordAtsUsage } from '@aramo/usage-outbox';
 import { canTransitionSubmittal } from '@aramo/submittal';
 import {
   isLiveStatus,
@@ -698,7 +698,8 @@ export class SubmitTalentToClientService {
           transition_event_id: input.event_id,
         }),
       );
-      await recordUsage(tx, { tenant_id, event_type: 'submittal.state_transition' });
+      // COMMERCE-OWNER-1 S5 (R-8) — usage into the ATS outbox (same tx), keyed on the submittal event id.
+      await recordAtsUsage(tx, { tenant_id, event_type: 'submittal.state_transition', event_id: input.event_id });
 
       // Lane 2 / L2-E (SB-5 / D-4) — submit-to-client does NOT write Pipeline. The
       // authoritative fact is `Submittal.submitted_to_client` + its immutable

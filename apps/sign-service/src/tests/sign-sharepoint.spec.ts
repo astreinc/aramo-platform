@@ -6,7 +6,7 @@ import { AramoError } from '@aramo/common';
 import { SIGN_CLOUD_SHAREPOINT_FEATURE, orgS2sBodyDigest, verifyOrgServiceRequest, type OrgMicrosoftConnectionV1 } from '@aramo/org-connections';
 import type { SharePointFiledCopyRow, SharePointFiledCopyWrite, SharePointFilingJobRow, SharePointFilingRow, SharePointFilingWrite } from '@aramo/sign';
 import { CLOUD_PROVIDER_FEATURE_KEYS, SHAREPOINT_FEATURE_KEY } from '@aramo/sign-client';
-import { FEATURE_AVAILABILITY } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { OrgMicrosoftConnectionClient } from '../app/sharepoint/org-microsoft-connection.client.js';

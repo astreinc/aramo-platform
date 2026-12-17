@@ -9,7 +9,7 @@ import {
   type TrustedTimestampPort,
   type TrustedTimestampToken,
 } from '@aramo/sign';
-import { FEATURE_AVAILABILITY, isFeatureAvailable, type FeatureAvailability } from '@aramo/subscription';
+import { FEATURE_AVAILABILITY, isFeatureAvailable, type FeatureAvailability } from '@aramo/commerce-contracts';
 
 // Feature-Parity Directive v1.0 §1.18 — the RFC 3161 HTTP transport (RFC 3161 §3.4):
 // POST a DER TimeStampReq (application/timestamp-query) and verify the DER

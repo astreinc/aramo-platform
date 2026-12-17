@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { adjustmentRequestOf } from '@aramo/commerce-contracts';
 
-import { adjustmentRequestOf } from '../lib/billing/billing-provider-command.js';
 import {
-  StripeBillingProvider,
   stripeEventSubscriptionRef,
   stripeInvoicePaymentRef,
   stripeSubscriptionDiscount,
   stripeSubscriptionState,
 } from '../lib/billing/stripe-billing.provider.js';
-import { StripeBillingReadAdapter } from '../lib/billing/stripe-billing-read.adapter.js';
 import {
   isWireSubscriptionEvent,
   wireAccountCountry,
@@ -30,6 +28,9 @@ import {
   wireSubscriptionDiscounts,
   wireSubscriptionQuery,
 } from '../lib/billing/stripe-wire.js';
+import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
+import { StripeBillingReadAdapter } from '../lib/billing/stripe-billing-read.adapter.js';
+
 
 // Aramo Sign launch — boundary CONTRACT tests for the Stripe wire translation
 // (Architect ruling: vendor names stay at the boundary; Aramo-owned shapes use

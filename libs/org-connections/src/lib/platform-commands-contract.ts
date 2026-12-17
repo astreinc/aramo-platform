@@ -2,24 +2,18 @@ import { buildOrgCommandRequest, ORG_COMMAND_UUID_RE, type OrgCommandFetch, type
 import { orgS2sKey } from './org-s2s.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — the organization commands
-// platform-admin (the operator console) and the CCP bootstrap command change organization data through. No
+// platform-admin (the operator console) changes organization data through. No
 // operator exception: every identity write platform-admin made in-process is one of these org-service commands.
 // Private network only (nginx exposes no /internal/), signed aramo-org-s2s-v2 with platform-admin's own key
 // (ORG_S2S_KEY_PLATFORM), caller `platform` only (ORG_S2S_ROUTE_CALLERS), every body bound by the signed
 // body_sha256. Each command validates, writes (with its IdentityAuditEvent, and the AuthorizationVersion bump
 // where authorization changes) and answers a versioned result:
 //
-//   POST /internal/org/commercial/role-change/apply      → OrgCommercialRoleChangeApplyResultV1
-//        PO ruling H2 (2026-12-15): the governed CCP ROLE_GRANT / ROLE_REVOKE apply is ONE org-service command
-//        that performs the whole change in ONE transaction inside org-service (request lock + integrity, the
-//        NC-5 apply-time re-check, APPROVED → APPLYING → APPLIED, the UserTenantMembershipRole insert / delete,
-//        the AuthorizationVersion bump, the D9 attestation of a not-yet-attested grant subject, the
-//        last-effective-platform_owner trigger as the DB authority, the audit event). A refusal rolls it all
-//        back and is answered as `applied: false` with the typed reason (never an HTTP error).
-//   POST /internal/org/commercial/platform-owner-bootstrap → OrgPlatformOwnerBootstrapResultV1
-//        The one-time D7 platform-owner bootstrap (T2-F1-H3 A1-2), same single transaction, run by the CLI
-//        (libs/subscription/scripts/ccp-bootstrap-platform-owner.ts) through this command. Refusals are
-//        answered as outcome REFUSED with the typed refusal.
+//   (COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 / S4d: the governed CCP ROLE_GRANT / ROLE_REVOKE is no longer an
+//   org-service command here — commerce-service commits the change and calls POST /internal/org/roles/replace,
+//   governed platform mode, idempotent on change_request_id; see identity-commands-contract.ts.)
+//   (S6 (R-13): the one-time D7 platform-owner bootstrap command is retired — org-service holds no commerce
+//   schema grant, and the bootstrap already ran in production.)
 //   POST /internal/org/tenants/provision                  → OrgTenantProvisionResultV1
 //        The operator's "provision tenant + owner": the tenant (+ its domain claim) and the owner User /
 //        membership / tenant_owner + tenant_admin with the platform owner authority, the Cognito sub linked.
@@ -41,8 +35,6 @@ import { orgS2sKey } from './org-s2s.js';
 // and the client re-raises them with the same code, status and details (`refused`). Anything else fails closed
 // with the caller's `unavailable` error (503 ORG_SERVICE_UNAVAILABLE in platform-admin).
 
-export const ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH = '/internal/org/commercial/role-change/apply';
-export const ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH = '/internal/org/commercial/platform-owner-bootstrap';
 export const ORG_TENANT_PROVISION_PATH = '/internal/org/tenants/provision';
 export const ORG_TENANT_DEACTIVATE_PATH = '/internal/org/tenants/deactivate';
 export const ORG_TENANT_LIFECYCLE_PATH = '/internal/org/tenants/lifecycle';
@@ -55,9 +47,9 @@ export const ORG_DOMAIN_CLAIM_PROMOTE_PATH = '/internal/org/domain-claims/promot
 export const ORG_DOMAIN_EXCEPTION_GRANT_PATH = '/internal/org/domain-claims/exception/grant';
 export const ORG_DOMAIN_EXCEPTION_REVOKE_PATH = '/internal/org/domain-claims/exception/revoke';
 
-/** The DI token platform-admin (and the CCP bootstrap CLI) bind to their OrgPlatformCommands (the HTTP client). */
+/** The DI token platform-admin binds to their OrgPlatformCommands (the HTTP client). */
 export const ORG_PLATFORM_COMMANDS = 'ORG_PLATFORM_COMMANDS';
-/** The commercial apply holds row locks for up to its 15 s transaction budget; the client waits a little longer. */
+/** The organization commands' client timeout (unchanged since the retired platform-owner bootstrap set it). */
 export const ORG_PLATFORM_COMMANDS_TIMEOUT_MS = 20_000;
 
 /** The reasons platform-admin may deactivate a tenant for (the provisioning saga's compensation, nothing else). */
@@ -66,37 +58,6 @@ export const ORG_TENANT_DEACTIVATE_REASONS_V1 = ['entitlement_grant_failed', 'po
 export const ORG_TENANT_LIFECYCLE_TARGETS_V1 = ['SUSPENDED', 'ACTIVE', 'OFFBOARDING', 'CLOSED'] as const;
 
 // ── shapes (V1) ─────────────────────────────────────────────────────────────────────────────────────
-
-export interface OrgCommercialRoleChangeApplyRequestV1 {
-  change_request_id: string;
-  /** The operator whose approval completed the chain (recorded on the audit events). */
-  actor: { user_id: string; actor_kind: string };
-  correlation_id: string;
-  request_id: string;
-}
-
-export interface OrgCommercialRoleChangeApplyResultV1 {
-  change_request_id: string;
-  applied: boolean;
-  /** The request's state after the command (APPLIED, or unchanged / APPLY_EXPIRED on a refusal). */
-  state: string;
-  /** null when applied; else the typed refusal reason (the request stays as it was). */
-  reason: string | null;
-  detail: Record<string, unknown>;
-}
-
-export interface OrgPlatformOwnerBootstrapRequestV1 {
-  po_authorization_ref: string;
-  human_ref_hash: string;
-  executed_by: string;
-  correlation_id: string;
-  request_id: string;
-}
-
-export type OrgPlatformOwnerBootstrapResultV1 =
-  | { outcome: 'GRANTED'; user_id: string; membership_role_id: string; attestation_id: string; audit_event_id: string }
-  | { outcome: 'NOOP_ALREADY_GRANTED'; user_id: string }
-  | { outcome: 'REFUSED'; refusal: string; detail: Record<string, unknown> };
 
 export interface OrgTenantProvisionRequestV1 {
   name: string;
@@ -235,8 +196,6 @@ export interface OrgDomainClaimOperatorViewV1 {
 // ── the port platform-admin binds (ORG_PLATFORM_COMMANDS) ────────────────────────────────────────────
 
 export interface OrgPlatformCommands {
-  applyCommercialRoleChange(req: OrgCommercialRoleChangeApplyRequestV1): Promise<OrgCommercialRoleChangeApplyResultV1>;
-  bootstrapPlatformOwner(req: OrgPlatformOwnerBootstrapRequestV1): Promise<OrgPlatformOwnerBootstrapResultV1>;
   provisionTenant(req: OrgTenantProvisionRequestV1): Promise<OrgTenantProvisionResultV1>;
   deactivateTenant(req: OrgTenantDeactivateRequestV1): Promise<OrgTenantDeactivatedV1>;
   transitionTenantLifecycle(req: OrgTenantLifecycleRequestV1): Promise<OrgTenantLifecycleResultV1>;
@@ -267,7 +226,6 @@ const nBounded = (max: number) => (v: unknown): v is string | null => v === null
 const isRequestId = bounded(128);
 const isEmail = (v: unknown): v is string => bounded(320)(v) && v.includes('@');
 const ROLE_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
-const HEX64 = /^[0-9a-f]{64}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
 type Check = (v: unknown) => boolean;
@@ -282,23 +240,6 @@ function shape(v: unknown, fields: Record<string, Check>): string | null {
 
 const roleKeys: Check = (v) => Array.isArray(v) && v.length > 0 && v.length <= 32 && v.every((k) => isStr(k) && ROLE_KEY_RE.test(k)) && new Set(v).size === v.length;
 const base = { actor_user_id: isUuid, request_id: isRequestId };
-
-export const orgCommercialRoleChangeApplyRequestProblem = (v: unknown): string | null =>
-  shape(v, {
-    change_request_id: isUuid,
-    actor: (a) => shape(a, { user_id: isUuid, actor_kind: bounded(32) }) === null,
-    correlation_id: bounded(200),
-    request_id: isRequestId,
-  });
-
-export const orgPlatformOwnerBootstrapRequestProblem = (v: unknown): string | null =>
-  shape(v, {
-    po_authorization_ref: bounded(500),
-    human_ref_hash: (x) => isStr(x) && HEX64.test(x),
-    executed_by: bounded(300),
-    correlation_id: bounded(200),
-    request_id: isRequestId,
-  });
 
 export const orgTenantProvisionRequestProblem = (v: unknown): string | null =>
   shape(v, {
@@ -356,18 +297,6 @@ export function orgDomainCommandRequestProblem(op: 'release' | 'promote' | 'gran
 }
 
 // ── answer shape checks (the client validates every answer) ─────────────────────────────────────────
-
-export function isOrgCommercialRoleChangeApplyResultV1(v: unknown): v is OrgCommercialRoleChangeApplyResultV1 {
-  return isObj(v) && isStr(v['change_request_id']) && isBool(v['applied']) && isStr(v['state']) && isNStr(v['reason']) && isObj(v['detail']);
-}
-
-export function isOrgPlatformOwnerBootstrapResultV1(v: unknown): v is OrgPlatformOwnerBootstrapResultV1 {
-  if (!isObj(v)) return false;
-  if (v['outcome'] === 'GRANTED') return isStr(v['user_id']) && isStr(v['membership_role_id']) && isStr(v['attestation_id']) && isStr(v['audit_event_id']);
-  if (v['outcome'] === 'NOOP_ALREADY_GRANTED') return isStr(v['user_id']);
-  if (v['outcome'] === 'REFUSED') return isStr(v['refusal']) && isObj(v['detail']);
-  return false;
-}
 
 export const isOrgTenantProvisionResultV1 = (v: unknown): v is OrgTenantProvisionResultV1 =>
   isObj(v) && isStr(v['tenant_id']) && isStr(v['kind']) && isStr(v['owner_user_id']) && isStr(v['membership_id']);
@@ -435,16 +364,6 @@ export class OrgPlatformCommandsHttpClient implements OrgPlatformCommands {
     this.fetchFn = options.fetchFn ?? ((url, init) => fetch(url, init));
     this.env = options.env ?? process.env;
     this.timeoutMs = options.timeoutMs ?? ORG_PLATFORM_COMMANDS_TIMEOUT_MS;
-  }
-
-  async applyCommercialRoleChange(req: OrgCommercialRoleChangeApplyRequestV1): Promise<OrgCommercialRoleChangeApplyResultV1> {
-    const b = await this.command(ORG_COMMERCIAL_ROLE_CHANGE_APPLY_PATH, req, 'commercial role change', isOrgCommercialRoleChangeApplyResultV1);
-    if (b.change_request_id !== req.change_request_id) throw this.fail('commercial role change', 'org_malformed', req.request_id);
-    return b;
-  }
-
-  bootstrapPlatformOwner(req: OrgPlatformOwnerBootstrapRequestV1): Promise<OrgPlatformOwnerBootstrapResultV1> {
-    return this.command(ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH, req, 'platform-owner bootstrap', isOrgPlatformOwnerBootstrapResultV1);
   }
 
   provisionTenant(req: OrgTenantProvisionRequestV1): Promise<OrgTenantProvisionResultV1> {

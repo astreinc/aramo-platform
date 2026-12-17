@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   ARRANGEMENT_REQUIRED_REASON,
   COMP_NOT_PERSONAL_REASON,
@@ -11,8 +10,8 @@ import {
   isSubscriptionArrangement,
   subscriptionOpenRefusal,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import { COMMERCIAL_CHAIN_PANEL } from '../lib/commercial/commercial-operator-roster.service.js';
+  COMMERCIAL_CHAIN_PANEL,
+} from '@aramo/commerce-contracts';
 
 // CCP-PERSONAL-ARRANGED-1 (P-2, PO ruling D-6) — the optional `arrangement` and `external_ref` members of a
 // SUBSCRIPTION_OPEN payload (pure schema), and the P-4 creation-time decision.

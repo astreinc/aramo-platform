@@ -3,7 +3,7 @@ import { APP_FILTER } from '@nestjs/core';
 import { AramoExceptionFilter, CommonModule } from '@aramo/common';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
+import { CommercePlanAccessModule } from '@aramo/commerce-contracts';
 import { IDENTITY_RETIREMENT_PORT, identityRetirementFromEnv } from '@aramo/identity-contracts';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
@@ -11,10 +11,8 @@ import {
   PrismaService as PolicyStorePrismaService,
 } from '@aramo/policy-store';
 import { AbuseReportService, PrismaService as SignPrismaService, SignPrivacyRepository } from '@aramo/sign';
-import { SubscriptionModule } from '@aramo/subscription';
 
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
-import { BillingSyncWorker } from './billing-sync-worker.service.js';
 import { PlatformCommercialAuditController } from './platform-commercial-audit.controller.js';
 import { PlatformCommercialChangeRequestController } from './platform-commercial-change-request.controller.js';
 // CCP-A6 — the transactional apply route (same base path; a separate controller).
@@ -37,9 +35,8 @@ import { PlatformCommercialFinanceController } from './platform-commercial-finan
 import { PlatformCommercialRevenueController } from './platform-commercial-revenue.controller.js';
 import { PlatformCommercialSupportExtensionController } from './platform-commercial-support-extension.controller.js';
 // CCP-D3 — the operational alert register and counts-and-states metrics (read-only), and the
-// opt-in scanner (CCP_ALERTS_ENABLED=1).
+// opt-in scanner (CCP_ALERTS_ENABLED=1; commerce-service since COMMERCE-OWNER-1 S4b).
 import { PlatformCommercialObservabilityController } from './platform-commercial-observability.controller.js';
-import { CommercialAlertScannerWorker } from './commercial-alert-scanner.service.js';
 import { PlatformPersonalController } from './platform-personal.controller.js';
 import { PlatformController } from './platform.controller.js';
 import { PlatformSignController } from './platform-sign.controller.js';
@@ -48,8 +45,8 @@ import { platformOrgPrivacyRequests } from './platform-org-privacy.client.js';
 import { PlatformInvitationService } from './platform-invitation.service.js';
 import { PlatformOrgCommandsModule } from './org-platform-commands.module.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
-import { UsageRollupWorker } from './usage-rollup-worker.service.js';
 import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
+import { CommerceCcpModule } from './commerce-ccp.module.js';
 
 // PlatformModule — wires the platform-admin app's HTTP surface +
 // orchestration. Imports:
@@ -60,7 +57,7 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
 //                              org contract (ORG_PLATFORM_CONSOLE) and every write an
 //                              org command (ORG_PLATFORM_COMMANDS / ORG_IDENTITY_COMMANDS),
 //                              both bound by PlatformOrgCommandsModule.
-//   - EntitlementModule     — EntitlementRepository for the
+//   - CommercePlanAccessModule     — the commerce plan-access client for the
 //                              entitlement-tx step.
 // Local provider: CognitoAdminService (the AWS SDK Cognito-IDP wrapper).
 // The exception filter follows the libs/consent + apps/auth-service
@@ -70,12 +67,7 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     CommonModule,
     AuthModule,
     AuthorizationModule,
-    EntitlementModule,
-    // Aramo Sign launch — the operator's read-only Sign account view. CCP-A2 — also the
-    // CommercialAuditRepository behind the commercial audit feed. CCP-A3 — the
-    // CommercialChangeRequestService behind the change-request and approval routes. CCP-B2 —
-    // the CommercialCatalogService behind the catalog read and draft routes.
-    SubscriptionModule,
+    CommercePlanAccessModule,
     // HF-AUTH-1 — the shared JwtAuthGuard (via AuthModule) resolves effective
     // scopes SERVER-SIDE through this port; without it every platform-admin route
     // would fail closed. Platform operators are consumer_type='platform', resolved
@@ -99,6 +91,9 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     // D-7(b) (LOCKED) R-5 (S4b) — the Personal risk state through sign-service's /internal/sign/personal-risk
     // contract (caller platform).
     PlatformSignPersonalRiskModule,
+    // COMMERCE-OWNER-1 (LOCKED) S4c / R-7 (PO ruling RQ-2) — every CCP controller's service is commerce-service's: the
+    // ports (identical signatures) over the 19 signed console routes, caller platform. @Global.
+    CommerceCcpModule,
   ],
   // CCP-A2 — the read-only commercial audit feed (platform:commercial:audit:read).
   // CCP-A3 — commercial change requests and approvals (platform:approval:read gate).
@@ -143,12 +138,8 @@ import { PlatformSignPersonalRiskModule } from './sign-personal-risk.module.js';
     // Domain-Enforcement P3 — the opt-in expiry sweep (DOMAIN_CLAIM_SWEEP_ENABLED=1) moved to org-service (D-7(b)).
     // The Personal unbound-lapse and signup-attempt cleanup sweeps moved to org-service with the signup flow
     // (D-7(b) D-5 (a)): they write the signup tables, so they run in their owner.
-    // CCP-D1 — opt-in usage roll-up worker (CCP_USAGE_ROLLUP_ENABLED=1; off by default).
-    UsageRollupWorker,
-    // CCP-D3 — opt-in operational alert scanner (CCP_ALERTS_ENABLED=1; off by default).
-    CommercialAlertScannerWorker,
-    // CCP Billing Products Directive v1.0 (LOCKED) — the post-apply provider sync (CCP_BILLING_SYNC_ENABLED=1; off by default).
-    BillingSyncWorker,
+    // COMMERCE-OWNER-1 (LOCKED) S4b (R-6) — the usage roll-up (CCP-D1), alert scanner (CCP-D3) and billing-products
+    // sync workers moved to commerce-service.
     // DOC-TEMPLATE-LIB-1 T-3 (§5.3) — the RTR-TEMPLATE-1 provisioning-time RTR template
     // COPY is retired: a new tenant gets no RTR template row and resolves to the Aramo
     // (PLATFORM) RTR default. platform-admin no longer touches the documents store.

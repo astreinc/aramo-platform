@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '../lib/legal/legal-documents.js';
+import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 
 // ToS v2.0 — Lead Architect disposition (2026-11-01): a PUBLICATION-BLOCKING check. A legal text
 // may be scheduled (effective_from set) only when it is finished contractual language:

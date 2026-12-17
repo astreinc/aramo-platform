@@ -10,13 +10,15 @@ import {
 } from '@aramo/identity-contracts';
 import { EsignSenderRepository, PersonalRiskService } from '@aramo/sign';
 import { YOUNG_ACCOUNT_LIMIT_COPY } from '@aramo/sign-client';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import {
-  AllowanceService,
-  ESIGN_ENVELOPE_ALLOWANCE,
-  FreePersonalSubscriptionService,
   SIGN_PRODUCT_KEY,
   type PersonalSignupMode,
-} from '@aramo/subscription';
+  COMMERCE_ALLOWANCES,
+  type CommerceAllowances,
+  COMMERCE_FREE_PERSONAL,
+  type CommerceFreePersonal,
+} from '@aramo/commerce-contracts';
 import { PDFDict, PDFName, PDFRawStream, PDFDocument, decodePDFRawStream } from 'pdf-lib';
 import type { Request } from 'express';
 
@@ -208,8 +210,8 @@ export class PersonalSendGate {
   private readonly log = new Logger(PersonalSendGate.name);
 
   constructor(
-    private readonly free: FreePersonalSubscriptionService,
-    private readonly allowance: AllowanceService,
+    @Inject(COMMERCE_FREE_PERSONAL) private readonly free: CommerceFreePersonal,
+    @Inject(COMMERCE_ALLOWANCES) private readonly allowance: CommerceAllowances,
     private readonly risk: PersonalRiskService,
     @Inject(GEO_IP_PORT) private readonly geo: GeoIpPort,
     private readonly senderRepo: EsignSenderRepository,

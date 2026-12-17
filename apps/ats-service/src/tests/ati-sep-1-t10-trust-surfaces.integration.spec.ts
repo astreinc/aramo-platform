@@ -9,8 +9,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JwtAuthGuard } from '@aramo/auth';
-import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter } from '@aramo/common';
-import { EntitlementGuard } from '@aramo/entitlement';
+import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter, InMemoryCommerceService, seededGrants } from '@aramo/common';
+import { COMMERCE_PLAN_ACCESS, EntitlementGuard } from '@aramo/commerce-contracts';
 import { identifierDigestOf } from '@aramo/intelligence-contracts';
 import { IntelligenceClient, loadIntelligenceConfig, type IntelligenceFetch } from '@aramo/intelligence-integration';
 
@@ -309,6 +309,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ATI-SEP-1 T10 WP3
       .useValue({ canActivate: () => true })
       .overrideProvider(IntelligenceClient)
       .useValue(switchable)
+      // COMMERCE-OWNER-1 S7 (R-14) — plan reads: the shared commerce fake over this database's seeded grants (DV-S7-1).
+      .overrideProvider(COMMERCE_PLAN_ACCESS)
+      .useValue(new InMemoryCommerceService(null, undefined, seededGrants(() => url)).planAccess)
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

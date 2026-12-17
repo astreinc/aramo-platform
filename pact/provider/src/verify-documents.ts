@@ -26,10 +26,13 @@ import {
   signEsignServiceRequest,
 } from '@aramo/documents-contracts';
 import { ORG_AUDIT_EVENT_WRITER, ORG_BRANDING_READER, ORG_TENANT_STATUS_READER } from '@aramo/documents-runtime';
-import { InMemoryOrgService } from '@aramo/common';
+import { COMMERCE_FAKE_TOKENS, InMemoryCommerceService, InMemoryOrgService, seededGrants } from '@aramo/common';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 import { ObjectStorageService } from '@aramo/object-storage';
+
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner's fixture writers (COMMERCE-OWNER-1 S7 R-14, DV-S7-2; ccp-a3-database precedent)
+import { commerceOwnerStates } from '../../../apps/commerce-service/src/testing/commerce-owner-states.js';
 
 import { PACT_TENANT_ID } from './support/org-admin-fixtures.js';
 import { SIGN_TEMPLATE_TENANT_ID, signTemplateStateHandlers } from './support/sign-template-states.js';
@@ -165,13 +168,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       }
       // The same capabilities verify-api.ts seeds for this tenant (portal, ats, core), so the
       // template library's entitlement filter answers exactly as it did on aramo-core.
-      for (const capability of ['portal', 'ats', 'core']) {
-        await setup.query(
-          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-           VALUES ($1::uuid, $2, 'PROVISIONING') ON CONFLICT DO NOTHING`,
-          [SIGN_TEMPLATE_TENANT_ID, capability],
-        );
-      }
+      await commerceOwnerStates(setup).grantCapabilities(SIGN_TEMPLATE_TENANT_ID, ['portal', 'ats', 'core']);
       await setup.end();
 
       // JwtAuthGuard's verification key (the S2S routes never present a session; the guard config
@@ -222,6 +219,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         .useValue(org.audit('documents'))
         .overrideProvider(ORG_IDENTITY_DIRECTORY)
         .useValue(org.directory)
+        // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the plan reads, answered by the shared commerce fake over the org
+        // fake's capabilities and the grants the owner's fixture writers made in this database.
+        .overrideProvider(COMMERCE_FAKE_TOKENS.planAccess)
+        .useValue(new InMemoryCommerceService(org, undefined, seededGrants(() => dbUrl)).planAccess)
         .compile();
 
       app = module.createNestApplication();

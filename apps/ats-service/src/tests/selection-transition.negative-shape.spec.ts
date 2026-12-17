@@ -77,6 +77,8 @@ const MIGRATIONS = [
   M('libs/submittal/prisma/migrations/20261002120000_sw2_submitted_to_client_provenance/migration.sql'),
   // PR-A1c §4 — metering schema required (in-tx UsageEvent INSERT).
   M('libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql'),
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  M('libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql'),
 ];
 
 const ISSUER = 'Aramo Core Auth';

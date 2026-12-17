@@ -8,11 +8,11 @@
     "declaration": true,
     "types": ["node"],
     "paths": {
+      "@aramo/commerce-contracts": ["../../dist/libs/commerce-contracts/src/index.d.ts"],
       "@aramo/auth": ["../../dist/libs/auth/src/index.d.ts"],
       "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
       "@aramo/events": ["../../dist/libs/events/src/index.d.ts"],
-      "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/object-storage": ["../../dist/libs/object-storage/src/index.d.ts"],
       "@aramo/resume-parse": ["../../dist/libs/resume-parse/src/index.d.ts"],
       "@aramo/settings": ["../../dist/libs/settings/src/index.d.ts"],

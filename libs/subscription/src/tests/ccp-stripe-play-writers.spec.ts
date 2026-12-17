@@ -1,9 +1,9 @@
 import { generateKeyPairSync } from 'node:crypto';
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { BillingSyncTarget } from '@aramo/commerce-contracts';
 
 import type { GooglePlayConfig } from '../lib/billing/store/store-billing.config.js';
-import type { BillingSyncTarget } from '../lib/billing/sync/billing-sync.port.js';
 import { GooglePlayWriter, mergeRegions, minorToMoney } from '../lib/billing/sync/google-play.writer.js';
 import { StripeCatalogWriter, lookupKey } from '../lib/billing/sync/stripe-catalog.writer.js';
 

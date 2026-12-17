@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-
-import { compPriceFigure, daysUntil, graceStateAt, priceFigure } from '../lib/billing/billing-finance-report.service.js';
-import type { PlanVersionContent } from '../lib/plan-version.js';
+import {
+  compPriceFigure,
+  daysUntil,
+  graceStateAt,
+  priceFigure,
+  type PlanVersionContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-C6 — unit tests of the pure figure helpers: the ONLY monetary figure is a plan version's USD
 // list price; nothing is converted, defaulted or invented.

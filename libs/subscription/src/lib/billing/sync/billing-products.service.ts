@@ -2,14 +2,13 @@ import { createHash } from 'node:crypto';
 
 import { Injectable, Logger } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-
-import { currentPublishedVersion, PlanVersionRepository, PlanVersionStateError } from '../../plan-version.repository.js';
-import { defaultBillingTerm, planVersionTerms, versionTerms } from '../../plan-version.js';
-import { pinTermFor } from '../provider-price.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { isWebBillingProvider } from '../billing-provider.port.js';
-
 import {
+  PlanVersionStateError,
+  defaultBillingTerm,
+  planVersionTerms,
+  versionTerms,
+  pinTermFor,
+  isWebBillingProvider,
   billingProductsRuleErrors,
   defaultProductId,
   eligibleProviders,
@@ -17,7 +16,14 @@ import {
   type BillingProductsPayload,
   type BillingProductsRuleError,
   type BillingProvider,
-} from './billing-product.js';
+  BillingSyncStatus,
+  BACKOFF_MS,
+  NOT_CONFIGURED_RECHECK_MS,
+  LEASE_MS,
+  BillingProductsError,
+  BillingProductView,
+  MismatchEntry,
+} from '@aramo/commerce-contracts';
 import {
   BillingSyncError,
   type BillingProductSyncPort,
@@ -26,11 +32,17 @@ import {
   type LiveProviderPrice,
   type PreviewProviderPrice,
   unconfirmedDrops,
-} from './billing-sync.port.js';
+} from '@aramo/commerce-contracts';
+
+import { currentPublishedVersion, PlanVersionRepository } from '../../plan-version.repository.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+
+
 import { appleTerritory } from './apple-territories.js';
 import { enqueueBillingProductSync } from './billing-sync-enqueue.js';
 import { BillingNotSellableError, RAZORPAY_COUNTRY, RAZORPAY_CURRENCY } from './razorpay-catalog.writer.js';
 import { imageDimensions, reviewScreenshotDimensionsError } from './review-screenshot.js';
+
 
 // CCP Billing Products Directive v1.0 (LOCKED) §3.3 — the billing-products service:
 //   validateForPublish  BP-2 / BP-3 / BP-7 / BP-11 rules + BP-5 exact-price preview, at request creation
@@ -41,58 +53,6 @@ import { imageDimensions, reviewScreenshotDimensionsError } from './review-scree
 // Nothing is sent to a provider before the change request is approved and applied.
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-export type BillingSyncStatus = 'PENDING' | 'SYNCED' | 'NEEDS_ATTENTION' | 'FAILED' | 'NOT_CONFIGURED';
-
-/** Backoff of a transient failure; after the last step a person is needed (NEEDS_ATTENTION). */
-const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000, 3 * 3_600_000, 6 * 3_600_000];
-/** A provider that is not configured is re-checked hourly (it syncs once its credentials are set). */
-const NOT_CONFIGURED_RECHECK_MS = 3_600_000;
-const LEASE_MS = 5 * 60_000;
-
-export class BillingProductsError extends Error {
-  constructor(
-    readonly code: 'NOT_FOUND' | 'INVALID' | 'NOT_RETRYABLE',
-    message: string,
-    readonly details: Record<string, unknown> = {},
-  ) {
-    super(message);
-    this.name = 'BillingProductsError';
-  }
-}
-
-export interface BillingProductView {
-  provider: BillingProvider;
-  interval: BillingInterval;
-  product_id: string;
-  origin: 'CREATED' | 'ADOPTED' | null;
-  sync: null | {
-    id: string;
-    change_request_id: string;
-    plan_version_id: string;
-    status: BillingSyncStatus;
-    attempts: number;
-    store_state: string | null;
-    last_error: string | null;
-    synced_at: string | null;
-    next_attempt_at: string;
-  };
-  /** The purchase link on THIS version (the channel sells it). */
-  linked: boolean;
-}
-
-export interface MismatchEntry {
-  plan_key: string;
-  plan_version_id: string;
-  provider: BillingProvider;
-  interval: BillingInterval;
-  product_id: string;
-  country: string;
-  currency: string;
-  catalog_amount_minor: number;
-  live_amount_minor: number | null;
-  status: 'MATCH' | 'MISMATCH' | 'MISSING_IN_STORE' | 'STORE_PRICE_UNAVAILABLE';
-}
 
 @Injectable()
 export class BillingProductsService {
@@ -458,5 +418,3 @@ export class BillingProductsService {
 function asLink(r: { provider: string; interval: string; product_id: string }) {
   return { provider: r.provider as BillingProvider, interval: r.interval as BillingInterval, product_id: r.product_id };
 }
-
-export const BILLING_SYNC_TIMING = { BACKOFF_MS, NOT_CONFIGURED_RECHECK_MS, LEASE_MS };

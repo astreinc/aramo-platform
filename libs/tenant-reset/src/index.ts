@@ -31,6 +31,7 @@ export {
 } from './lib/tenant-reset.service.js';
 export type {
   TenantResetOrgDirectory,
+  TenantResetUsageDirectory,
   ResetBatchRecorder,
   ResetOptions,
   ResetReport,

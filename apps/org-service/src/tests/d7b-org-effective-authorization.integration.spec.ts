@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — ONE org-service DB-backed spec for
 // the authorization endpoint (POST /internal/org/authorization/effective), against real Postgres 17
@@ -72,6 +73,8 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-itest-org-s2s-key-documents',
   auth: 'd7b-itest-org-s2s-key-auth',
   platform: 'd7b-itest-org-s2s-key-platform',
+  // COMMERCE-OWNER-1 S6b — commerce-service is an org caller (roles/replace, region-lock, account holders).
+  commerce: 'd7b-itest-org-s2s-key-commerce',
   org: 'd7b-itest-org-to-ats-key',
 };
 
@@ -153,7 +156,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-1 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL']; // the in-memory scope cache
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(new ConfigurableTestResolver())
       .compile();
@@ -190,12 +193,14 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-1 — or
   });
 
   it('(4) entitlement — no Sign scope until the tenant holds `sign`; read live', async () => {
-    expect((await ask('sign', sign(SIGNER, 1))).body).toEqual({ status: 'ok', scopes: [] });
+    // COMMERCE-OWNER-1 S2 R-4 — caller `sign` also receives the tenant's capabilities (read from commerce).
+    expect((await ask('sign', sign(SIGNER, 1))).body).toEqual({ status: 'ok', scopes: [], capabilities: [] });
     await owner.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1::uuid, 'sign', 'PROVISIONING') ON CONFLICT DO NOTHING`, [TENANT]);
     const after = await ask('sign', sign(SIGNER, 1));
     expect(after.status).toBe(200);
     expect(after.body).toMatchObject({ status: 'ok' });
     expect((after.body as { scopes: string[] }).scopes).toContain('sign:envelope:read');
+    expect((after.body as { capabilities: string[] }).capabilities).toContain('sign');
   });
 
   it('(3) Sign custom roles — consumer `sign` adds the custom role scopes; the holder without one does not get them', async () => {
@@ -209,7 +214,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-1 — or
   });
 
   it('(5) token_authz_version null — the current revision, from caller `sign` only', async () => {
-    expect((await ask('sign', sign(MOVED, null))).body).toEqual({ status: 'ok', scopes: [] });
+    expect((await ask('sign', sign(MOVED, null))).body).toMatchObject({ status: 'ok', scopes: [] });
     const signer = await ask('sign', sign(SIGNER, null));
     expect((signer.body as { scopes: string[] }).scopes).toContain('sign:report:read');
     for (const caller of ['ats', 'auth', 'documents', 'platform'] as const) {
