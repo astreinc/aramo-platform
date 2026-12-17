@@ -7423,6 +7423,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tenant-policy-coverage.repository.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/tenant-reset.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
