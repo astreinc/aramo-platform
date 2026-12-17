@@ -52,12 +52,12 @@ function detail(v: TemplateVersion, products: string[]): PlatformTemplateDetail 
   };
 }
 
-function mockApi(d: PlatformTemplateDetail, rows: unknown[] = []) {
+function mockApi(d: PlatformTemplateDetail, rows: unknown[] = [], senderFilled = false) {
   vi.spyOn(documentTemplatesApi, 'getTemplate').mockResolvedValue(d);
   vi.spyOn(documentTemplatesApi, 'allowedBindings').mockResolvedValue({ bindings: [] });
   vi.spyOn(documentTemplatesApi, 'listVariables').mockResolvedValue({ variables: [] });
   vi.spyOn(documentTemplatesApi, 'listDocumentTypes').mockResolvedValue({ document_types: [{ id: 'dt-rtr', key: 'rtr', name: 'Right to represent', configurable: true }] });
-  vi.spyOn(documentTemplatesApi, 'listVersionFields').mockResolvedValue({ fields: rows as never, sender_filled_fields_enabled: false });
+  vi.spyOn(documentTemplatesApi, 'listVersionFields').mockResolvedValue({ fields: rows as never, sender_filled_fields_enabled: senderFilled });
 }
 
 function renderStudio() {
@@ -135,5 +135,74 @@ describe('Platform Studio — Insert field (TEMPLATE-FIELDS-1 F-14)', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Checks/ }));
     expect(screen.getByText('No fields in the text of an ATS template')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publish v1…' })).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
+// TEMPLATE-FIELDS-REQ-1 (Aramo-TEMPLATE-FIELDS-REQ-1-Required-Inline-Fields-Directive-v1_0-LOCKED)
+// R-1 — the Required check box in the field dialog; R-2 — "Sender fills it" turns it on.
+describe('Platform Studio — Required for fields in the text (TEMPLATE-FIELDS-REQ-1)', () => {
+  type SavedBody = { fields: Array<Record<string, unknown>> };
+
+  async function insertText(): Promise<HTMLElement> {
+    const p = await screen.findByRole('textbox', { name: 'Paragraph' });
+    caretAtEnd(p);
+    fireEvent.mouseDown(screen.getByTestId('insert-field'));
+    const dialog = await screen.findByTestId('inline-field-dialog');
+    fireEvent.click(within(dialog).getByTestId('inline-field-type-TEXT'));
+    return dialog;
+  }
+
+  async function saveDraft(update: ReturnType<typeof vi.spyOn>): Promise<SavedBody> {
+    fireEvent.keyDown(document, { key: 's', metaKey: true });
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    return update.mock.calls[0]?.[1] as SavedBody;
+  }
+
+  function spyUpdate(html: string) {
+    return vi.spyOn(documentTemplatesApi, 'updateDraft').mockImplementation(async (_id, body) => ({ ...draft(html), field_schema: body.field_schema as never }));
+  }
+
+  it('R-1 — the author ticks Required on a placed field and the row is saved required', async () => {
+    const html = '<p>Name <span data-sign-field="text_1"></span></p>';
+    mockApi(detail(draft(html), ['sign']), [{ field_key: 'text_1', field_type: 'TEXT', signer_role: 'employee', required: false, label: 'Full name' }]);
+    const update = spyUpdate(html);
+    renderStudio();
+    fireEvent.click(await screen.findByTestId('field-chip-text_1'));
+    const dialog = await screen.findByTestId('inline-field-dialog');
+    const box = within(dialog).getByTestId('inline-field-required') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save field' }));
+    const body = await saveDraft(update);
+    expect(body.fields).toEqual([expect.objectContaining({ field_key: 'text_1', signer_role: 'employee', required: true })]);
+  });
+
+  it('R-2 — choosing "Sender fills it" turns Required on, and the row is saved required and sender-filled', async () => {
+    mockApi(detail(draft('<p>Term: </p>'), ['sign']), [], true);
+    const update = spyUpdate('<p>Term: </p>');
+    renderStudio();
+    const dialog = await insertText();
+    const box = within(dialog).getByTestId('inline-field-required') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.change(within(dialog).getByTestId('inline-field-role'), { target: { value: '__sender__' } });
+    expect(box.checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Insert field' }));
+    await screen.findByTestId('field-chip-text_1');
+    const body = await saveDraft(update);
+    expect(body.fields).toEqual([expect.objectContaining({ field_key: 'text_1', signer_role: null, required: true, sender_filled: true })]);
+  });
+
+  it('R-2 — the author may turn Required off again for a sender-filled field', async () => {
+    mockApi(detail(draft('<p>Term: </p>'), ['sign']), [], true);
+    const update = spyUpdate('<p>Term: </p>');
+    renderStudio();
+    const dialog = await insertText();
+    fireEvent.change(within(dialog).getByTestId('inline-field-role'), { target: { value: '__sender__' } });
+    fireEvent.click(within(dialog).getByTestId('inline-field-required'));
+    fireEvent.click(screen.getByRole('button', { name: 'Insert field' }));
+    await screen.findByTestId('field-chip-text_1');
+    const body = await saveDraft(update);
+    expect(body.fields).toEqual([expect.objectContaining({ field_key: 'text_1', signer_role: null, required: false, sender_filled: true })]);
   });
 });

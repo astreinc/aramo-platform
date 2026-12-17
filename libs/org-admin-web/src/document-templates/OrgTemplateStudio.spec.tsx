@@ -491,6 +491,8 @@ describe('OrgTemplateStudio — locked fields of an adopted copy (TEMPLATE-FIELD
     fireEvent.click(chip);
     expect(await screen.findByText('Field placed by Aramo')).toBeInTheDocument();
     expect((screen.getByTestId('inline-field-role') as HTMLSelectElement).disabled).toBe(true);
+    // TEMPLATE-FIELDS-REQ-1 R-4 — a tenant copy shows Required read-only.
+    expect(screen.getByTestId('inline-field-required')).toBeDisabled();
     expect(screen.queryByTestId('inline-field-delete')).toBeNull();
     fireEvent.keyDown(screen.getByTestId('inline-field-dialog'), { key: 'Escape' });
     // Removing the chip (wording edits keep it) is a failing check.
