@@ -19,9 +19,12 @@ import type { StudioSigning } from './data-source';
 // TEMPLATE-FIELDS-1 (Aramo-Template-Fields-1-Directive-v1_0-LOCKED) F-14 — "Insert field" in the
 // platform Studio: the type (the `template_inline` palette), who fills it (a signer role, or
 // "Sender fills it" where the type allows it and the switch is on, F-6 / F-7) and the existing
-// FieldSettingsPanel (required, label, tooltip, data name, choices, conditions). No page
-// coordinates: the field goes where the caret is. The same dialog edits a placed field, and shows
-// a tenant copy's locked field read-only (F-15).
+// FieldSettingsPanel (label, tooltip, data name, choices, conditions). No page coordinates: the
+// field goes where the caret is. The same dialog edits a placed field, and shows a tenant copy's
+// locked field read-only (F-15).
+// TEMPLATE-FIELDS-REQ-1 (Aramo-TEMPLATE-FIELDS-REQ-1-...-v1_0-LOCKED) R-1 — the Required check box
+// (the page-placement editor's control; FieldSettingsPanel has none). R-2 — choosing "Sender fills
+// it" turns Required on (the author may turn it off): a blank sender value never goes out.
 
 /** The settings a template field row stores (the console template API's set, FIELD-PARITY-1 P3). */
 const TEMPLATE_SETTINGS: readonly FieldSetting[] = ['label', 'group_key', 'group_rule', 'min_selected', 'name_mode', 'tooltip', 'placeholder', 'validation', 'font_size', 'data_name', 'options', 'condition'];
@@ -76,7 +79,7 @@ export function InlineFieldDialog(p: InlineFieldDialogProps) {
 
   const setRole = (value: string): void => {
     if (draft === null) return;
-    if (value === SENDER) setDraft({ ...draft, signer_role: null, settings: { ...draft.settings, senderFilled: true } });
+    if (value === SENDER) setDraft({ ...draft, signer_role: null, required: true, settings: { ...draft.settings, senderFilled: true } });
     else setDraft({ ...draft, signer_role: value, settings: { ...draft.settings, senderFilled: false, readOnly: false } });
   };
 
@@ -146,6 +149,10 @@ export function InlineFieldDialog(p: InlineFieldDialogProps) {
               </select>
             </label>
             <fieldset disabled={p.readOnly} className="pws-ifd__settings">
+              <label className="fpe-check">
+                <input type="checkbox" checked={draft.required} onChange={(e) => setDraft({ ...draft, required: e.target.checked })} data-testid="inline-field-required" />
+                Required
+              </label>
               <FieldSettingsPanel
                 field={asPlaced(draft)}
                 fields={p.fields.filter((f) => f.field_key !== draft.field_key).map(asPlaced).concat(asPlaced(draft))}
