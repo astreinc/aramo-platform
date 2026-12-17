@@ -189,6 +189,12 @@ function TemplateList() {
                     Use template
                   </Link>
                 ) : null}
+                {/* FORMS-1 R-8 — publish this template as a form (the create page shows whether it can be). */}
+                {ctx.features?.forms === true ? (
+                  <Link className="sg-btn sg-btn--sm" to={`${base}/forms/new?template=${encodeURIComponent(t.template_id)}`} data-testid={`create-form-${t.template_id}`}>
+                    Create form
+                  </Link>
+                ) : null}
               </div>
               {previewing === t.template_id ? <PreviewPanel template={t} values={{}} /> : null}
             </div>

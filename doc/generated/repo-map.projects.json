@@ -3183,6 +3183,7 @@
       "SignContactDuplicateError",
       "SignContactRepository",
       "SignFolderNameTakenError",
+      "SignFormRepository",
       "SignIdempotencyRepository",
       "SignIntegrationRepository",
       "SignMessagingRepository",
@@ -6225,6 +6226,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-free-parity-1-folders.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -7371,6 +7378,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/create-submittal.unit.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -7453,6 +7466,18 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s7-revoke-next-request.integration.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s7-usage-outbox.integration.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -7529,6 +7554,12 @@
       { "project": "documents", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/support/org-contract-fake.ts",
         "project": "documents-service",
         "status": "excluded"
@@ -7591,6 +7622,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/commerce-s4d-governed-role-change.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -7796,6 +7833,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/cloud-preview-a2.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -8985,6 +9028,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/ats-service/src/tests/communications-authz.integration.spec.ts",
         "project": "ats-service",
         "status": "excluded"
@@ -9999,6 +10048,12 @@
         "project": "commerce-contracts",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "libs/commerce-contracts/src/tests/commerce-contract-fake.spec.ts",
+        "project": "commerce-contracts",
+        "status": "excluded"
+      },
       { "project": "commerce-contracts", "status": "production" },
       {
         "excludedBy": "src/tests/**/*",
@@ -10015,6 +10070,18 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-s2s-request.guard.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s7-revoke-next-request.integration.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s7-usage-outbox.integration.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
       },
@@ -10340,6 +10407,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/documents-service/src/tests/ccp-a1-platform-governance-authorization.spec.ts",
+        "project": "documents-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/documents-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
         "project": "documents-service",
         "status": "excluded"
       },
@@ -10904,6 +10977,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/d7b-org-effective-authorization.integration.spec.ts",
         "project": "org-service",
         "status": "excluded"
@@ -11007,6 +11086,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/org-service/src/tests/sign-signup.integration.spec.ts",
+        "project": "org-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/org-service/src/tests/support/commerce-contract-fake.ts",
         "project": "org-service",
         "status": "excluded"
       },
@@ -11938,6 +12023,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/commerce-s7-ac3-revoke.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/d7b-sign-personal-risk-internal.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -12041,6 +12132,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-event-grant.integration.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -13744,6 +13841,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s7-revoke-next-request.integration.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/commerce-service/src/tests/commerce-service.di.spec.ts",
         "project": "commerce-service",
         "status": "excluded"
@@ -14915,6 +15018,12 @@
       },
       {
         "excludedBy": "src/**/*.spec.tsx",
+        "from": "apps/sign-web/src/workspace/pages/Forms.spec.tsx",
+        "project": "aramo-sign-web",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/**/*.spec.tsx",
         "from": "apps/sign-web/src/workspace/pages/Inbox.spec.tsx",
         "project": "aramo-sign-web",
         "status": "excluded"
@@ -15974,6 +16083,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-custom-roles.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
@@ -18569,6 +18684,12 @@
       },
       {
         "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/sign-forms.service.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/sign-free-parity-1-auto-reminders.spec.ts",
         "project": "sign-service",
         "status": "excluded"
@@ -20595,6 +20716,12 @@
         "status": "excluded"
       },
       { "project": "ats-service", "status": "production" },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/commerce-service/src/tests/commerce-s7-usage-outbox.integration.spec.ts",
+        "project": "commerce-service",
+        "status": "excluded"
+      },
       { "project": "pipeline", "status": "production" },
       { "project": "selection", "status": "production" },
       { "project": "sign-service", "status": "production" },

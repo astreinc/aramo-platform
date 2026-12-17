@@ -261,7 +261,7 @@ describe("A4 G-4 — the app's single-use picker link", () => {
 describe('A4 G-5 — the sign.aramo.ai page security policy', () => {
   const template = readFileSync(resolve(__dirname, '../../../../deploy/nginx/templates/aramo.conf.template'), 'utf8');
   const policies = [...template.matchAll(/add_header Content-Security-Policy "([^"]+)"/g)].map((m) => m[1] ?? '');
-  const workspace = policies.filter((p) => p.includes('https://challenges.cloudflare.com'));
+  const workspace = policies.filter((p) => p.includes('https://apis.google.com'));
 
   it('the workspace policy (and its sw.js / manifest copies) adds exactly Google picker hosts', () => {
     expect(workspace).toHaveLength(3);
@@ -274,9 +274,19 @@ describe('A4 G-5 — the sign.aramo.ai page security policy', () => {
   });
 
   it('no other policy allows Google hosts (guest signing pages stay strict)', () => {
-    for (const p of policies.filter((x) => !x.includes('https://challenges.cloudflare.com'))) {
+    for (const p of policies.filter((x) => !workspace.includes(x))) {
       expect(p).not.toContain('google.com');
     }
+  });
+
+  // FORMS-1 R-8 / F-D4 — the public form page (/f/) is the one guest policy with a third-party origin:
+  // the robot check, for script and frame only.
+  it('the form page policy adds only the robot check origin', () => {
+    const robotOnly = policies.filter((p) => p.includes('https://challenges.cloudflare.com') && !workspace.includes(p));
+    expect(robotOnly).toHaveLength(1);
+    expect(robotOnly[0]).toContain("script-src 'self' https://challenges.cloudflare.com;");
+    expect(robotOnly[0]).toContain("frame-src 'self' blob: https://challenges.cloudflare.com;");
+    expect(robotOnly[0]).toContain("connect-src 'self';");
   });
 });
 
@@ -287,9 +297,10 @@ describe('A5 K-4 — the page referrer policy stays no-referrer', () => {
   const root = resolve(__dirname, '../../../..');
   const template = readFileSync(resolve(root, 'deploy/nginx/templates/aramo.conf.template'), 'utf8');
 
-  it('every nginx Referrer-Policy (workspace, sw.js, manifest, guest, app links, auth host) is no-referrer', () => {
+  it('every nginx Referrer-Policy (workspace, sw.js, manifest, guest, form page, app links, auth host) is no-referrer', () => {
     const values = [...template.matchAll(/add_header Referrer-Policy "([^"]+)"/g)].map((m) => m[1]);
-    expect(values).toHaveLength(7);
+    // FORMS-1 R-8 — the public form page (/f/) repeats the guest headers: 8.
+    expect(values).toHaveLength(8);
     expect(new Set(values)).toEqual(new Set(['no-referrer']));
   });
 

@@ -226,6 +226,25 @@ describe('RecipientOtpService — email one-time code (S3)', () => {
   });
 });
 
+describe('FORMS-1 emails', () => {
+  it('FORM_EMAIL_CODE carries the code in the body only, never in the subject', () => {
+    const n: SigningNotification = { kind: 'FORM_EMAIL_CODE', to_email: 'ravi@example.com', to_name: 'Ravi', envelope_subject: 'Onboarding pack', one_time_code: '482913', code_ttl_minutes: 10 };
+    const r = renderSigningNotification(n, { report_url: 'https://sign.example/report#token=x' });
+    expect(r.subject).toBe('Your code for Onboarding pack');
+    expect(r.subject).not.toContain('482913');
+    expect(r.report).toBeUndefined();
+    expect(renderEmail(n, r).text).toContain('Your code to continue to "Onboarding pack" is 482913.');
+  });
+
+  it('FORM_PAUSED tells the publisher why, with a link to the form', () => {
+    const n: SigningNotification = { kind: 'FORM_PAUSED', audience: 'SENDER', to_email: 'o@example.com', to_name: 'O', envelope_subject: 'Onboarding pack', form_pause_reason: 'allowance_exhausted', console_url: 'https://sign.example/forms/f1' };
+    const r = renderSigningNotification(n);
+    expect(r.subject).toBe('Form paused: Onboarding pack');
+    expect(r.lines.join(' ')).toContain('no envelopes left');
+    expect(r.action?.url).toBe('https://sign.example/forms/f1');
+  });
+});
+
 describe('SIGNER_EMAIL_CODE email', () => {
   it('carries the code in the body only, never in the subject (mailers log the subject)', () => {
     const n: SigningNotification = { kind: 'SIGNER_EMAIL_CODE', to_email: 'jane@example.com', to_name: 'Jane', envelope_subject: 'Please sign: Lease', one_time_code: '482913', code_ttl_minutes: 10 };

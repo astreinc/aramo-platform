@@ -283,7 +283,7 @@ model SigningSession {
   completed_at      DateTime? @db.Timestamptz
   revoked_at        DateTime? @db.Timestamptz
   failed_auth_count Int       @default(0)
-  // M-A5 §5 — LINK | INBOX | HOSTED | SELF; NULL = a legacy session (never backfilled).
+  // M-A5 §5 — LINK | INBOX | HOSTED | SELF | FORM (FORMS-1); NULL = a legacy session (never backfilled).
   origin                String?
   // M-A5 §3.2 — the authenticated host of a HOSTED session (CHECK: HOSTED only).
   host_user_id          String? @db.Uuid
@@ -2065,5 +2065,81 @@ model TenantRiskState {
   step_up_code_sends        Int       @default(0)
 
   @@index([state])
+  @@schema("sign")
+}
+
+/// FORMS-1 (Aramo-Sign-Forms-1-Directive-v1_0-LOCKED, b4154667) R-1 — a Form: a template the tenant
+/// published as a PUBLIC link (migration 20261216100000_sign_forms_1). Not a copy of the template: it
+/// points at the Documents template and the version it was published on (opaque UUIDs, no FK). The
+/// person who opens the link is bound to `respondent_role_key`; every other SIGNER / CC role is preset
+/// by the publisher. The link token is HMAC-SHA256(server secret, form id + `link_nonce`), so the
+/// publisher can copy the link again; only its sha256 (`link_token_hash`) is used to find the form,
+/// and a new nonce ("new link") stops the old link at once (FORMS-1-DV-3).
+/// CHECKs: status ACTIVE | PAUSED | CLOSED; pause_reason set only while PAUSED; routing_mode
+/// PARALLEL | SEQUENTIAL; max_responses 1..10000; duplicate_window_days 0..90.
+model SignForm {
+  id                    String    @id @db.Uuid
+  tenant_id             String    @db.Uuid
+  owner_user_id         String    @db.Uuid
+  name                  String
+  template_ref          String    @db.Uuid
+  template_version_ref  String    @db.Uuid
+  respondent_role_key   String
+  preset_recipients     Json      @default("[]")
+  preset_cc             Json      @default("[]")
+  preset_values         Json      @default("{}")
+  routing_mode          String    @default("SEQUENTIAL")
+  max_responses         Int       @default(100)
+  responses_used        Int       @default(0)
+  valid_until           DateTime? @db.Timestamptz
+  duplicate_window_days Int       @default(7)
+  status                String    @default("ACTIVE")
+  pause_reason          String?
+  paused_notice_at      DateTime? @db.Timestamptz
+  link_nonce            String
+  link_token_hash       String
+  created_at            DateTime  @default(now()) @db.Timestamptz
+  updated_at            DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([link_token_hash], map: "SignForm_link_token_hash_key")
+  @@index([tenant_id, owner_user_id], map: "SignForm_tenant_owner_idx")
+  @@schema("sign")
+}
+
+/// FORMS-1 R-1 — one response to a Form. No respondent PII: `email_hash` is the sha256 of
+/// form id + the normalised email (duplicate window only). The respondent's name and email live on
+/// the envelope's Signer row, like any recipient. CHECK: state VERIFYING | SIGNING | DONE | ABANDONED.
+model SignFormResponse {
+  id          String    @id @db.Uuid
+  tenant_id   String    @db.Uuid
+  form_id     String    @db.Uuid
+  email_hash  String
+  envelope_id String?   @db.Uuid
+  state       String    @default("VERIFYING")
+  created_at  DateTime  @default(now()) @db.Timestamptz
+  updated_at  DateTime  @default(now()) @db.Timestamptz
+
+  @@index([form_id, email_hash, created_at], map: "SignFormResponse_form_email_idx")
+  @@index([tenant_id, envelope_id], map: "SignFormResponse_envelope_idx")
+  @@schema("sign")
+}
+
+/// FORMS-1 R-1 / F-D3 — the email code a respondent enters BEFORE any envelope exists. The same
+/// rules as the signer code (6 digits, 10 minutes, 5 attempts, 60 s between sends, 5 a day per
+/// form + email). Only the code's hash (bound to the challenge id) and the email hash are kept.
+/// CHECK: status ACTIVE | VERIFIED | LOCKED | EXPIRED | WITHDRAWN; attempts 0..5.
+model SignFormEmailChallenge {
+  id          String    @id @db.Uuid
+  tenant_id   String    @db.Uuid
+  form_id     String    @db.Uuid
+  email_hash  String
+  code_hash   String
+  status      String    @default("ACTIVE")
+  attempts    Int       @default(0)
+  expires_at  DateTime  @db.Timestamptz
+  verified_at DateTime? @db.Timestamptz
+  created_at  DateTime  @default(now()) @db.Timestamptz
+
+  @@index([form_id, email_hash, created_at], map: "SignFormEmailChallenge_form_email_idx")
   @@schema("sign")
 }

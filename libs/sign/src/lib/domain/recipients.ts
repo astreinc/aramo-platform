@@ -26,7 +26,8 @@ export const HOSTED_SESSION_TTL_MS = 30 * 60 * 1000;
 export const SELF_SIGN_SESSION_TTL_MS = 30 * 60 * 1000;
 
 // M-A5 §5 — where a signing session came from (NULL = a legacy session).
-export type SessionOrigin = 'LINK' | 'INBOX' | 'HOSTED' | 'SELF';
+// FORMS-1 R-3 — FORM: the respondent of a public form, started right after their email code.
+export type SessionOrigin = 'LINK' | 'INBOX' | 'HOSTED' | 'SELF' | 'FORM';
 
 // The ledger events M-A5 adds.
 export const COPY_DELIVERY_ISSUED_EVENT = 'COPY_DELIVERY_ISSUED';

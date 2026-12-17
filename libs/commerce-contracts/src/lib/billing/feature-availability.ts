@@ -21,8 +21,11 @@ export const FEATURE_AVAILABILITY: Readonly<Record<string, FeatureAvailability>>
   // Feature-Parity §1.1 + Amendment A2 — templates adopted from platform defaults. AVAILABLE:
   // PO authorization (R-8) 2026-11-01. Entitlement: any paid plan (Standard included as coded).
   'sign.templates': 'AVAILABLE',
-  // Not built: there is no forms feature; no AI summary exists for Sign.
+  // Aramo-Sign-Forms-1-Directive-v1_0-LOCKED — published forms. Built dark (F-D7): flipping it to
+  // AVAILABLE is a PO authorization (R-8 pattern), never made in code review. A response is one
+  // envelope (F-D2): the plan's `sign.forms` allowance rows are not read (F-D6).
   'sign.forms': 'NOT_AVAILABLE',
+  // Not built: no AI summary exists for Sign.
   'sign.ai_assist_summary': 'NOT_AVAILABLE',
   'sign.advanced_analytics': 'NOT_AVAILABLE',
   // Aramo-Sign-Feature-Parity-Program-Directive v1.0 (LOCKED) §1.13 — basic reports (volume,

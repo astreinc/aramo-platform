@@ -1,5 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SignUserGrantRepository } from '@aramo/sign';
+
+import { SignFormsService } from '../forms/sign-forms.service.js';
 
 import { SignApiRateLimiter } from './rate-limit.js';
 
@@ -16,6 +18,8 @@ export class SignApiHousekeeping {
   constructor(
     private readonly limiter: SignApiRateLimiter,
     private readonly grants: SignUserGrantRepository,
+    // FORMS-1 R-7 — form responses settle (DONE / ABANDONED) and stale code rows go, on the same tick.
+    @Optional() private readonly forms?: SignFormsService,
   ) {}
 
   async maybeRun(now: Date = new Date()): Promise<void> {
@@ -25,6 +29,10 @@ export class SignApiHousekeeping {
       const windows = await this.limiter.sweep(now);
       const expired = await this.grants.deleteExpired(now);
       if (windows + expired > 0) this.log.log(`public API housekeeping windows=${windows} expired_codes_and_refresh_tokens=${expired}`);
+      if (this.forms !== undefined) {
+        const f = await this.forms.sweep(now);
+        if (f.settled + f.deleted > 0) this.log.log(`forms housekeeping settled=${f.settled} deleted=${f.deleted}`);
+      }
     } catch (e) {
       this.log.warn(`public API housekeeping failed: ${(e as Error).message}`);
     }

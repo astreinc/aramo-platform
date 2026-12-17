@@ -1644,3 +1644,11 @@ a.sg-row:hover {
     width: 100%;
   }
 }
+
+/* FORMS-1 R-8 — the Forms pages. */
+.sg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.sg-fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 4px; margin: 0 0 14px; }
+.sg-fieldset legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
+.sg-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; }
+.sg-dl dt { color: var(--muted); }
+.sg-dl dd { margin: 0; }

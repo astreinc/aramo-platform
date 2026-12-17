@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 // Aramo Sign Personal §6.1 — the Cloudflare Turnstile robot check, verified
-// server-side on `start`. The script is fetched from challenges.cloudflare.com
+// server-side on `start`. FORMS-1 F-D4 — shared by the Personal signup page and the public form
+// page (/f/:token): it imports nothing from either zone, so the guest bundle may use it. The script is fetched from challenges.cloudflare.com
 // ONLY when a site key is configured (the sign host CSP must then allow
 // https://challenges.cloudflare.com in script-src and frame-src). Without a key
 // this renders nothing and the form sends robot_token: null.
@@ -41,7 +42,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
-export function Turnstile({ siteKey, onToken }: { siteKey: string | null; onToken: (token: string | null) => void }) {
+export function Turnstile({ siteKey, onToken, action = 'personal_signup' }: { siteKey: string | null; onToken: (token: string | null) => void; action?: string }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const cb = useRef(onToken);
   cb.current = onToken;
@@ -56,7 +57,7 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string | null; onToke
         if (!live) return;
         widget = t.render(el, {
           sitekey: siteKey,
-          action: 'personal_signup',
+          action,
           callback: (token: string) => cb.current(token),
           'expired-callback': () => cb.current(null),
           'error-callback': () => cb.current(null),
@@ -67,8 +68,14 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string | null; onToke
       live = false;
       if (widget !== null) window.turnstile?.remove?.(widget);
     };
-  }, [siteKey]);
+  }, [siteKey, action]);
 
   if (siteKey === null) return null;
   return <div ref={ref} className="sg-turnstile" data-testid="turnstile" aria-label="Security check" role="group" />;
+}
+
+/** Cloudflare Turnstile site key: configured at build time; absent → no widget, robot_token null. */
+export function turnstileSiteKey(): string | null {
+  const v = (import.meta.env as Record<string, unknown>)['VITE_SIGN_TURNSTILE_SITE_KEY'];
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
 }

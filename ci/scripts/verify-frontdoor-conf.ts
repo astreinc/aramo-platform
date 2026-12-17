@@ -99,6 +99,8 @@ const HEADER_LINES = [
 const SIGN_LIMITS = new Map<string, string>([
   ['/v1/sign/signing/', 'sign_guest'],
   ['/v1/sign/report', 'sign_report'],
+  // Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-7 — the public form steps (page, start, verify).
+  ['/v1/sign/forms/public/', 'sign_form'],
   // Aramo-Sign-Mobile-Amendment-M-A7 §3.3 — public privacy requests (/delete-account).
   ['/v1/sign/privacy-requests/', 'sign_report'],
   ['/v1/signup/sign/', 'sign_signup'],
@@ -424,6 +426,8 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     ['/v1/sign/inbox', 'aramo_sign'],
     // Personal Free v1.1 §6.4 — "Report this email".
     ['/v1/sign/report', 'aramo_sign'],
+    // Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-7 — the public form steps (session-less, link token).
+    ['/v1/sign/forms/public/', 'aramo_sign'],
     // Aramo-Sign-Mobile-Amendment-M-A7 §3.3 — public privacy requests (start / verify / status).
     ['/v1/sign/privacy-requests/', 'aramo_sign'],
     // Personal Free — legal re-acceptance in the workspace (status / accept).
@@ -512,6 +516,25 @@ function checkRepo(inputs: Inputs = readRepoInputs()): Issue[] {
     if (csp === '' || /https?:/.test(csp)) issues.push({ where: TEMPLATE, reason: '(k) guest-signing CSP must exist and allow no third-party origin' });
     for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']) {
       if (!new RegExp(`add_header\\s+${h}\\b`).test(guest)) issues.push({ where: TEMPLATE, reason: `(k) guest-signing location must repeat ${h} (add_header is not inherited)` });
+    }
+  }
+  // (k3) Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-8 — the public form page /f/<token> is a guest
+  // page: served in place, never cached, the guest headers repeated, and its CSP admits exactly one
+  // third-party origin, the robot check (F-D4).
+  const formPage = exactLocationBody(sign.body, '^~ /f/');
+  if (formPage === null) {
+    issues.push({ where: TEMPLATE, reason: '(k3) sign block missing the public form page location `^~ /f/`' });
+  } else {
+    if (!/root\s+\/srv\/sign;/.test(formPage)) issues.push({ where: TEMPLATE, reason: '(k3) form page location must `root /srv/sign;`' });
+    if (!/try_files\s+\/index\.html\s+=404;/.test(formPage)) issues.push({ where: TEMPLATE, reason: '(k3) form page location must serve the shell in place (`try_files /index.html =404;`)' });
+    if (!/add_header\s+Cache-Control\s+"no-store"\s+always;/.test(formPage)) issues.push({ where: TEMPLATE, reason: '(k3) form pages must be `Cache-Control: no-store`' });
+    const csp = /add_header\s+Content-Security-Policy\s+"([^"]+)"/.exec(formPage)?.[1] ?? '';
+    const origins = [...new Set(csp.match(/https?:\/\/[^\s;]+/g) ?? [])];
+    if (csp === '' || origins.length !== 1 || origins[0] !== 'https://challenges.cloudflare.com') {
+      issues.push({ where: TEMPLATE, reason: '(k3) form page CSP must exist and allow no third-party origin but https://challenges.cloudflare.com' });
+    }
+    for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']) {
+      if (!new RegExp(`add_header\\s+${h}\\b`).test(formPage)) issues.push({ where: TEMPLATE, reason: `(k3) form page location must repeat ${h} (add_header is not inherited)` });
     }
   }
   // (k2) Aramo-Sign-Unified-Product-D1-Host-Retirement-Addendum-v1_0-LOCKED — the
@@ -905,6 +928,10 @@ function mutations(): Mutation[] {
   out.push(T('org microsoft to ats on the tenant host', '(y) tenant host /v1/org/microsoft/ must proxy_pass to aramo_org', (t) => swap(t, 'location /v1/org/microsoft/ {\n    limit_req zone=org_admin burst=20 nodelay;\n    client_max_body_size 16k;\n    proxy_pass http://aramo_org;', 'location /v1/org/microsoft/ {\n    limit_req zone=org_admin burst=20 nodelay;\n    client_max_body_size 16k;\n    proxy_pass http://aramo_ats;', 'tenant org microsoft')));
   out.push(T('org microsoft status unlimited on the tenant host', '(y) tenant host = /v1/org/microsoft must be rate-limited', (t) => swap(t, 'location = /v1/org/microsoft {\n    limit_req zone=org_admin burst=20 nodelay;', 'location = /v1/org/microsoft {\n    #nolimit', 'tenant status limit')));
   out.push(T('callback logged at error level', '(y) the Microsoft callback must log at crit only', (t) => swapInLocation(t, '= /v1/org/microsoft/callback', 'error_log /var/log/nginx/error.log crit;', '#error_log default', 'callback crit')));
+  // FORMS-1 R-8 — the public form page.
+  out.push(T('no form page', '(k3) sign block missing the public form page location', (t) => swap(t, 'location ^~ /f/ {', 'location ^~ /f-gone/ {', 'form page')));
+  out.push(T('form page extra origin', '(k3) form page CSP must exist and allow no third-party origin but', (t) => swapInLocation(t, '^~ /f/', "connect-src 'self';", "connect-src 'self' https://evil.example;", 'form csp')));
+  out.push(T('form page cached', '(k3) form pages must be `Cache-Control: no-store`', (t) => swapInLocation(t, '^~ /f/', 'add_header Cache-Control "no-store" always;', '#cache', 'form cache')));
   out.push(T('callback to ats', '(y) sign host = /v1/org/microsoft/callback must proxy_pass to aramo_org', (t) => swapInLocation(t, '= /v1/org/microsoft/callback', 'proxy_pass http://aramo_org;', 'proxy_pass http://aramo_ats;', 'callback upstream')));
   out.push(T('no org_admin zone', '(y) the org_admin limit_req_zone definition is missing', (t) => swap(t, 'zone=org_admin:10m', 'zone=org_admin_gone:10m', 'org zone')));
   out.push(T('internal exposed', '(y) no location may expose /internal/', (t) => swap(t, '  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', '  location /internal/ {\n    proxy_pass http://aramo_org;\n  }\n  location /v1/ {\n    proxy_pass http://aramo_ats;\n  }', 'internal')));

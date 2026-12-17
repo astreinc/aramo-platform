@@ -195,6 +195,35 @@ function renderBase(n: SigningNotification): Rendered {
         action: url ? { label: 'View in Aramo Sign', url } : undefined,
       };
     }
+    case 'FORM_EMAIL_CODE': {
+      // FORMS-1 R-3 — the respondent's code (body only: mailers log the subject). `doc` is the
+      // form's name.
+      const minutes = n.code_ttl_minutes ?? 10;
+      return {
+        subject: `Your code for ${doc}`,
+        lines: [
+          `Your code to continue to "${doc}" is ${n.one_time_code ?? ''}.`,
+          `Enter it on the form page. It works for ${minutes} minutes.`,
+          "If you didn't ask for this code, you can ignore this email.",
+        ],
+        footnote: 'Never share this code. Aramo Sign will never ask you for it.',
+      };
+    }
+    case 'FORM_PAUSED': {
+      // FORMS-1 R-4 / R-5 / R-6 — the publisher only. `doc` is the form's name.
+      const url = safeUrl(n.console_url);
+      const why =
+        n.form_pause_reason === 'template_changed'
+          ? 'Its template has a newer version. Open the form and choose Update form to use it.'
+          : n.form_pause_reason === 'allowance_exhausted'
+            ? "Your plan has no envelopes left this month. Each response is one envelope. The form can take responses again when envelopes are available; then resume it."
+            : 'The person who published it can no longer send from this account. Someone who can manage forms can resume it or close it.';
+      return {
+        subject: `Form paused: ${doc}`,
+        lines: [`Your form "${doc}" stopped accepting responses.`, why],
+        action: url ? { label: 'Open in Aramo Sign', url } : undefined,
+      };
+    }
     case 'SIGNATURE_EXPIRED': {
       if (sender) {
         const url = safeUrl(n.console_url);

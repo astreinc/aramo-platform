@@ -97,9 +97,12 @@ export class NativeAramoSignatureProvider implements SignatureProviderPort {
     envelope_id: string,
     actor_ref?: string,
     _actor?: SignatureActor,
-    opts: { expected_revision?: number; auto_reminders?: { send_verdict: SendRiskVerdict } } = {},
+    opts: { expected_revision?: number; auto_reminders?: { send_verdict: SendRiskVerdict }; no_invitation_for?: string } = {},
   ): Promise<EnvelopeSummary> {
     const env = await this.repo.getEnvelope(tenant_id, envelope_id);
+    // FORMS-1 R-3 — a form's respondent signs straight away in a FORM session: no invitation email
+    // goes to them (their emailed link would duplicate the page they are on). Engine options only.
+    const { no_invitation_for, ...engineOpts } = opts;
     // Aramo Sign Mobile M-A12 D-1 (amends M-A5 §4.4) — signing is always free: a SELF
     // envelope is not counted against the sign.envelopes allowance, so the "no sends left"
     // (monthly or daily) refusal never applies to it; it still needs an active subscription. It invites no one (the engine mints no LINK session),
@@ -107,13 +110,13 @@ export class NativeAramoSignatureProvider implements SignatureProviderPort {
     if (env.envelope_mode === 'SELF') {
       // PO ruling ("same as web"): an active subscription is still required (read-only check).
       await this.allowance.assertSubscribedForSelfSign(tenant_id);
-      await this.service.send(tenant_id, envelope_id, actor_ref ?? env.created_by, opts);
+      await this.service.send(tenant_id, envelope_id, actor_ref ?? env.created_by, engineOpts);
       return this.summarize(tenant_id, envelope_id);
     }
     const { sessions, copies } = await this.allowance.guardSend(tenant_id, envelope_id, () =>
-      this.service.send(tenant_id, envelope_id, actor_ref ?? env.created_by, opts),
+      this.service.send(tenant_id, envelope_id, actor_ref ?? env.created_by, engineOpts),
     );
-    await this.dispatchSigningRequests(tenant_id, envelope_id, sessions);
+    await this.dispatchSigningRequests(tenant_id, envelope_id, no_invitation_for === undefined ? sessions : sessions.filter((x) => x.signer_id !== no_invitation_for));
     // M-A5 §2.2 — ON_SEND copies go out after the charge, like signer emails.
     try {
       await this.notifications?.copiesIssued(tenant_id, envelope_id, copies);

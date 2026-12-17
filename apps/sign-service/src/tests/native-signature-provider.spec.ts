@@ -53,6 +53,16 @@ describe('NativeAramoSignatureProvider.sendEnvelope — OC-1 signer delivery', (
     });
   });
 
+  it('FORMS-1 R-3 — no invitation email to the form respondent (no_invitation_for); the engine never sees the option', async () => {
+    process.env['SIGN_WEB_BASE_URL'] = 'https://sign.aramo.ai';
+    const notifier = { notify: vi.fn(async () => ({ delivered: true })) };
+    const service = mkService();
+    const provider = new NativeAramoSignatureProvider(mkRepo(), service, passGate, notifier);
+    await provider.sendEnvelope('tenant-1', 'env-1', 'actor-1', undefined, { no_invitation_for: 'sg-1' });
+    expect(notifier.notify).not.toHaveBeenCalled();
+    expect(service.send).toHaveBeenCalledWith('tenant-1', 'env-1', 'actor-1', {});
+  });
+
   it('does not dispatch (and does not throw) when the Sign Web origin is unset', async () => {
     const notifier = { notify: vi.fn(async () => ({ delivered: true })) };
     const provider = new NativeAramoSignatureProvider(mkRepo(), mkService(), passGate, notifier);

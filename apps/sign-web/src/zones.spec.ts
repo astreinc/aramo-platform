@@ -11,6 +11,9 @@ describe('Sign S-2 — authentication zones of the one Sign application', () => 
     ['/s/abc/', '?x=1', 'guest-sign'],
     ['/d/abc', '', 'guest-download'],
     ['/c/abc', '', 'guest-copy'],
+    ['/f/abc', '', 'guest-form'],
+    ['/forms', '', 'workspace'],
+    ['/forms/abc', '', 'workspace'],
     ['/qes/callback', '?code=c&state=s', 'guest-sign'],
     ['/qes/callbackx', '', 'workspace'],
     ['/', '?token=abc', 'guest-sign'],
@@ -64,10 +67,17 @@ describe('Sign S-2 — authentication zones of the one Sign application', () => 
     expect(page).toContain("credentials: 'omit'");
   });
 
-  it('every guest API call omits credentials', () => {
-    const src = readFileSync(resolve(__dirname, 'guest/sign-api.ts'), 'utf8');
+  it.each(['guest/sign-api.ts', 'guest/form-api.ts'])('every guest API call omits credentials (%s)', (file) => {
+    const src = readFileSync(resolve(__dirname, file), 'utf8');
     const calls = [...src.matchAll(/fetch\(/g)].length;
     expect(calls).toBeGreaterThan(0);
     expect([...src.matchAll(/^\s+credentials: 'omit',$/gm)].length).toBe(calls);
+  });
+
+  // FORMS-1 — the shared robot check imports nothing from either zone (the guest bundle uses it).
+  it('the shared robot check imports no @aramo library and no zone code', () => {
+    const src = readFileSync(resolve(__dirname, 'turnstile.tsx'), 'utf8');
+    expect(src).not.toMatch(/from ['"]@aramo\//);
+    expect(src).not.toMatch(/from ['"]\.\/(workspace|guest)/);
   });
 });

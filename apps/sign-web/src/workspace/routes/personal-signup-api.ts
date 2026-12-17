@@ -143,8 +143,5 @@ export function documentLabel(key: string): string {
   return DOC_LABELS[key] ?? key;
 }
 
-/** Cloudflare Turnstile site key: configured at build time; absent → no widget, robot_token null. */
-export function turnstileSiteKey(): string | null {
-  const v = (import.meta.env as Record<string, unknown>)['VITE_SIGN_TURNSTILE_SITE_KEY'];
-  return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
-}
+/** Cloudflare Turnstile site key (FORMS-1: one definition, shared with the public form page). */
+export { turnstileSiteKey } from '../../turnstile';

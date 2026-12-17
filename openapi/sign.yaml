@@ -4835,6 +4835,555 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/forms:
+    get:
+      operationId: listSenderForms
+      summary: The caller's forms (Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-2).
+      description: >
+        A form is a template published as a public signing link. The publisher sees their own forms; a user with
+        sign:envelope:manage:all sees every form of the account. Refused (403 ESIGN_FEATURE_NOT_AVAILABLE) while sign.forms is
+        not launched, on a plan without templates (details.reason templates_not_in_plan) and without create + send.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The forms.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SenderForm'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+    post:
+      operationId: createSenderForm
+      summary: Publish a template as a form (FORMS-1 R-2).
+      description: >
+        The form points at the template and the version listed now (pinned). The respondent is bound to the template's first
+        signing role; every other signing role is named here (recipients) and copy roles optionally (cc); every value the
+        template asks the sender for is given here (values). Refused before anything is stored with 422
+        details.reason form_template_not_eligible and details.eligibility (template_has_no_roles, no_signer_role,
+        respondent_role_has_no_field, signer_role_has_no_field, sender_filled_fields, preset_missing, preset_unknown_role,
+        preset_for_respondent, value_missing). max_responses is required (default 100, 1 to 10000); duplicate_window_days
+        0 to 90 (default 7); valid_until in the future or null.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, template_id]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                template_id:
+                  type: string
+                  format: uuid
+                recipients:
+                  type: array
+                  maxItems: 10
+                  items:
+                    $ref: '#/components/schemas/SenderTemplateRoleBinding'
+                cc:
+                  type: array
+                  maxItems: 10
+                  items:
+                    $ref: '#/components/schemas/SenderTemplateRoleBinding'
+                values:
+                  type: object
+                  additionalProperties:
+                    type: string
+                routing_mode:
+                  type: string
+                  enum: [SEQUENTIAL, PARALLEL]
+                  default: SEQUENTIAL
+                max_responses:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  default: 100
+                valid_until:
+                  type: [string, 'null']
+                  format: date-time
+                duplicate_window_days:
+                  type: integer
+                  minimum: 0
+                  maximum: 90
+                  default: 7
+      responses:
+        '201':
+          description: The form, with its public link.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+        '422':
+          $ref: '#/components/responses/BadRequest'
+  /v1/sign/sender/forms/templates:
+    get:
+      operationId: listSenderFormTemplates
+      summary: The templates the caller can use, each with whether it can become a form (FORMS-1 R-8).
+      description: Reads only. The field-level checks (fields per role, fields the sender fills) run when the form is created.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The templates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [template_id, name, roles, respondent_role_key, sender_variables, eligible, reason, reason_text]
+                      properties:
+                        template_id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        template_kind:
+                          type: string
+                          enum: [EDITABLE, FIXED_FORM]
+                        roles:
+                          type: array
+                          items:
+                            type: object
+                            required: [role_key, label, kind, order]
+                            properties:
+                              role_key:
+                                type: string
+                              label:
+                                type: string
+                              kind:
+                                type: string
+                                enum: [SIGNER, CC]
+                              order:
+                                type: integer
+                        respondent_role_key:
+                          type: [string, 'null']
+                        sender_variables:
+                          type: array
+                          items:
+                            type: object
+                            required: [key, label]
+                            properties:
+                              key:
+                                type: string
+                              label:
+                                type: string
+                        eligible:
+                          type: boolean
+                        reason:
+                          type: [string, 'null']
+                        reason_text:
+                          type: [string, 'null']
+        '403':
+          $ref: '#/components/responses/SenderForbidden'
+  /v1/sign/sender/forms/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getSenderForm
+      summary: One form and its responses (FORMS-1 R-8).
+      description: The publisher's form, or any form of the account for a user with sign:envelope:manage:all; anything else is 404.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The form and its latest responses (at most 200, newest first). A response holds no personal data; its envelope does.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [form, responses]
+                properties:
+                  form:
+                    $ref: '#/components/schemas/SenderForm'
+                  responses:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, envelope_id, state, envelope_status, created_at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        envelope_id:
+                          type: [string, 'null']
+                          format: uuid
+                        state:
+                          type: string
+                          enum: [VERIFYING, SIGNING, DONE, ABANDONED]
+                        envelope_status:
+                          type: [string, 'null']
+                        created_at:
+                          type: string
+                          format: date-time
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateSenderForm
+      summary: Change a form's settings (name, limit, expiry, duplicate window).
+      description: The people and values are fixed at publish; to change them, close the form and publish again. A closed form is 409 form_closed.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                max_responses:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                valid_until:
+                  type: [string, 'null']
+                  format: date-time
+                duplicate_window_days:
+                  type: integer
+                  minimum: 0
+                  maximum: 90
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sign/sender/forms/{id}/pause:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: senderFormPause
+      summary: Pause a form (it stops accepting responses).
+      description: The link keeps working and shows that the form is not accepting responses. A closed form is 409 form_closed.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/forms/{id}/resume:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: senderFormResume
+      summary: Resume a paused form.
+      description: Only on the template version it was published on. A newer version is 409 form_template_changed (Update form first).
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/forms/{id}/close:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: senderFormClose
+      summary: Close a form for good (its link stops working; final).
+      description: Closing is final. The link reads as not found; the envelopes already created are not affected.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/forms/{id}/new-link:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: senderFormNewLink
+      summary: Replace the form's link (the old link stops working at once).
+      description: Use it when a link was shared too widely. A closed form is 409 form_closed.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/sender/forms/{id}/update-version:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: senderFormUpdateVersion
+      summary: Re-pin a form to its template's current version (FORMS-1 R-5).
+      description: The eligibility rules run again with the form's people and values; a form paused because its template changed is resumed.
+      tags: [sender]
+      security:
+        - senderSession: []
+        - senderBearer: []
+      responses:
+        '200':
+          description: The form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SenderForm'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/forms/public/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    get:
+      operationId: getPublicForm
+      summary: A public form's page facts (no sign-in; FORMS-1 R-3).
+      description: An unknown or closed link is 404. Nothing about why a form is not open is revealed.
+      tags: [sender]
+      security: []
+      responses:
+        '200':
+          description: The form's name, the publishing account's name and whether it accepts responses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [form_name, account_name, state, robot_check]
+                properties:
+                  form_name:
+                    type: string
+                  account_name:
+                    type: string
+                  state:
+                    type: string
+                    enum: [open, paused, expired, limit_reached]
+                  robot_check:
+                    type: boolean
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sign/forms/public/{token}/start:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    post:
+      operationId: startPublicForm
+      summary: The respondent's name and email; a one-time code is emailed (FORMS-1 R-3).
+      description: >
+        The robot check (Cloudflare Turnstile token in robot_token) is required: failed 400 robot_check_failed, unavailable 503
+        robot_check_unavailable (fail closed). Refused with 409: form_paused, form_expired, form_limit_reached, form_email_in_use
+        (the email is a person the publisher named), form_duplicate_response (inside the duplicate window). Codes: 6 digits,
+        10 minutes, 60 s between sends and 5 a day per form and email (429 otp_resend_cooldown / otp_daily_limit), and a cap
+        per form per hour (429 form_code_limit). No envelope exists yet.
+      tags: [sender]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                robot_token:
+                  type: string
+      responses:
+        '202':
+          description: The code was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent, expires_at, resend_after_seconds]
+                properties:
+                  sent:
+                    type: boolean
+                    enum: [true]
+                  expires_at:
+                    type: string
+                    format: date-time
+                  resend_after_seconds:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sign/forms/public/{token}/verify:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    post:
+      operationId: verifyPublicForm
+      summary: The code; then the envelope is created, sent and opened for the respondent (FORMS-1 R-3).
+      description: >
+        Only after the code is right is the envelope created from the form's pinned template version and sent as the
+        publisher (one envelope against the publisher's plan allowance), with the respondent bound to the first signing role
+        and no invitation email to them. The answer is a signing session token (origin FORM, 30 minutes) for the signing page
+        (/s/{token}). Code errors: 400 otp_not_requested, otp_mismatch, otp_locked, otp_expired. When the form cannot take the
+        response (the publisher may no longer send, the template changed, the allowance is used up) the form pauses itself and
+        the answer is 409 form_paused; nothing is left behind.
+      tags: [sender]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, code]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                code:
+                  type: string
+                  pattern: '^[0-9]{6}$'
+      responses:
+        '200':
+          description: The respondent's signing session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at, signer_id]
+                properties:
+                  token:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+                  signer_id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /v1/sign/sender/envelopes/from-template:
     post:
       operationId: createSenderEnvelopeFromTemplate
@@ -11550,6 +12099,12 @@ components:
             reports:
               type: boolean
               description: Feature-Parity §1.13 — the sign.reports capability is available for this BUSINESS tenant (always false for PERSONAL); while false every reports route answers ESIGN_FEATURE_NOT_AVAILABLE (403).
+            forms:
+              type: boolean
+              description: >-
+                Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-9 — sign.forms is launched, the account's plan includes templates (Business or
+                paid Personal; never Free) and the caller may use templates, create and send. While false every /v1/sign/sender/forms route
+                is refused and the Forms item is not shown.
             custom_roles:
               type: boolean
               description: Sign Feature-Parity §1.21 — the sign.custom_roles capability is available (launch availability) and the tenant is an organization. The plan entitlement is checked by every custom-role route.
@@ -12166,6 +12721,73 @@ components:
           oneOf:
             - $ref: '#/components/schemas/EstampOrderView'
             - type: 'null'
+    SenderForm:
+      type: object
+      description: Aramo-Sign-Forms-1-Directive-v1_0-LOCKED — a template published as a public signing link.
+      required: [id, name, template_id, template_name, template_version_id, newer_template_version, respondent_role_key, recipients, cc, values, routing_mode, max_responses, responses_used, valid_until, duplicate_window_days, status, pause_reason, link_url, owner_user_id, mine, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        template_id:
+          type: string
+          format: uuid
+        template_name:
+          type: [string, 'null']
+        template_version_id:
+          type: string
+          format: uuid
+        newer_template_version:
+          type: boolean
+          description: The template has a newer approved version than the one the form is pinned to (Update form).
+        respondent_role_key:
+          type: string
+        recipients:
+          type: array
+          items:
+            $ref: '#/components/schemas/SenderTemplateRoleBinding'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/SenderTemplateRoleBinding'
+        values:
+          type: object
+          additionalProperties:
+            type: string
+        routing_mode:
+          type: string
+          enum: [SEQUENTIAL, PARALLEL]
+        max_responses:
+          type: integer
+        responses_used:
+          type: integer
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+        duplicate_window_days:
+          type: integer
+        status:
+          type: string
+          enum: [ACTIVE, PAUSED, EXPIRED, LIMIT_REACHED, CLOSED]
+        pause_reason:
+          type: [string, 'null']
+          enum: [manual, owner_unavailable, template_changed, allowance_exhausted, null]
+        link_url:
+          type: [string, 'null']
+          description: The public link (null when closed or when the Sign origin is not configured).
+        owner_user_id:
+          type: string
+          format: uuid
+        mine:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     SenderTemplateRoleBinding:
       type: object
       required: [role_key, name, email]
@@ -12749,6 +13371,18 @@ components:
         source_application:
           type: string
           description: Where the envelope came from (aramo-sign, aramo-ats or a registered application); only aramo-sign envelopes are editable here.
+        via_form:
+          description: FORMS-1 R-4 — the form this envelope came from (a response to a public form), or null.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [form_id, name]
+              properties:
+                form_id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
         recipients:
           type: array
           items:

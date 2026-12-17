@@ -5,7 +5,8 @@
 //   guest      /s/:token (sign), /qes/callback (QES return), /d/:token (signed copy) and
 //              /c/:token (a copy recipient's "For your records" view, M-A5 §2.2) — capability token
 //              only. No session fetch, no workspace code, no sign-in redirect;
-//              never reaches a workspace API.
+//              never reaches a workspace API. FORMS-1 R-8 — /f/:token, a published form
+//              (the form's link token only; the signer bundle, guest rules).
 //   cloud-picker  /cloud/google-picker — SIGN-FREE-PARITY-1 A4: hosts Google's file picker for
 //              the Aramo Sign app's in-app browser. No session: a single-use code in the address
 //              fragment is redeemed once. No workspace code.
@@ -14,7 +15,7 @@
 //
 // A legacy signing link carrying ?token= at the root is still a guest link.
 
-export type Zone = 'guest-sign' | 'guest-download' | 'guest-copy' | 'cloud-picker' | 'workspace';
+export type Zone = 'guest-sign' | 'guest-download' | 'guest-copy' | 'guest-form' | 'cloud-picker' | 'workspace';
 
 /** A4 G-4 — the page that hosts Google's picker for the app (GOOGLE_PICKER_PAGE_PATH in @aramo/sign-client). */
 export const CLOUD_PICKER_PAGE = '/cloud/google-picker';
@@ -25,6 +26,7 @@ export function zoneFor(pathname: string, search: string): Zone {
   // the workspace and asked the copy recipient to sign in.
   if (pathname.startsWith('/c/')) return 'guest-copy';
   if (pathname.startsWith('/s/')) return 'guest-sign';
+  if (pathname.startsWith('/f/')) return 'guest-form';
   // Consolidated Directive B3 — the QES return page registered at the trust service provider
   // (regulated-signing.service.ts QES_CALLBACK_PATH): a guest page, token from this tab only.
   if (pathname === '/qes/callback') return 'guest-sign';

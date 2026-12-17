@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { resolve } from 'node:path';
 
 import { PactV4, MatchersV3 } from '@pact-foundation/pact';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const { like, uuid, eachLike } = MatchersV3;
+const { like, uuid, eachLike, integer, regex } = MatchersV3;
 
 // DOC-4C (R1 seam A) — the public signer-session transport contract.
 //
@@ -43,6 +43,12 @@ const { like, uuid, eachLike } = MatchersV3;
 // TEMPLATES-PARITY-1 item 7b — 10, 11 and 13 also carry completed_by_others (empty: one signer).
 // SIGN-REUSE-VALUES-1 — 10, 11 and 13 also carry reuse_offer: null (no envelope from a template), and:
 //   14. POST /v1/sign/signing/reuse-values          404 reuse_offer_unavailable (an emailed link: never an offer)
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — the public form page (apps/sign-web/src/guest/form-api.ts;
+// the form's link token in the path, no session, no cookies):
+//   15. GET  /v1/sign/forms/public/{token}          200 { form_name, account_name, state: 'open', robot_check }
+//   16. POST /v1/sign/forms/public/{token}/start    202 { sent: true, expires_at, resend_after_seconds }
+//   17. POST /v1/sign/forms/public/{token}/verify   400 otp_mismatch — a wrong code (the seeded code is
+//       another one); the envelope path behind a right code is covered by the sign-service unit tests.
 
 const provider = new PactV4({
   consumer: 'sign-web',
@@ -578,6 +584,86 @@ describe('sign-web → POST /v1/sign/signing/reuse-values (SIGN-REUSE-VALUES-1)'
         expect(res.status).toBe(404);
         const body = (await res.json()) as { error: { details: { reason: string } } };
         expect(body.error.details.reason).toBe('reuse_offer_unavailable');
+      });
+  });
+});
+
+// Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-10 — the public form steps. MUST match the form seeded by
+// pact/provider/src/verify-sign.ts (id, nonce, secret): the link token is
+// HMAC-SHA256(secret, "sign-form-link:" + id + ":" + nonce), base64url (FORMS-1-DV-3).
+const FORM_ID = 'e5f00000-0000-7000-8000-000000000001';
+const FORM_LINK_SECRET = 'pact-sign-forms-1-link-secret';
+const FORM_LINK_NONCE = 'pactSignForms1LinkNonce'.padEnd(43, '0');
+const FORM_TOKEN = createHmac('sha256', FORM_LINK_SECRET).update(`sign-form-link:${FORM_ID}:${FORM_LINK_NONCE}`, 'utf8').digest('base64url');
+const FORM_BASE = `/v1/sign/forms/public/${FORM_TOKEN}`;
+const FORM_ISO = regex('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$', '2026-12-16T10:10:00.000Z');
+const FORM_RESPONDENT = { name: 'Riley Respondent', email: 'riley.respondent@example.com' };
+
+describe('sign-web → the public form page (FORMS-1)', () => {
+  it('reads an open form by its link token', async () => {
+    await provider
+      .addInteraction()
+      .given('a published form is accepting responses')
+      .uponReceiving('a public form read from the form page')
+      .withRequest('GET', FORM_BASE)
+      .willRespondWith(200, (b) => {
+        b.jsonBody({ form_name: like('Volunteer waiver'), account_name: like('Pact Sign Co'), state: 'open', robot_check: like(true) });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}${FORM_BASE}`, { method: 'GET', credentials: 'omit' });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { state: string };
+        expect(body.state).toBe('open');
+      });
+  });
+
+  it('sends a code to the respondent email (202)', async () => {
+    const input = { ...FORM_RESPONDENT, robot_token: 'pact-robot-token' };
+    await provider
+      .addInteraction()
+      .given('a published form is accepting responses')
+      .uponReceiving('a form start (name, email, robot check) from the form page')
+      .withRequest('POST', `${FORM_BASE}/start`, (b) => {
+        b.headers({ 'Content-Type': 'application/json' }).jsonBody(input);
+      })
+      .willRespondWith(202, (b) => {
+        b.jsonBody({ sent: true, expires_at: FORM_ISO, resend_after_seconds: integer(60) });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}${FORM_BASE}/start`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        expect(res.status).toBe(202);
+        const body = (await res.json()) as { sent: boolean };
+        expect(body.sent).toBe(true);
+      });
+  });
+
+  it('refuses a wrong code (400 otp_mismatch) and creates nothing', async () => {
+    const input = { ...FORM_RESPONDENT, code: '000000' };
+    await provider
+      .addInteraction()
+      .given('a form code was sent to the respondent')
+      .uponReceiving('a form verify with a wrong code from the form page')
+      .withRequest('POST', `${FORM_BASE}/verify`, (b) => {
+        b.headers({ 'Content-Type': 'application/json' }).jsonBody(input);
+      })
+      .willRespondWith(400, (b) => {
+        b.jsonBody({ error: { code: like('VALIDATION_ERROR'), message: like('That code is not right'), details: { reason: 'otp_mismatch', attempts_left: integer(4) } } });
+      })
+      .executeTest(async (mock) => {
+        const res = await fetch(`${mock.url}${FORM_BASE}/verify`, {
+          method: 'POST',
+          credentials: 'omit',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        expect(res.status).toBe(400);
+        const body = (await res.json()) as { error: { details: { reason: string } } };
+        expect(body.error.details.reason).toBe('otp_mismatch');
       });
   });
 });

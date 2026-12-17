@@ -2073,6 +2073,252 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign/sender/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's forms (Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-2).
+         * @description A form is a template published as a public signing link. The publisher sees their own forms; a user with sign:envelope:manage:all sees every form of the account. Refused (403 ESIGN_FEATURE_NOT_AVAILABLE) while sign.forms is not launched, on a plan without templates (details.reason templates_not_in_plan) and without create + send.
+         */
+        get: operations["listSenderForms"];
+        put?: never;
+        /**
+         * Publish a template as a form (FORMS-1 R-2).
+         * @description The form points at the template and the version listed now (pinned). The respondent is bound to the template's first signing role; every other signing role is named here (recipients) and copy roles optionally (cc); every value the template asks the sender for is given here (values). Refused before anything is stored with 422 details.reason form_template_not_eligible and details.eligibility (template_has_no_roles, no_signer_role, respondent_role_has_no_field, signer_role_has_no_field, sender_filled_fields, preset_missing, preset_unknown_role, preset_for_respondent, value_missing). max_responses is required (default 100, 1 to 10000); duplicate_window_days 0 to 90 (default 7); valid_until in the future or null.
+         */
+        post: operations["createSenderForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The templates the caller can use, each with whether it can become a form (FORMS-1 R-8).
+         * @description Reads only. The field-level checks (fields per role, fields the sender fills) run when the form is created.
+         */
+        get: operations["listSenderFormTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One form and its responses (FORMS-1 R-8).
+         * @description The publisher's form, or any form of the account for a user with sign:envelope:manage:all; anything else is 404.
+         */
+        get: operations["getSenderForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a form's settings (name, limit, expiry, duplicate window).
+         * @description The people and values are fixed at publish; to change them, close the form and publish again. A closed form is 409 form_closed.
+         */
+        patch: operations["updateSenderForm"];
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a form (it stops accepting responses).
+         * @description The link keeps working and shows that the form is not accepting responses. A closed form is 409 form_closed.
+         */
+        post: operations["senderFormPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused form.
+         * @description Only on the template version it was published on. A newer version is 409 form_template_changed (Update form first).
+         */
+        post: operations["senderFormResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a form for good (its link stops working; final).
+         * @description Closing is final. The link reads as not found; the envelopes already created are not affected.
+         */
+        post: operations["senderFormClose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/{id}/new-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the form's link (the old link stops working at once).
+         * @description Use it when a link was shared too widely. A closed form is 409 form_closed.
+         */
+        post: operations["senderFormNewLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/sender/forms/{id}/update-version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-pin a form to its template's current version (FORMS-1 R-5).
+         * @description The eligibility rules run again with the form's people and values; a form paused because its template changed is resumed.
+         */
+        post: operations["senderFormUpdateVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/forms/public/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A public form's page facts (no sign-in; FORMS-1 R-3).
+         * @description An unknown or closed link is 404. Nothing about why a form is not open is revealed.
+         */
+        get: operations["getPublicForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/forms/public/{token}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The respondent's name and email; a one-time code is emailed (FORMS-1 R-3).
+         * @description The robot check (Cloudflare Turnstile token in robot_token) is required: failed 400 robot_check_failed, unavailable 503 robot_check_unavailable (fail closed). Refused with 409: form_paused, form_expired, form_limit_reached, form_email_in_use (the email is a person the publisher named), form_duplicate_response (inside the duplicate window). Codes: 6 digits, 10 minutes, 60 s between sends and 5 a day per form and email (429 otp_resend_cooldown / otp_daily_limit), and a cap per form per hour (429 form_code_limit). No envelope exists yet.
+         */
+        post: operations["startPublicForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign/forms/public/{token}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The code; then the envelope is created, sent and opened for the respondent (FORMS-1 R-3).
+         * @description Only after the code is right is the envelope created from the form's pinned template version and sent as the publisher (one envelope against the publisher's plan allowance), with the respondent bound to the first signing role and no invitation email to them. The answer is a signing session token (origin FORM, 30 minutes) for the signing page (/s/{token}). Code errors: 400 otp_not_requested, otp_mismatch, otp_locked, otp_expired. When the form cannot take the response (the publisher may no longer send, the template changed, the allowance is used up) the form pauses itself and the answer is 409 form_paused; nothing is left behind.
+         */
+        post: operations["verifyPublicForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sign/sender/envelopes/from-template": {
         parameters: {
             query?: never;
@@ -5281,6 +5527,8 @@ export interface components {
                 in_person_signing?: boolean;
                 /** @description Feature-Parity §1.13 — the sign.reports capability is available for this BUSINESS tenant (always false for PERSONAL); while false every reports route answers ESIGN_FEATURE_NOT_AVAILABLE (403). */
                 reports?: boolean;
+                /** @description Aramo-Sign-Forms-1-Directive-v1_0-LOCKED R-9 — sign.forms is launched, the account's plan includes templates (Business or paid Personal; never Free) and the caller may use templates, create and send. While false every /v1/sign/sender/forms route is refused and the Forms item is not shown. */
+                forms?: boolean;
                 /** @description Sign Feature-Parity §1.21 — the sign.custom_roles capability is available (launch availability) and the tenant is an organization. The plan entitlement is checked by every custom-role route. */
                 custom_roles?: boolean;
                 /** @description Feature-Parity §1.17 — sign.witness_signing is available and the tenant is a BUSINESS tenant (B+ plans). */
@@ -5606,6 +5854,45 @@ export interface components {
         };
         EstampOrderResponse: {
             order: components["schemas"]["EstampOrderView"] | null;
+        };
+        /** @description Aramo-Sign-Forms-1-Directive-v1_0-LOCKED — a template published as a public signing link. */
+        SenderForm: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            template_id: string;
+            template_name: string | null;
+            /** Format: uuid */
+            template_version_id: string;
+            /** @description The template has a newer approved version than the one the form is pinned to (Update form). */
+            newer_template_version: boolean;
+            respondent_role_key: string;
+            recipients: components["schemas"]["SenderTemplateRoleBinding"][];
+            cc: components["schemas"]["SenderTemplateRoleBinding"][];
+            values: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            routing_mode: "SEQUENTIAL" | "PARALLEL";
+            max_responses: number;
+            responses_used: number;
+            /** Format: date-time */
+            valid_until: string | null;
+            duplicate_window_days: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "PAUSED" | "EXPIRED" | "LIMIT_REACHED" | "CLOSED";
+            /** @enum {string|null} */
+            pause_reason: "manual" | "owner_unavailable" | "template_changed" | "allowance_exhausted" | null;
+            /** @description The public link (null when closed or when the Sign origin is not configured). */
+            link_url: string | null;
+            /** Format: uuid */
+            owner_user_id: string;
+            mine: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         SenderTemplateRoleBinding: {
             role_key: string;
@@ -5939,6 +6226,12 @@ export interface components {
             document_count: number;
             /** @description Where the envelope came from (aramo-sign, aramo-ats or a registered application); only aramo-sign envelopes are editable here. */
             source_application: string;
+            /** @description FORMS-1 R-4 — the form this envelope came from (a response to a public form), or null. */
+            via_form?: null | {
+                /** Format: uuid */
+                form_id: string;
+                name: string;
+            };
             recipients: {
                 /** Format: uuid */
                 id: string;
@@ -11129,6 +11422,419 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["SenderUnauthorized"];
             403: components["responses"]["SenderForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listSenderForms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forms. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SenderForm"][];
+                    };
+                };
+            };
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    createSenderForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    template_id: string;
+                    recipients?: components["schemas"]["SenderTemplateRoleBinding"][];
+                    cc?: components["schemas"]["SenderTemplateRoleBinding"][];
+                    values?: {
+                        [key: string]: string;
+                    };
+                    /**
+                     * @default SEQUENTIAL
+                     * @enum {string}
+                     */
+                    routing_mode?: "SEQUENTIAL" | "PARALLEL";
+                    /** @default 100 */
+                    max_responses?: number;
+                    /** Format: date-time */
+                    valid_until?: string | null;
+                    /** @default 7 */
+                    duplicate_window_days?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The form, with its public link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["SenderForbidden"];
+            422: components["responses"]["BadRequest"];
+        };
+    };
+    listSenderFormTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The templates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            template_id: string;
+                            name: string;
+                            /** @enum {string} */
+                            template_kind?: "EDITABLE" | "FIXED_FORM";
+                            roles: {
+                                role_key: string;
+                                label: string;
+                                /** @enum {string} */
+                                kind: "SIGNER" | "CC";
+                                order: number;
+                            }[];
+                            respondent_role_key: string | null;
+                            sender_variables: {
+                                key: string;
+                                label: string;
+                            }[];
+                            eligible: boolean;
+                            reason: string | null;
+                            reason_text: string | null;
+                        }[];
+                    };
+                };
+            };
+            403: components["responses"]["SenderForbidden"];
+        };
+    };
+    getSenderForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form and its latest responses (at most 200, newest first). A response holds no personal data; its envelope does. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        form: components["schemas"]["SenderForm"];
+                        responses: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            envelope_id: string | null;
+                            /** @enum {string} */
+                            state: "VERIFYING" | "SIGNING" | "DONE" | "ABANDONED";
+                            envelope_status: string | null;
+                            /** Format: date-time */
+                            created_at: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateSenderForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    max_responses?: number;
+                    /** Format: date-time */
+                    valid_until?: string | null;
+                    duplicate_window_days?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    senderFormPause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    senderFormResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    senderFormClose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    senderFormNewLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    senderFormUpdateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SenderForm"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form's name, the publishing account's name and whether it accepts responses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        form_name: string;
+                        account_name: string;
+                        /** @enum {string} */
+                        state: "open" | "paused" | "expired" | "limit_reached";
+                        robot_check: boolean;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: email */
+                    email: string;
+                    robot_token?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The code was sent. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        sent: true;
+                        /** Format: date-time */
+                        expires_at: string;
+                        resend_after_seconds: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    verifyPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: email */
+                    email: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The respondent's signing session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        token: string;
+                        /** Format: date-time */
+                        expires_at: string;
+                        /** Format: uuid */
+                        signer_id: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
