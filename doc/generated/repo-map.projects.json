@@ -7418,6 +7418,12 @@
         "project": "ats-service",
         "status": "excluded"
       },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/ats-service/src/tests/tenant-reset.integration.spec.ts",
+        "project": "ats-service",
+        "status": "excluded"
+      },
       { "project": "ats-service", "status": "production" },
       { "project": "attachment", "status": "production" },
       { "project": "calendar", "status": "production" },
