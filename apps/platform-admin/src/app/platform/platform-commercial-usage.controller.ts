@@ -7,10 +7,11 @@ import {
   type UsageReconciliation,
   ProductContextError,
 } from '@aramo/commerce-contracts';
+import { type CcpUsagePort } from '@aramo/commerce-contracts';
 
 import type { CommercialUsagePeriodsResponseDto, CommercialUsageReconciliationResponseDto } from './dto/commercial-usage.dto.js';
 import { CommercialUsagePeriodsQueryDto, CommercialUsageReconciliationQueryDto } from './dto/commercial-usage.dto.js';
-import { CCP_USAGE, type CcpUsagePort } from './commerce-ccp.module.js';
+import { CCP_USAGE } from './commerce-ccp.module.js';
 
 // CCP-D1 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D1) — the READ-ONLY usage
 // roll-up surface. platform:subscription:read (CCP A1 §4.1: platform_owner, finance_admin,

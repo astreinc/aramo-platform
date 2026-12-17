@@ -67,11 +67,3 @@ export function entitlementGaps(input: EntitlementGapInput): EntitlementGap[] {
 /** The D3 alert subject for a gap: one alert per tenant × product. */
 export const entitlementGapSubject = (g: { tenant_id: string; product_key: string }): string => `${g.tenant_id}:${g.product_key}`;
 
-/** The residual-authority rows, as SQL over one snapshot (both readers run the same text). */
-export const RESIDUAL_AUTHORITY_SQL = `SELECT ts.tenant_id::text AS tenant_id, ts.product_key, 'GRACE' AS kind, ts.grace_until AS until
-     FROM subscription."TenantSubscription" ts
-    WHERE ts.ended_at IS NOT NULL AND ts.composition_role = 'BASE' AND ts.grace_until > $1::timestamptz
-   UNION ALL
-   SELECT se.tenant_id::text AS tenant_id, se.product_key, 'SUPPORT_OVERLAY' AS kind, se.extends_until AS until
-     FROM subscription."SupportExtension" se
-    WHERE se.removed_at IS NULL AND se.extends_until > $1::timestamptz`;

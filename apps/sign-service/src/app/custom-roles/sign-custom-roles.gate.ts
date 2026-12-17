@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import { SIGN_PRODUCT_KEY, COMMERCE_ACCOUNTS, type CommerceAccounts } from '@aramo/commerce-contracts';
 
 import { SenderContextService } from '../sender/sender-context.service.js';

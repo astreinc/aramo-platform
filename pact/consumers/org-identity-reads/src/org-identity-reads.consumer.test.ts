@@ -48,7 +48,8 @@ const { regex, like, integer } = MatchersV3;
 //                     2026-12-15: the verified-email lookup); tenants/capabilities retired by COMMERCE-OWNER-1
 //                     F-7 (the Sign API token plan check reads commerce-service)
 //   documents-service memberships (template authority)
-//   platform-admin    account-holders (legal change notices) — a new pact file
+//   commerce-service  account-holders (legal change notices; COMMERCE-OWNER-1 S6 moved the CLI from platform-admin)
+//                     — a new pact file
 // Provider: aramo-org-service (apps/org-service directory controllers behind OrgS2sRequestGuard;
 // verified by pact/provider/src/verify-org.ts).
 //
@@ -76,17 +77,17 @@ const IDS = ORG_DIRECTORY_PACT_IDS;
 const STATE = 'an organization directory with an owner, a report and a team exists';
 
 const PACT_DIR = resolve(__dirname, '../../../pacts');
-const pacts: Record<'ats' | 'sign' | 'documents' | 'platform', PactV4> = {
+const pacts: Record<'ats' | 'sign' | 'documents' | 'commerce', PactV4> = {
   ats: new PactV4({ consumer: 'ats-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
   sign: new PactV4({ consumer: 'sign-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
   documents: new PactV4({ consumer: 'documents-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
-  platform: new PactV4({ consumer: 'platform-admin', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
+  commerce: new PactV4({ consumer: 'commerce-service', provider: 'aramo-org-service', dir: PACT_DIR, logLevel: 'warn' }),
 };
-const KEY_ENV: Record<'ats' | 'sign' | 'documents' | 'platform', string> = {
+const KEY_ENV: Record<'ats' | 'sign' | 'documents' | 'commerce', string> = {
   ats: 'ORG_S2S_KEY_ATS',
   sign: 'ORG_S2S_KEY_SIGN',
   documents: 'ORG_S2S_KEY_DOCUMENTS',
-  platform: 'ORG_S2S_KEY_PLATFORM',
+  commerce: 'ORG_S2S_KEY_COMMERCE',
 };
 
 function signedHeaders(headers: Record<string, string>, caller: OrgS2sProductCaller, json: boolean) {
@@ -103,7 +104,7 @@ function getHeaders(caller: OrgS2sProductCaller, path: string, query: Record<str
   return signedHeaders(signed.headers, caller, false);
 }
 
-function client(caller: 'ats' | 'sign' | 'documents' | 'platform', mockUrl: string): OrgIdentityDirectoryHttpClient {
+function client(caller: 'ats' | 'sign' | 'documents' | 'commerce', mockUrl: string): OrgIdentityDirectoryHttpClient {
   return new OrgIdentityDirectoryHttpClient({ caller, env: { ORG_SERVICE_URL: mockUrl, [KEY_ENV[caller]]: SECRET } as NodeJS.ProcessEnv, timeoutMs: 10_000 });
 }
 
@@ -174,7 +175,7 @@ const rosterBody = {
 };
 
 async function readGet(
-  caller: 'ats' | 'sign' | 'documents' | 'platform',
+  caller: 'ats' | 'sign' | 'documents' | 'commerce',
   description: string,
   path: string,
   query: Record<string, string | number | null>,
@@ -446,13 +447,13 @@ describe('documents-service → org identity reads (R-3)', () => {
   });
 });
 
-// ── platform-admin ────────────────────────────────────────────────────────────────────────────────
-describe('platform-admin → org identity reads (R-3)', () => {
+// ── commerce-service ──────────────────────────────────────────────────────────────────────────────
+describe('commerce-service → org identity reads (R-3; COMMERCE-OWNER-1 S6)', () => {
   it('account-holders: the legal change notice audience', async () => {
     const q = { audience: 'ALL', limit: 1000 };
     await readGet(
-      'platform',
-      'an account-holders page read from platform-admin',
+      'commerce',
+      'an account-holders page read from commerce-service',
       ORG_ACCOUNT_HOLDERS_PATH,
       q,
       {

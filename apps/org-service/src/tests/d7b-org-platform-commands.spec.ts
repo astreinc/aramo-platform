@@ -2,12 +2,12 @@ import type { ExecutionContext } from '@nestjs/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { OrgPlatformIdentityCommandsService, type SeatLimitPort, type SeatLimitTx } from '@aramo/identity';
 import {
-  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
   ORG_DOMAIN_CLAIM_PROMOTE_PATH,
   ORG_DOMAIN_CLAIM_RELEASE_PATH,
   ORG_DOMAIN_EXCEPTION_GRANT_PATH,
   ORG_DOMAIN_EXCEPTION_REVOKE_PATH,
   ORG_INVITATION_REJECT_CROSS_TENANT_PATH,
+  ORG_S2S_ROUTE_CALLERS,
   ORG_TENANT_DEACTIVATE_PATH,
   ORG_TENANT_LIFECYCLE_PATH,
   ORG_TENANT_OWNER_INVITE_RECORDED_PATH,
@@ -22,14 +22,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrgS2sRequestGuard } from '../app/microsoft/org-service-request.guard.js';
 import { OrgPlatformCommandsController } from '../app/platform-commands/org-platform-commands.controller.js';
-import { OrgPlatformCommandsService } from '../app/platform-commands/org-platform-commands.service.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) + PO ruling H2 — org-service's
 // operator-console commands (caller `platform` only): each route signed aramo-org-s2s-v2, every body bound by
 // body_sha256 and shape-checked, the owner services' rules unchanged (the provisioning domain-claim lapse, the
 // pool / sentinel rule and the Sign seat guard of users/create, the cross-tenant re-classification), the CCP
-// platform-owner bootstrap answered from its ONE-transaction command (the role-change apply route is retired:
-// COMMERCE-OWNER-1 S4d).
+// role-change apply (COMMERCE-OWNER-1 S4d) and platform-owner bootstrap (S6, R-13) routes are retired.
 
 const SAVED = { ...process.env };
 const SECRET = 'org-s2s-platform-commands-test-secret';
@@ -54,7 +52,6 @@ function asRequest(r: { url: string; method: string; headers: Record<string, str
 }
 
 const PATHS = [
-  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
   ORG_TENANT_PROVISION_PATH,
   ORG_TENANT_DEACTIVATE_PATH,
   ORG_TENANT_LIFECYCLE_PATH,
@@ -286,13 +283,10 @@ describe('the tenant-scoped commands refuse an unknown tenant (404) before any w
   });
 });
 
-describe('PO ruling H2 — the CCP platform-owner bootstrap answers from the one-transaction owner code (the role-change apply retired, COMMERCE-OWNER-1 S4d)', () => {
-  it('a bootstrap refusal is answered REFUSED with its typed refusal (the CLI exits 2), never a 5xx; the database is not reached', async () => {
-    const prisma = { $transaction: vi.fn() };
-    const svc = new OrgPlatformCommandsService({} as never, prisma as never);
-    await expect(
-      svc.bootstrapPlatformOwner({ po_authorization_ref: 'PO-AUTH-1', human_ref_hash: 'not-a-hash', executed_by: 'ops@host', correlation_id: 'c', request_id: 'r' }),
-    ).resolves.toEqual({ outcome: 'REFUSED', refusal: 'INVALID_ARGUMENT', detail: { argument: 'human_ref_hash' } });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+describe('COMMERCE-OWNER-1 S6 (R-13) — the platform-owner bootstrap command is retired', () => {
+  it('org-service serves no commercial route: none is signed, none is mounted', () => {
+    expect(Object.keys(ORG_S2S_ROUTE_CALLERS).filter((p) => p.startsWith('/internal/org/commercial/'))).toEqual([]);
+    const routes = Object.getOwnPropertyNames(OrgPlatformCommandsController.prototype).map((m) => Reflect.getMetadata('path', (OrgPlatformCommandsController.prototype as unknown as Record<string, object>)[m]) as unknown);
+    expect(routes.filter((r) => typeof r === 'string' && r.startsWith('commercial/'))).toEqual([]);
   });
 });

@@ -226,7 +226,8 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // identity read contracts (GET users/by-id, users/by-email, tenants/by-id, tenants/by-slug,
 // memberships, tenants/users, tenants/seats, tenants/idp-policy, visibility, teams, me, account-holders; POST
 // users/batch; ats-service's GET tenants/status for the write freeze). ats-service, sign-service and
-// documents-service interactions join their existing pact files; platform-admin's are a new file.
+// documents-service interactions join their existing pact files; commerce-service's account-holders read is its own
+// file (COMMERCE-OWNER-1 S6; formerly platform-admin's).
 // RETURNED SHAPES REGISTERED HERE (engineering law: a new route's returned shape is registered with
 // its provider verifier): OrgUserV1 { user_id, tenant_id, email, display_name, is_active,
 // deactivated_at } · OrgUserByEmailV1 { user_id, is_active } (users/by-email — DV-4 narrowed per PO ruling
@@ -245,6 +246,9 @@ const AUTH_SERVICE_ORG_PACT = resolve(ROOT, 'pact/pacts/auth-service-aramo-org-s
 // 404 NOT_FOUND details.reason user_not_found / tenant_not_found / membership_not_found. All from the
 // identity + entitlement migrations listed above (no new migration).
 const PLATFORM_ADMIN_ORG_PACT = resolve(ROOT, 'pact/pacts/platform-admin-aramo-org-service.json');
+// COMMERCE-OWNER-1 (LOCKED bddec0fe) S6 — the account-holders read (the legal-change-notice CLI moved from platform-admin
+// to commerce-service; caller commerce): a new pact file, same OrgAccountHoldersPageV1 shape, same state.
+const COMMERCE_ORG_PACT = resolve(ROOT, 'pact/pacts/commerce-service-aramo-org-service.json');
 const DIR_OWNER_ID = '00000000-0000-7000-8000-0d1e00000001';
 const DIR_REPORT_ID = '00000000-0000-7000-8000-0d1e00000002';
 const DIR_OWNER_MEMBERSHIP_ID = '00000000-0000-7000-8000-0d1e00000011';
@@ -280,7 +284,7 @@ const CMD_TENANT_ADMIN_ROLE_ID = '00000000-0000-7000-8000-0c0d00000022';
 // platform-admin's existing aramo-org-service pact file. RETURNED SHAPES REGISTERED HERE (engineering law: a new
 // route's returned shape is registered with its provider verifier): OrgOwnerInviteRecordedV1 { tenant_id,
 // recorded } · OrgTenantLifecycleResultV1 { tenant_id, from, to, changed }; the other command answers
-// (OrgPlatformOwnerBootstrapResultV1 — OrgCommercialRoleChangeApplyResultV1 retired in COMMERCE-OWNER-1 S4d — OrgTenantProvisionResultV1,
+// (OrgPlatformOwnerBootstrapResultV1 and OrgCommercialRoleChangeApplyResultV1 retired in COMMERCE-OWNER-1 S6 / S4d; OrgTenantProvisionResultV1,
 // OrgTenantDeactivatedV1, OrgTenantSubdomainV1, OrgUserCreatedV1, OrgDomainClaimOperatorViewV1, the
 // reject-cross-tenant 409) are documented in openapi/org.yaml and shape-checked by the client
 // (isOrg*V1). Both interactions reuse the state 'an organization with branding and an owner exists' (an
@@ -1311,7 +1315,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       async () => {
         const verifier = new Verifier({
           providerBaseUrl: `http://127.0.0.1:${port}`,
-          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT, PLATFORM_ADMIN_ORG_PACT],
+          pactUrls: [ATS_WEB_ORG_PACT, SIGN_ORG_TOKEN_PACT, ATS_ORG_BRANDING_PACT, DOCUMENTS_ORG_BRANDING_PACT, AUTH_SERVICE_ORG_PACT, PLATFORM_ADMIN_ORG_PACT, COMMERCE_ORG_PACT],
           stateHandlers,
           requestFilter: requestFilter as never,
           logLevel: 'warn',

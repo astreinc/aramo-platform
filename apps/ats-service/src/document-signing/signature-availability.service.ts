@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { SignatureRoutingRepository, type SignatureProviderKey } from '@aramo/signature-routing';
-import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import {
   SIGN_PRODUCT_KEY,
   COMMERCE_PLAN_ACCESS,

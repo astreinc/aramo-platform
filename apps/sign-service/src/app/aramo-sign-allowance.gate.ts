@@ -1,7 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { EsignRepository } from '@aramo/sign';
-import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '@aramo/commerce-contracts';
 import {
   SIGN_PRODUCT_KEY,
   type AllowanceReadResult,

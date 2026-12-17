@@ -437,7 +437,6 @@ export {
 // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform), incl. the CCP role-change apply
 // and platform-owner bootstrap (PO ruling H2).
 export {
-  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
   ORG_TENANT_PROVISION_PATH,
   ORG_TENANT_DEACTIVATE_PATH,
   ORG_TENANT_LIFECYCLE_PATH,
@@ -455,7 +454,6 @@ export {
   ORG_TENANT_LIFECYCLE_TARGETS_V1,
   ORG_DOMAIN_CLAIM_STATES_V1,
   OrgPlatformCommandsHttpClient,
-  orgPlatformOwnerBootstrapRequestProblem,
   orgTenantProvisionRequestProblem,
   orgTenantDeactivateRequestProblem,
   orgTenantLifecycleRequestProblem,
@@ -464,7 +462,6 @@ export {
   orgUserCreateRequestProblem,
   orgInvitationRejectCrossTenantRequestProblem,
   orgDomainCommandRequestProblem,
-  isOrgPlatformOwnerBootstrapResultV1,
   isOrgTenantProvisionResultV1,
   isOrgTenantDeactivatedV1,
   isOrgTenantLifecycleResultV1,
@@ -475,8 +472,6 @@ export {
   type OrgPlatformCommands,
   type OrgPlatformCommandHandler,
   type OrgPlatformCommandsClientOptions,
-  type OrgPlatformOwnerBootstrapRequestV1,
-  type OrgPlatformOwnerBootstrapResultV1,
   type OrgTenantProvisionRequestV1,
   type OrgTenantProvisionResultV1,
   type OrgTenantDeactivateRequestV1,

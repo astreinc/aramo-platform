@@ -10,13 +10,13 @@ import {
   type CommercialCatalogApplicationRow,
   type CommercialChangeApplicationRow,
 } from '@aramo/commerce-contracts';
-import { CommercialApplyService } from '@aramo/subscription';
+import { type CcpApplyPort } from '@aramo/commerce-contracts';
 
 import type { CommercialCatalogApplicationDto, CommercialChangeApplicationDto } from './dto/commercial-change-application.dto.js';
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';
 import { requestDto, toAramoError } from './platform-commercial-change-request.controller.js';
 import { amountAccess, financeReader } from './finance-amount-access.js';
-import { CCP_APPLY, type CcpApplyPort } from './commerce-ccp.module.js';
+import { CCP_APPLY } from './commerce-ccp.module.js';
 
 // CCP-A6 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A6; Conversion Rule C-21…C-24)
 // — POST /platform/commercial/change-requests/{id}/apply: applies an APPROVED (or APPLY_FAILED,

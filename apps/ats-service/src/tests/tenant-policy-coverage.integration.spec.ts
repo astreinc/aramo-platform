@@ -7,7 +7,7 @@ import {
 } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   PolicyStore,
   PrismaService,
@@ -60,19 +60,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       db = new Client({ connectionString: dbUrl });
       await db.connect();
       for (const p of MIGRATIONS) await db.query(readFileSync(p, 'utf8'));
-      // Minimal entitlement.TenantEntitlement — the three columns the ATS-product
-      // predicate reads (tenant_id, capability, revoked_at), same approach as Tenant,
-      // plus granted_source (no default; CCP-R1 requires every INSERT to name it).
-      await db.query('CREATE SCHEMA IF NOT EXISTS "entitlement"');
-      await db.query(
-        'CREATE TABLE "entitlement"."TenantEntitlement" (tenant_id uuid NOT NULL, capability text NOT NULL, revoked_at timestamptz, granted_source text NOT NULL, PRIMARY KEY (tenant_id, capability))',
-      );
-      await db.query(
-        `INSERT INTO "entitlement"."TenantEntitlement" (tenant_id,capability,revoked_at,granted_source) VALUES
-           ($1,'ats',NULL,'PROVISIONING'),($2,'ats',NULL,'PROVISIONING'),($3,'ats',NULL,'PROVISIONING'),
-           ($4,'sign',NULL,'PROVISIONING'),($5,'ats',now(),'PROVISIONING'),($5,'sign',NULL,'PROVISIONING')`,
-        [COVERED, UNCOVERED, INACTIVE, SIGN_ONLY, ATS_REVOKED],
-      );
       prisma = new PrismaService(dbUrl);
       await prisma.$connect();
       await new PolicyStore(prisma).publish({
@@ -103,7 +90,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           return t === undefined ? null : { tenant_id, ...t };
         },
       } as unknown as OrgIdentityDirectory;
-      const repo = new TenantPolicyCoverageRepository(dbUrl, directory);
+      // COMMERCE-OWNER-1 S6 (R-13) — the ATS-entitled set is commerce's (a revoked 'ats' grant and a Sign-only
+      // tenant are not listed by commerce-service; no entitlement table in this database).
+      const planAccess = { listTenantIdsWithCapability: vi.fn(async () => [COVERED, UNCOVERED, INACTIVE]) };
+      const repo = new TenantPolicyCoverageRepository(dbUrl, directory, planAccess);
       try {
         const rows = await repo.findUncoveredTenants();
         const ids = rows.map((r) => r.tenant_id);
@@ -113,6 +103,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
         expect(ids).not.toContain(SIGN_ONLY); // no ATS product → not a gap
         expect(ids).not.toContain(ATS_REVOKED); // ATS revoked → not a gap
         expect(ids).toEqual([UNCOVERED]);
+        expect(planAccess.listTenantIdsWithCapability).toHaveBeenCalledWith('ats');
         // The flagged row carries its name for the loud log.
         expect(rows.find((r) => r.tenant_id === UNCOVERED)?.tenant_name).toBe(
           'Uncovered Co',

@@ -24,7 +24,6 @@ import {
   type CommercialCallContext,
   type CommercialClock,
   type CommercialChangeRequestRow,
-  PLAN_CREATE_KEY_LOCK_SQL,
   CommercialCatalogApplicationRow,
   COMMERCIAL_CATALOG_APPLY_FAULT_HOOK,
   CommercialCatalogApplyFaultHook,
@@ -35,6 +34,7 @@ import type { Prisma } from '../../../prisma/generated/client/client.js';
 import { enqueueBillingProductSync } from '../billing/sync/billing-sync-enqueue.js';
 import { PlanVersionRepository, currentPublishedVersion } from '../plan-version.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PLAN_CREATE_KEY_LOCK_SQL } from '../commerce-sql.js';
 
 import { applyDeadlineGate, assertRequesterStillAuthorized, auditApplyRefusal, recordApplyFailure } from './commercial-apply-records.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';

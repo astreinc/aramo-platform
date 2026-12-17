@@ -49,7 +49,8 @@ import {
 } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { ESIGN_SCOPE, EsignSenderConsumerGuard } from '@aramo/identity-contracts';
-import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry, BillingRegionService, BillingWebhookInboxService, ESIGN_ENVELOPE_ALLOWANCE, MeteredUsageService, SeatBillingService, SelfServiceBillingService, SubscriptionLifecycleService, StoreBillingService, StoreVerificationError } from '@aramo/subscription';
+import { BILLING_GATEWAY_REGISTRY, type BillingGatewayRegistry, BillingRegionService, BillingWebhookInboxService, MeteredUsageService, SeatBillingService, SelfServiceBillingService, SubscriptionLifecycleService, StoreBillingService, StoreVerificationError } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import { Inject } from '@nestjs/common';
 import type { Request } from 'express';
 

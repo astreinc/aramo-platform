@@ -13,7 +13,6 @@ import {
   SignPersonalRiskHttpClient,
 } from '@aramo/identity-contracts';
 import { MailerModule } from '@aramo/mailer';
-import { SubscriptionModule } from '@aramo/subscription';
 
 import { SignSignupController } from './sign-signup.controller.js';
 import { PersonalSignupController } from './personal-signup.controller.js';
@@ -75,10 +74,10 @@ export class OrgSignupSignInLinksModule {}
 
 // Aramo Sign launch — public self-service signup. Cognito-free owner provisioning
 // (Aramo-Sign-Signup-Federated-Owner / AUTH-SIGNIN-1): the identity store (IdentityCoreModule), the
-// entitlement store, the legal registry and billing regions (SubscriptionModule), and MailerModule for the
+// commercial reads through commerce-service (CommercePlanAccessModule), and MailerModule for the
 // verification and "organization ready" emails.
 @Module({
-  imports: [CommonModule, IdentityCoreModule, CommercePlanAccessModule, MailerModule, SubscriptionModule, OrgSignupSignInLinksModule],
+  imports: [CommonModule, IdentityCoreModule, CommercePlanAccessModule, MailerModule, OrgSignupSignInLinksModule],
   controllers: [SignSignupController, PersonalSignupController],
   // Sign Personal (Free) Launch v1.1 — the public Personal signup (dark unless SIGN_PERSONAL_SIGNUP_MODE).
   // M-A11 §2.2 — LegalTextSource serves the hash-pinned legal texts to the native terms screen.

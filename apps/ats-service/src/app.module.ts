@@ -65,7 +65,6 @@ import {
   ResumeExtractionDraftWorkerModule,
 } from '@aramo/talent-record';
 import { TaskModule } from '@aramo/task';
-import { SubscriptionModule } from '@aramo/subscription';
 import { TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
 import { ORG_TENANT_STATUS_READER, type OrgTenantStatusHttpClient } from '@aramo/template-fill';
 import { AramoS3DocumentStorageAdapter } from '@aramo/documents-runtime';

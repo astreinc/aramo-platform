@@ -192,9 +192,6 @@ export class CommercialChangeRequestCursorError extends Error {
   }
 }
 
-/** CCP PLAN_CREATE (PC-6) — the per-plan-key lock shared by create and apply (commercial-catalog-apply.service.ts). */
-export const PLAN_CREATE_KEY_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtextextended('ccp:plan_create:' || $1::text, 0))`;
-
 /** CCP-ACC-1 — how long a withdrawal waits on the apply's locks before refusing APPLY_IN_PROGRESS. */
 export const WITHDRAW_LOCK_TIMEOUT_MS = 3_000;
 

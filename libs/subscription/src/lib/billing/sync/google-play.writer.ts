@@ -1,6 +1,3 @@
-import { googleMoneyMinor, googleServiceAccountToken } from '../store/google-play.adapter.js';
-import type { GooglePlayConfig } from '../store/store-billing.config.js';
-
 import {
   BillingSyncError,
   httpSyncError,
@@ -12,7 +9,11 @@ import {
   type SyncFetch,
   dropRefusal,
   unconfirmedDrops,
-} from './billing-sync.port.js';
+} from '@aramo/commerce-contracts';
+
+import { googleMoneyMinor, googleServiceAccountToken } from '../store/google-play.adapter.js';
+import type { GooglePlayConfig } from '../store/store-billing.config.js';
+
 import { currencyExponent } from './money.js';
 
 // CCP Billing Products Directive v1.0 (LOCKED) §3.2-3, BP-8 — the Google Play writer (Android Publisher

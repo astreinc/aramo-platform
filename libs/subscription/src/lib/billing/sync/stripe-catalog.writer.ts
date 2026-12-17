@@ -1,5 +1,3 @@
-import { STRIPE_API_VERSION, stripeApiBase, stripeSecretKey } from '../stripe-billing.provider.js';
-
 import {
   BillingSyncError,
   httpSyncError,
@@ -10,7 +8,10 @@ import {
   type LiveProviderPrice,
   type PreviewProviderPrice,
   type SyncFetch,
-} from './billing-sync.port.js';
+} from '@aramo/commerce-contracts';
+
+import { STRIPE_API_VERSION, stripeApiBase, stripeSecretKey } from '../stripe-billing.provider.js';
+
 
 // CCP Billing Products Directive v1.0 (LOCKED) §3.2-1, BP-9 — the Stripe catalog writer. One Stripe
 // Product per plan (Aramo's own product id, so create-or-adopt is a GET), one Stripe Price per published

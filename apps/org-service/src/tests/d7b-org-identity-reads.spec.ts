@@ -166,7 +166,7 @@ describe('the read routes are signed with aramo-org-s2s-v2 for exactly their cal
     [ORG_VISIBILITY_PATH, ['ats']],
     [ORG_TEAMS_PATH, ['ats']],
     [ORG_ME_PATH, ['ats']],
-    [ORG_ACCOUNT_HOLDERS_PATH, ['platform']],
+    [ORG_ACCOUNT_HOLDERS_PATH, ['commerce']],
     [ORG_TENANT_STATUS_PATH, ['documents', 'ats']],
   ];
 

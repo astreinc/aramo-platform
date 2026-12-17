@@ -26,8 +26,9 @@ import {
   extractEmailDomain,
   normalizeEmail,
 } from '@aramo/identity-contracts';
-import { CommercialOperatorRepository } from '@aramo/subscription';
+import { type CcpOperatorsPort } from '@aramo/commerce-contracts';
 
+import { CCP_OPERATORS } from './commerce-ccp.module.js';
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';
 
@@ -138,10 +139,11 @@ export class PlatformInvitationService {
     // D-7(b) (LOCKED) R-3 — the operator-console org reads (signed as `platform`).
     @Inject(ORG_PLATFORM_CONSOLE) private readonly console: OrgPlatformConsole,
     // CCP-A9 — the live inviter roster read and the D9 attestation store. PlatformModule
-    // always provides it (SubscriptionModule). Optional only so slim test modules that never
+    // always provides it (CommerceCcpModule). Optional only so slim test modules that never
     // mint a commercial role keep compiling; without it a commercial-role invite is refused
     // (fail closed), never minted unattested.
-    @Optional() private readonly operators?: CommercialOperatorRepository,
+    // COMMERCE-OWNER-1 S6 (R-13) — the D9 operator facts are commerce's (governance.operators, signed, fail closed).
+    @Optional() @Inject(CCP_OPERATORS) private readonly operators?: CcpOperatorsPort,
   ) {}
 
   async provisionTenantAndInviteOwner(args: {

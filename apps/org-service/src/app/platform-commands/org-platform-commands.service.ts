@@ -10,8 +10,6 @@ import type {
   OrgOwnerInviteRecordedRequestV1,
   OrgOwnerInviteRecordedV1,
   OrgPlatformCommandHandler,
-  OrgPlatformOwnerBootstrapRequestV1,
-  OrgPlatformOwnerBootstrapResultV1,
   OrgTenantDeactivatedV1,
   OrgTenantDeactivateRequestV1,
   OrgTenantLifecycleRequestV1,
@@ -23,8 +21,6 @@ import type {
   OrgUserCreatedV1,
   OrgUserCreateRequestV1,
 } from '@aramo/org-connections';
-import { SubscriptionPrismaService, runPlatformOwnerBootstrap } from '@aramo/subscription';
-import { COMMERCIAL_ORG_DIRECTORY, PlatformOwnerBootstrapRefusedError, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — org-service's handler of the
 // commands platform-admin (caller `platform`) changes organization data through. Each command runs the
@@ -33,7 +29,8 @@ import { COMMERCIAL_ORG_DIRECTORY, PlatformOwnerBootstrapRefusedError, type Comm
 //
 //   (commercial role change  retired — COMMERCE-OWNER-1 (LOCKED bddec0fe) S4d, D-3: commerce-service commits the
 //                            governed ROLE_GRANT / ROLE_REVOKE and calls roles/replace, governed platform mode.)
-//   platform-owner bootstrap the one-time D7 command (runPlatformOwnerBootstrap), same single transaction.
+//   (platform-owner bootstrap retired — COMMERCE-OWNER-1 (LOCKED bddec0fe) S6 (R-13): org-service holds no commerce
+//                            schema grant; the one-time D7 bootstrap already ran in production.)
 //   the organization commands the identity owner's handler (libs/identity OrgPlatformIdentityCommandsService —
 //                            also the in-process binding of platform-admin's gated specs), with org-service's
 //                            seat-limit port for users/create.
@@ -42,29 +39,10 @@ import { COMMERCIAL_ORG_DIRECTORY, PlatformOwnerBootstrapRefusedError, type Comm
 export class OrgPlatformCommandsService implements OrgPlatformCommandHandler {
   constructor(
     private readonly identityCommands: OrgPlatformIdentityCommandsService,
-    private readonly subscriptionPrisma: SubscriptionPrismaService,
     @Optional() @Inject(SEAT_LIMIT_PORT) private readonly seatLimit?: SeatLimitPort,
     // D-7(b) S4b part 2 — the new user's Cognito link is auth-service's (caller org).
     @Optional() @Inject(PLATFORM_USER_SIGN_IN_LINKS) private readonly signInLinks?: PlatformUserSignInLinks,
-    // D-7(b) R-6 — the bootstrap's identity side: org-service's in-process platform-role port (OrgCommercialDirectoryModule).
-    @Optional() @Inject(COMMERCIAL_ORG_DIRECTORY) private readonly org?: CommercialOrgDirectory,
   ) {}
-
-  // ── CCP (PO ruling H2): the one-time platform-owner bootstrap ──
-
-  async bootstrapPlatformOwner(req: OrgPlatformOwnerBootstrapRequestV1): Promise<OrgPlatformOwnerBootstrapResultV1> {
-    try {
-      return await runPlatformOwnerBootstrap(this.subscriptionPrisma, this.org?.platformRoles, {
-        po_authorization_ref: req.po_authorization_ref,
-        human_ref_hash: req.human_ref_hash,
-        executed_by: req.executed_by,
-        correlation_id: req.correlation_id,
-      });
-    } catch (err) {
-      if (err instanceof PlatformOwnerBootstrapRefusedError) return { outcome: 'REFUSED', refusal: err.refusal, detail: err.detail };
-      throw err;
-    }
-  }
 
   // ── the organization commands: the identity owner's handler (libs/identity), unchanged rules ──
 

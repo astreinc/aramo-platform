@@ -50,7 +50,13 @@ export const COMMERCE_CCP_FAMILIES = {
   contracts: { contracts: ['get', 'list'] },
   conversions: { conversions: ['apply', 'view'] },
   finance: { reports: ['outstandingPayments', 'reconciliationReport', 'renewals'] },
-  governance: { policies: ['createDraft', 'list', 'updateDraft'], roster: ['read'], exporter: ['export'] },
+  governance: {
+    policies: ['createDraft', 'list', 'updateDraft'],
+    roster: ['read'],
+    exporter: ['export'],
+    // S6 (R-13) — the commercial invitation's D9 operator facts (platform-admin no longer reads the store).
+    operators: ['isHumanRefActive', 'readOperatorNow', 'recordAttestation'],
+  },
   observability: { alerts: ['approvalMetrics', 'billingMetrics', 'list'] },
   'refund-report': { refunds: ['list'] },
   revenue: { revenue: ['revenue'] },

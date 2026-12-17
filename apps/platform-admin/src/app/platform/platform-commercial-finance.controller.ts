@@ -3,6 +3,7 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { FINANCE_AMOUNT_WITHHELD, type HeldActivation, type OutstandingItem, type PriceFigure, type ReconciledSubscription, type RenewalItem } from '@aramo/commerce-contracts';
+import { type CcpFinancePort } from '@aramo/commerce-contracts';
 
 import {
   FinanceRenewalsQueryDto,
@@ -17,7 +18,7 @@ import {
   type RenewalsResponseDto,
 } from './dto/commercial-finance.dto.js';
 import { amountAccess } from './finance-amount-access.js';
-import { CCP_FINANCE, type CcpFinancePort } from './commerce-ccp.module.js';
+import { CCP_FINANCE } from './commerce-ccp.module.js';
 
 // CCP-C6 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C6; Conversion Rule C-8;
 // PLATFORM-UX-1 Amendment A1-4a / ruling A0-C6) — the dedicated Finance READ routes: the renewals

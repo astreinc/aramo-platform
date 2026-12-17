@@ -8,7 +8,6 @@ import {
   CommercialApplyRefusedError,
   CommercialChangeRequestError,
   WITHDRAW_LOCK_TIMEOUT_MS,
-  POLICY_LOCK_SQL,
   commercialPolicyChecksum,
 } from '@aramo/commerce-contracts';
 
@@ -18,6 +17,7 @@ import { CommercialOperatorRepository } from '../lib/commercial/commercial-opera
 import { CommercialPolicyGovernanceService } from '../lib/commercial/commercial-policy-governance.service.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
+import { POLICY_LOCK_SQL } from '../lib/commerce-sql.js';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { POLICY_V1, addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';

@@ -3,7 +3,7 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { ORG_PLATFORM_CONSOLE, type OrgPlatformConsole } from '@aramo/org-connections';
-import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import {
   SIGN_PRODUCT_KEY,
   COMMERCE_PLAN_ACCESS,

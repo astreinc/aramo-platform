@@ -3,10 +3,11 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { type ContractPaymentsView } from '@aramo/commerce-contracts';
+import { type CcpContractPaymentsPort } from '@aramo/commerce-contracts';
 
 import type { ContractPaymentRecordDto, ContractPaymentsResponseDto } from './dto/commercial-contract-payments.dto.js';
 import { amountAccess } from './finance-amount-access.js';
-import { CCP_CONTRACT_PAYMENTS, type CcpContractPaymentsPort } from './commerce-ccp.module.js';
+import { CCP_CONTRACT_PAYMENTS } from './commerce-ccp.module.js';
 
 // CCP-C8-PR (Aramo-CCP-Program-Build-Directive-Amendment-A2-Payment-Record-v1_0-LOCKED PR-10, PR-11) —
 // READ-ONLY: a contract's obligations with their derived payment status (calendar dates in the contract

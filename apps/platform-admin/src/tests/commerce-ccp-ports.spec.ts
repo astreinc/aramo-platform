@@ -52,10 +52,10 @@ const CONTROLLERS = [
 ];
 
 describe('the CCP console ports', () => {
-  it('bind every family port exactly once (26 ports over 19 families)', () => {
-    expect(CCP_PORT_BINDINGS).toHaveLength(26);
+  it('bind every family port exactly once (27 ports over 19 families)', () => {
+    expect(CCP_PORT_BINDINGS).toHaveLength(27);
     const bound = CCP_PORT_BINDINGS.map(([, f, p]) => `${f}:${p}`);
-    expect(new Set(bound).size).toBe(26);
+    expect(new Set(bound).size).toBe(27);
     const expected = COMMERCE_CCP_FAMILY_KEYS.flatMap((f) => Object.keys(COMMERCE_CCP_FAMILIES[f]).map((p) => `${f}:${p}`));
     expect(bound.sort()).toEqual(expected.sort());
   });

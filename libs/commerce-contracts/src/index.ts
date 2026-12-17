@@ -352,3 +352,6 @@ export * from './lib/commerce-model/usage/usage-provider-report.service.contract
 export * from './lib/commerce-model/usage/usage-reconciliation.js';
 export * from './lib/commerce-model/usage/usage-recorder.port.js';
 export * from './lib/commerce-model/usage/usage-rollup.service.contract.js';
+export * from './lib/commerce-model/billing/sync/billing-sync.port.js';
+export * from './lib/console/ccp-ports.js';
+export * from './lib/commerce-model/allowance-keys.js';

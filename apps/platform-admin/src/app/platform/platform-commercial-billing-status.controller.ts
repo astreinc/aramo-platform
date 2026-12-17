@@ -16,6 +16,7 @@ import {
   type RefundablePayments,
   SIGN_PRODUCT_KEY,
 } from '@aramo/commerce-contracts';
+import { type CcpBillingProductsReportPort, type CcpBillingStatusPort, type CcpRefundablePort, type CcpStorePricesPort } from '@aramo/commerce-contracts';
 
 import {
   BillingPortalConfigurationQueryDto,
@@ -27,7 +28,7 @@ import {
   type TenantBillingStatusResponseDto,
 } from './dto/commercial-billing-status.dto.js';
 import { amountAccess } from './finance-amount-access.js';
-import { CCP_BILLING_PRODUCTS_REPORT, CCP_BILLING_STATUS, CCP_REFUNDABLE, CCP_STORE_PRICES, type CcpBillingProductsReportPort, type CcpBillingStatusPort, type CcpRefundablePort, type CcpStorePricesPort } from './commerce-ccp.module.js';
+import { CCP_BILLING_PRODUCTS_REPORT, CCP_BILLING_STATUS, CCP_REFUNDABLE, CCP_STORE_PRICES } from './commerce-ccp.module.js';
 
 // CCP-C3 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C3; Charter §3 "mirror status
 // only"; Charter §4 L5) — READ-THROUGH invoice and payment status, and the billing-portal

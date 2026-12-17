@@ -4,12 +4,13 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { type FinanceReader, type SupportExtensionOutcome, type SupportExtensionRow } from '@aramo/commerce-contracts';
+import { type CcpSupportExtensionPort } from '@aramo/commerce-contracts';
 
 import { RequestSupportExtensionDto, ListSupportExtensionsQueryDto, type SupportExtensionDto, type SupportExtensionListDto, type SupportExtensionOutcomeDto } from './dto/support-extension.dto.js';
 import { applicationDto, applyHttpError } from './platform-commercial-apply.controller.js';
 import { requestDto } from './platform-commercial-change-request.controller.js';
 import { financeReader } from './finance-amount-access.js';
-import { CCP_SUPPORT_EXTENSION, type CcpSupportExtensionPort } from './commerce-ccp.module.js';
+import { CCP_SUPPORT_EXTENSION } from './commerce-ccp.module.js';
 
 // CCP-A8 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.1 row A8; DDR v1.2 §3.2(5); Q7) — the
 // support exception overlay. Platform consumer only (the DDR §13.1 tripwire).

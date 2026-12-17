@@ -1,7 +1,6 @@
 
 import {
   CommercialApplyRefusedError,
-  POLICY_LOCK_SQL,
   COMMERCIAL_ACTIONS,
   type CommercialActionType,
   type CommercialActor,
@@ -15,6 +14,7 @@ import {
 
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { takeBillingLock } from '../billing/governed-subscription.js';
+import { POLICY_LOCK_SQL } from '../commerce-sql.js';
 
 import type { CommercialOperatorRepository } from './commercial-operator.repository.js';
 import type { CommercialAuditRepository } from './commercial-audit.repository.js';

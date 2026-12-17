@@ -11,7 +11,7 @@ import {
   type CommerceCcpFamily,
   CCP_WIRE_ERRORS,
 } from '@aramo/commerce-contracts';
-import { BillingCommandService, BillingFinanceReportService, BillingProductsService, BillingRevenueReportService, BillingStatusReadService, BillingWebhookInboxService, CommercialAlertService, CommercialApplyService, CommercialAuditExportService, CommercialAuditRepository, CommercialBillingAdjustmentService, CommercialBillingRegionReadService, CommercialCatalogService, CommercialChangeRequestService, CommercialConversionService, CommercialOperatorRosterService, CommercialPolicyGovernanceService, CommercialRefundReportService, CommercialSubscriptionReadService, ContractPaymentReadService, ContractRepository, RefundablePaymentsService, StoreBillingService, SupportExtensionService, UsageRollupService } from '@aramo/subscription';
+import { BillingCommandService, BillingFinanceReportService, BillingProductsService, BillingRevenueReportService, BillingStatusReadService, BillingWebhookInboxService, CommercialAlertService, CommercialApplyService, CommercialAuditExportService, CommercialAuditRepository, CommercialBillingAdjustmentService, CommercialBillingRegionReadService, CommercialCatalogService, CommercialChangeRequestService, CommercialConversionService, CommercialOperatorRepository, CommercialOperatorRosterService, CommercialPolicyGovernanceService, CommercialRefundReportService, CommercialSubscriptionReadService, ContractPaymentReadService, ContractRepository, RefundablePaymentsService, StoreBillingService, SupportExtensionService, UsageRollupService } from '@aramo/subscription';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S4c / R-7, PO ruling RQ-2 — the server side of the platform console contracts.
 // One call = one op of one family: the body digest is checked (body_sha256 over the encoded body), the op must be on
@@ -53,6 +53,17 @@ const DATE: Check = (v) => v instanceof Date && !Number.isNaN(v.getTime());
 const PRODUCT: Check = (v) => typeof v === 'string' && (BILLABLE_PRODUCT_KEYS as readonly string[]).includes(v);
 /** A product key the service itself refuses typed (ProductContextError): any string, or absent. */
 const PRODUCT_RAW: Check = (v) => v === undefined || v === null || str(64)(v);
+/** A D9 attestation recorded by an invitation: the new user, the human reference, PLATFORM_OWNER, the inviter, when. */
+const ATTESTATION: Check = (v) =>
+  isObj(v) &&
+  exactKeys(v, ['user_id', 'human_ref_hash', 'method', 'attested_by', 'attested_at', 'correlation_id']) &&
+  str(128)(v['user_id']) &&
+  typeof v['human_ref_hash'] === 'string' &&
+  /^[0-9a-f]{64}$/.test(v['human_ref_hash']) &&
+  v['method'] === 'PLATFORM_OWNER' &&
+  str(128)(v['attested_by']) &&
+  DATE(v['attested_at']) &&
+  str(256)(v['correlation_id']);
 const ARRAY: Check = (v) => Array.isArray(v) && v.length <= 64;
 const SCREENSHOT: Check = (v) =>
   isObj(v) &&
@@ -116,6 +127,10 @@ const OPS: Readonly<Record<CommerceCcpFamily, Readonly<Record<string, readonly C
     'policies.updateDraft': [ACTOR, ID, OBJ, CTX],
     'roster.read': [ID],
     'exporter.export': [ACTOR, OBJ, CTX, opt(DATE)],
+    // S6 (R-13) — platform-admin's commercial invitation (D9): the inviter's live facts, the human reference, the attestation.
+    'operators.isHumanRefActive': [str(64)],
+    'operators.readOperatorNow': [ID, ID],
+    'operators.recordAttestation': [ATTESTATION],
   },
   observability: {
     'alerts.approvalMetrics': [DATE],
@@ -161,6 +176,7 @@ export class CcpDispatcher {
     reports: BillingFinanceReportService,
     policies: CommercialPolicyGovernanceService,
     roster: CommercialOperatorRosterService,
+    operators: CommercialOperatorRepository,
     exporter: CommercialAuditExportService,
     alerts: CommercialAlertService,
     refunds: CommercialRefundReportService,
@@ -182,7 +198,7 @@ export class CcpDispatcher {
       contracts: { contracts },
       conversions: { conversions },
       finance: { reports },
-      governance: { policies, roster, exporter },
+      governance: { policies, roster, exporter, operators },
       observability: { alerts },
       'refund-report': { refunds },
       revenue: { revenue },

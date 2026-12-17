@@ -3,6 +3,7 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { BillingAdjustmentRefusedError, CommercialChangeRequestError, explanationOf, type BillingAdjustmentView, type CommercialChangeRequestRow, type FinanceReader } from '@aramo/commerce-contracts';
+import { type CcpBillingAdjustmentsPort } from '@aramo/commerce-contracts';
 
 import type { BillingAdjustmentDto } from './dto/commercial-billing-adjustment.dto.js';
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';
@@ -10,7 +11,7 @@ import { applyHttpError } from './platform-commercial-apply.controller.js';
 import { billingCommandDto } from './platform-commercial-billing.controller.js';
 import { requestDto } from './platform-commercial-change-request.controller.js';
 import { amountAccess, financeReader, withholdErrorProviderText } from './finance-amount-access.js';
-import { CCP_BILLING_ADJUSTMENTS, type CcpBillingAdjustmentsPort } from './commerce-ccp.module.js';
+import { CCP_BILLING_ADJUSTMENTS } from './commerce-ccp.module.js';
 
 // CCP-C4 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C4, §10; Conversion Rule C-22, C-23)
 // — credits, discounts and refunds as change requests executed in Stripe by C1 durable command.

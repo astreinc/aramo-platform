@@ -69,7 +69,6 @@ import {
   type OrgUserDisplayNameReader,
 } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
-import { SubscriptionModule } from '@aramo/subscription';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 // D-7(b) (LOCKED) R-7 — sign-service imports nothing of @aramo/identity: the identity schema is org-service's. The
@@ -277,10 +276,6 @@ export const SIGN_USAGE_OUTBOX_RELAY = Symbol.for('aramo.sign.UsageOutboxRelay')
     CommerceSubscriptionsModule,
     // M-A7 §3 — the public privacy request emails its one-time ownership link.
     MailerModule,
-    // COMMERCE-OWNER-1 (LOCKED) S4a — the billing flows (checkout, store, webhooks, workers) and the billing ports
-    // they read (plan eligibility, organization billing profile, billing country, tenant membership) moved to
-    // commerce-service (R-6). The bare module stays until S6 unwires it (DV-S1-1).
-    SubscriptionModule.forRoot({ imports: [CommercePlanAccessModule] }),
     // PX-V1 §8 (D-2) — the authenticated sender zone (v1/sign/sender/*). The
     // shared JwtAuthGuard resolves effective scopes SERVER-SIDE through org-service's
     // authorization endpoint (D-7(b) R-1; the entitlement read runs there too);
@@ -307,9 +302,8 @@ export const SIGN_USAGE_OUTBOX_RELAY = Symbol.for('aramo.sign.UsageOutboxRelay')
         }),
     ),
     EsignModule.forRoot({
-      // SubscriptionModule: A1 storage measurement of signed copies / certificates.
       // Documents Amendment A3-3 — no platform object storage: every envelope file is in the Sign bucket.
-      imports: [MailerModule, SubscriptionModule],
+      imports: [MailerModule],
       // PX-V1 F3 — EsignSignerController (declared at AppModule level) injects the
       // source resolver; export the token so Nest can resolve it at app boot.
       // SIGNING_NOTIFICATION_PORT must cross the boundary too: NativeAramoSignatureProvider

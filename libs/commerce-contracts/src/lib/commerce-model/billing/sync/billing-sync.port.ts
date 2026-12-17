@@ -3,11 +3,9 @@
 // create-or-adopt, then name / description, prices and countries. Idempotent: running it twice with the
 // same target changes nothing the second time. Never logs a credential.
 
-import {
-  type BillingTerm,
-  type BillingInterval,
-  type BillingProvider,
-} from '@aramo/commerce-contracts';
+import { type BillingTerm } from '../../../subscription/subscription-views.js';
+
+import { type BillingInterval, type BillingProvider } from './billing-product.js';
 
 /** One price of the target: the US list price (country US) or a regional price (BP-5: exact amounts). */
 export interface BillingTargetPrice {

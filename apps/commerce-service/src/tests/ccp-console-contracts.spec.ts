@@ -13,7 +13,7 @@ import {
   CCP_WIRE_ERRORS,
   CommercialChangeRequestError,
 } from '@aramo/commerce-contracts';
-import { BillingCommandService, BillingFinanceReportService, BillingProductsService, BillingRevenueReportService, BillingStatusReadService, BillingWebhookInboxService, CommercialAlertService, CommercialApplyService, CommercialAuditExportService, CommercialAuditRepository, CommercialBillingAdjustmentService, CommercialBillingRegionReadService, CommercialCatalogService, CommercialChangeRequestService, CommercialConversionService, CommercialOperatorRosterService, CommercialPolicyGovernanceService, CommercialRefundReportService, CommercialSubscriptionReadService, ContractPaymentReadService, ContractRepository, RefundablePaymentsService, StoreBillingService, SupportExtensionService, UsageRollupService } from '@aramo/subscription';
+import { BillingCommandService, BillingFinanceReportService, BillingProductsService, BillingRevenueReportService, BillingStatusReadService, BillingWebhookInboxService, CommercialAlertService, CommercialApplyService, CommercialAuditExportService, CommercialAuditRepository, CommercialBillingAdjustmentService, CommercialBillingRegionReadService, CommercialCatalogService, CommercialChangeRequestService, CommercialConversionService, CommercialOperatorRepository, CommercialOperatorRosterService, CommercialPolicyGovernanceService, CommercialRefundReportService, CommercialSubscriptionReadService, ContractPaymentReadService, ContractRepository, RefundablePaymentsService, StoreBillingService, SupportExtensionService, UsageRollupService } from '@aramo/subscription';
 
 import { CCP_SERVER_OPS, CcpDispatcher } from '../app/ccp/ccp-dispatcher.js';
 import { CcpInternalController } from '../app/ccp/ccp-internal.controller.js';
@@ -44,6 +44,7 @@ const CLASSES: ReadonlyArray<readonly [CommerceCcpFamily, string, Ctor]> = [
   ['finance', 'reports', BillingFinanceReportService],
   ['governance', 'policies', CommercialPolicyGovernanceService],
   ['governance', 'roster', CommercialOperatorRosterService],
+  ['governance', 'operators', CommercialOperatorRepository],
   ['governance', 'exporter', CommercialAuditExportService],
   ['observability', 'alerts', CommercialAlertService],
   ['refund-report', 'refunds', CommercialRefundReportService],
@@ -80,18 +81,18 @@ const call = (d: CcpDispatcher, family: CommerceCcpFamily, op: string, args: unk
 };
 
 describe('the op table', () => {
-  it('covers exactly the shared allow-list of every family (19 families, 54 ops)', () => {
+  it('covers exactly the shared allow-list of every family (19 families, 57 ops)', () => {
     expect(Object.keys(CCP_SERVER_OPS).sort()).toEqual([...COMMERCE_CCP_FAMILY_KEYS].sort());
     let n = 0;
     for (const f of COMMERCE_CCP_FAMILY_KEYS) {
       expect([...CCP_SERVER_OPS[f]].sort(), f).toEqual(commerceCcpOps(f).sort());
       n += CCP_SERVER_OPS[f].length;
     }
-    expect(n).toBe(54);
+    expect(n).toBe(57);
   });
 
-  it('every op names a real method of its libs/subscription service (25 services, every family port bound)', () => {
-    expect(new Set(CLASSES.map(([, , c]) => c)).size).toBe(25);
+  it('every op names a real method of its libs/subscription service (26 services, every family port bound)', () => {
+    expect(new Set(CLASSES.map(([, , c]) => c)).size).toBe(26);
     for (const f of COMMERCE_CCP_FAMILY_KEYS) {
       for (const port of Object.keys(COMMERCE_CCP_FAMILIES[f])) {
         const bound = CLASSES.find(([ff, p]) => ff === f && p === port);

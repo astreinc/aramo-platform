@@ -44,7 +44,7 @@ import { OrgS2sRequestGuard } from '../microsoft/org-service-request.guard.js';
 //   GET  /internal/org/visibility           caller ats
 //   GET  /internal/org/teams                caller ats
 //   GET  /internal/org/me                   caller ats
-//   GET  /internal/org/account-holders      caller platform
+//   GET  /internal/org/account-holders      caller commerce (COMMERCE-OWNER-1 S6: the legal-change-notice CLI moved)
 // A missing or malformed parameter is 400 VALIDATION_ERROR; nothing on record is 404 NOT_FOUND.
 
 const SLUG_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;

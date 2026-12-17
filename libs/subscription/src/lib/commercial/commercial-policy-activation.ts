@@ -4,12 +4,12 @@ import {
   commercialPolicyChecksum,
   parseCommercialPolicyContent,
   PolicyActivationRefusedError,
-  POLICY_LOCK_SQL,
   PolicyActivationSnapshot,
   PolicyActivationResult,
 } from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { POLICY_LOCK_SQL } from '../commerce-sql.js';
 
 // CCP-B5 (TD-A9-16; Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B5) — the policy
 // write of an APPROVED POLICY_ACTIVATE, run INSIDE the caller's apply transaction after the

@@ -2,8 +2,8 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Param, Pa
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialCatalogService } from '@aramo/subscription';
 import { BillingProductsError, CommercialCatalogError, CommercialPolicyUnavailableError, type CatalogDraftEdits, type CatalogVersionSummary, type CommercialActor, type CommercialCallContext } from '@aramo/commerce-contracts';
+import { type CcpBillingProductsPort, type CcpCatalogPort } from '@aramo/commerce-contracts';
 
 import {
   BillingPreviewDto,
@@ -19,7 +19,7 @@ import {
   UpdateCatalogDraftDto,
   UploadReviewScreenshotDto,
 } from './dto/commercial-catalog.dto.js';
-import { CCP_BILLING_PRODUCTS, CCP_CATALOG, type CcpBillingProductsPort, type CcpCatalogPort } from './commerce-ccp.module.js';
+import { CCP_BILLING_PRODUCTS, CCP_CATALOG } from './commerce-ccp.module.js';
 
 /** A path id with the uuid shape (see UUID_SHAPE: the A5 v1 version ids are md5-derived). */
 class UuidShapePipe implements PipeTransform<string, string> {

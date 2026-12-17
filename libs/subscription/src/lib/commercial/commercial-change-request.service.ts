@@ -40,7 +40,6 @@ import {
   canonicalJson,
   D9_STATEMENT_VERSION,
   type LiveOperator,
-  POLICY_LOCK_SQL,
   refundPolicyRefBindingError,
   RefundRemainderRefusedError,
   refundBindingOf,
@@ -73,7 +72,6 @@ import {
   ChangeRequestView,
   ListChangeRequestsQuery,
   CommercialChangeRequestCursorError,
-  PLAN_CREATE_KEY_LOCK_SQL,
   WITHDRAW_LOCK_TIMEOUT_MS,
   applyActionable,
 } from '@aramo/commerce-contracts';
@@ -81,6 +79,7 @@ import {
 import { takeBillingLock } from '../billing/governed-subscription.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BillingProductsService } from '../billing/sync/billing-products.service.js';
+import { PLAN_CREATE_KEY_LOCK_SQL, POLICY_LOCK_SQL } from '../commerce-sql.js';
 
 import { effectivePlatformOwners, readPlatformSubject } from './commercial-role-change.js';
 import { initialReceiptFor, resolvePaymentRecordInTx } from './commercial-payment-record.js';

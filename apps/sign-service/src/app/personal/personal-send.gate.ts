@@ -10,7 +10,7 @@ import {
 } from '@aramo/identity-contracts';
 import { EsignSenderRepository, PersonalRiskService } from '@aramo/sign';
 import { YOUNG_ACCOUNT_LIMIT_COPY } from '@aramo/sign-client';
-import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import {
   SIGN_PRODUCT_KEY,
   type PersonalSignupMode,

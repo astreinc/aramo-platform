@@ -9,7 +9,6 @@ import {
   ORG_PLATFORM_COMMANDS,
   ORG_PLATFORM_CONSOLE,
   ORG_PRIVACY_REQUESTS,
-  type OrgPlatformCommands,
 } from '@aramo/org-connections';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-8 / S7 — the ONE platform-admin test binding of
@@ -39,14 +38,12 @@ export interface PlatformOrgFakeOptions {
   authorization?: boolean;
   /** The privacy store the `platform` privacy facade reads and writes (one per fake). */
   privacy?: FakePrivacyStore;
-  /** The CCP command org-service runs for platform-admin (the owner bootstrap). */
-  commercial?: Partial<Pick<OrgPlatformCommands, 'bootstrapPlatformOwner'>>;
 }
 
 function bindings(org: InMemoryOrgService, opts: PlatformOrgFakeOptions): Array<{ provide: string | symbol; useValue: unknown }> {
   const out: Array<{ provide: string | symbol; useValue: unknown }> = [
     { provide: ORG_PLATFORM_CONSOLE, useValue: fakeOrgPlatformConsole(org) },
-    { provide: ORG_PLATFORM_COMMANDS, useValue: fakeOrgPlatformCommands(org, opts.commercial ?? {}) },
+    { provide: ORG_PLATFORM_COMMANDS, useValue: fakeOrgPlatformCommands(org) },
     { provide: ORG_IDENTITY_COMMANDS, useValue: org.commands('platform') },
     { provide: ORG_PRIVACY_REQUESTS, useValue: fakeOrgPrivacyRequests(org, 'platform', opts.privacy ?? new FakePrivacyStore()) },
     { provide: ORG_IDENTITY_DIRECTORY, useValue: org.directory },

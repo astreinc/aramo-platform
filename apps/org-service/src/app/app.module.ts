@@ -11,7 +11,6 @@ import {
   TenantRepository,
 } from '@aramo/identity';
 import { TENANT_LIFECYCLE_READER, TenantWriteFreezeInterceptor } from '@aramo/identity-contracts';
-import { SubscriptionModule } from '@aramo/subscription';
 
 import { OrgEffectiveAuthorizationModule } from './authorization/org-effective-authorization.module.js';
 import { OrgTenantBrandingModule } from './branding/org-tenant-branding.module.js';
@@ -21,7 +20,6 @@ import { OrgSignInModule } from './sign-in/org-sign-in.module.js';
 import { OrgPrivacyModule } from './privacy/org-privacy.module.js';
 import { OrgSignRetentionReadsModule } from './sign-retention/org-sign-retention-reads.module.js';
 import { OrgPlatformCommandsModule } from './platform-commands/org-platform-commands.module.js';
-import { OrgCommercialDirectoryModule } from './commercial-directory/org-commercial-directory.module.js';
 import { OrgPlatformConsoleModule } from './platform-console/org-platform-console.module.js';
 import { OrgMicrosoftModule } from './microsoft/microsoft.module.js';
 import { SignupModule } from './signup/signup.module.js';
@@ -62,7 +60,6 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
       cognitoAdapter: TenantCognitoAdapter,
       auditFinancialsGate: AtsAuditFinancialsGateClient,
       seatLimit: SignSeatLimitAdapter,
-      imports: [SubscriptionModule],
     }),
     // Phase 3b (R-1 … R-5) — the organization Microsoft 365 connection.
     OrgMicrosoftModule,
@@ -84,12 +81,9 @@ import { SignSeatLimitAdapter } from './organization/sign-seat-limit.adapter.js'
     OrgPrivacyModule,
     // D-7(b) (LOCKED) R-6 — Sign's batch-job reads (legal holds, user lifecycle; caller sign).
     OrgSignRetentionReadsModule,
-    // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform), the CCP role-change
-    // apply and platform-owner bootstrap (PO ruling H2), and the domain-claim expiry sweep.
+    // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (caller platform) and the domain-claim
+    // expiry sweep (the CCP role-change apply and platform-owner bootstrap retired: COMMERCE-OWNER-1 S4d / S6).
     OrgPlatformCommandsModule,
-    // D-7(b) (LOCKED) R-6 — the commercial organization directory the in-process CCP work reads (@Global; the
-    // roster inside the subscription transaction, FOR SHARE when locked).
-    OrgCommercialDirectoryModule,
     // D-7(b) (LOCKED) R-3 + R-4 + D-7 (a) — the operator console's reads (/internal/org/platform/*, caller platform).
     OrgPlatformConsoleModule,
     // D-7(b) (LOCKED) D-5 (a) — the Sign signup flow (Business and Personal, public /v1/signup/sign/*) and the

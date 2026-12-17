@@ -12,7 +12,6 @@ import {
   type CommercialClock,
   CommercialChangeRequestError,
   type CommercialChangeRequestRow,
-  POLICY_LOCK_SQL,
   PolicyActivationRefusedError,
   CommercialPolicyApplyResult,
   COMMERCIAL_POLICY_APPLY_FAULT_HOOK,
@@ -21,6 +20,7 @@ import {
 } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { POLICY_LOCK_SQL } from '../commerce-sql.js';
 
 import { applyDeadlineGate, auditApplyRefusal, recordApplyFailure, recordApplyFailureInTx } from './commercial-apply-records.js';
 import { CommercialAuditRepository } from './commercial-audit.repository.js';

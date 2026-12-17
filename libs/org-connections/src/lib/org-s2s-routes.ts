@@ -61,7 +61,6 @@ import {
   ORG_PRIVACY_TRANSITION_PATH,
 } from './privacy-requests-contract.js';
 import {
-  ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH,
   ORG_DOMAIN_CLAIM_PROMOTE_PATH,
   ORG_DOMAIN_CLAIM_RELEASE_PATH,
   ORG_DOMAIN_EXCEPTION_GRANT_PATH,
@@ -149,9 +148,8 @@ import { ORG_USERS_VERIFIED_BY_EMAIL_PATH } from './verified-email-contract.js';
 //                         ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce)
 //   (retired)             tenants/capabilities — COMMERCE-OWNER-1 F-7 moved the Sign API / MCP token plan check
 //                         to commerce-service (GET /internal/commerce/tenants/capabilities)
-//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception): the platform-owner
-//                         bootstrap (PO ruling H2; the bootstrap CLI signs as platform; the commercial role-change
-//                         apply route is retired — COMMERCE-OWNER-1 S4d, D-3),
+//   D-7(b) S3b commands   platform (the operator console; D-7 (a), no operator exception) — the platform-owner
+//                         bootstrap (COMMERCE-OWNER-1 S6) and the commercial role-change apply (S4d, D-3) are retired:
 //                         tenant provision / deactivate / lifecycle / subdomain / owner-invite record, user
 //                         create, the audited cross-tenant invite refusal, domain-claim release / promote /
 //                         exception grant / revoke; roles/replace gains `platform` (operator invite reconcile)
@@ -182,7 +180,7 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_VISIBILITY_PATH]: ['ats'],
   [ORG_TEAMS_PATH]: ['ats'],
   [ORG_ME_PATH]: ['ats'],
-  [ORG_ACCOUNT_HOLDERS_PATH]: ['platform'],
+  [ORG_ACCOUNT_HOLDERS_PATH]: ['commerce'],
   [ORG_ROLES_REPLACE_PATH]: ['commerce', 'platform'],
   [ORG_SIGN_CUSTOM_ROLES_PATH]: ['sign'],
   [ORG_SIGN_CUSTOM_ROLE_MEMBERS_PATH]: ['sign'],
@@ -221,7 +219,6 @@ export const ORG_S2S_ROUTE_CALLERS: Readonly<Record<string, readonly OrgS2sCalle
   [ORG_PRIVACY_RETIRE_ACCOUNT_PATH]: ['sign'],
   [ORG_TENANT_LEGAL_HOLDS_PATH]: ['sign', 'ats'],
   [ORG_USERS_LIFECYCLE_PATH]: ['sign'],
-  [ORG_COMMERCIAL_PLATFORM_OWNER_BOOTSTRAP_PATH]: ['platform'],
   [ORG_TENANT_PROVISION_PATH]: ['platform'],
   [ORG_TENANT_DEACTIVATE_PATH]: ['platform'],
   [ORG_TENANT_LIFECYCLE_PATH]: ['platform'],

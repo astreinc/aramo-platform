@@ -11,7 +11,6 @@ import {
   PrismaService as PolicyStorePrismaService,
 } from '@aramo/policy-store';
 import { AbuseReportService, PrismaService as SignPrismaService, SignPrivacyRepository } from '@aramo/sign';
-import { SubscriptionModule } from '@aramo/subscription';
 
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
 import { PlatformCommercialAuditController } from './platform-commercial-audit.controller.js';
@@ -69,9 +68,6 @@ import { CommerceCcpModule } from './commerce-ccp.module.js';
     AuthModule,
     AuthorizationModule,
     CommercePlanAccessModule,
-    // COMMERCE-OWNER-1 S4c — the CCP controllers no longer use it (CommerceCcpModule). It stays only for the operator
-    // invite's CommercialOperatorRepository read (platform-invitation.service.ts) until S6 unwires it.
-    SubscriptionModule,
     // HF-AUTH-1 — the shared JwtAuthGuard (via AuthModule) resolves effective
     // scopes SERVER-SIDE through this port; without it every platform-admin route
     // would fail closed. Platform operators are consumer_type='platform', resolved

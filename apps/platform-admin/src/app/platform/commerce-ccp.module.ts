@@ -10,7 +10,6 @@ import {
   type CommerceS2sCaller,
   CCP_WIRE_ERRORS,
 } from '@aramo/commerce-contracts';
-import { type BillingCommandService, type BillingFinanceReportService, type BillingProductsService, type BillingRevenueReportService, type BillingStatusReadService, type BillingWebhookInboxService, type CommercialAlertService, type CommercialApplyService, type CommercialAuditExportService, type CommercialAuditRepository, type CommercialBillingAdjustmentService, type CommercialBillingRegionReadService, type CommercialCatalogService, type CommercialChangeRequestService, type CommercialConversionService, type CommercialOperatorRosterService, type CommercialPolicyGovernanceService, type CommercialRefundReportService, type CommercialSubscriptionReadService, type ContractPaymentReadService, type ContractRepository, type RefundablePaymentsService, type StoreBillingService, type SupportExtensionService, type UsageRollupService } from '@aramo/subscription';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S4c / R-7, PO ruling RQ-2 — the commercial control plane's services are
 // commerce-service's: each CCP controller field is a port with the IDENTICAL signature of the libs/subscription
@@ -19,32 +18,7 @@ import { type BillingCommandService, type BillingFinanceReportService, type Bill
 // COMMERCE_SERVICE_UNAVAILABLE). The controllers, their JWT, roles, scopes, DTOs and error mappings are unchanged: a
 // typed refusal crosses as an instance of its own class (CCP_WIRE_ERRORS).
 
-export type CcpApplyPort = Pick<CommercialApplyService, 'apply'>;
-export type CcpAuditPort = Pick<CommercialAuditRepository, 'list'>;
-export type CcpBillingAdjustmentsPort = Pick<CommercialBillingAdjustmentService, 'apply' | 'resolveRefund' | 'view'>;
-export type CcpBillingRegionsPort = Pick<CommercialBillingRegionReadService, 'listDetailed'>;
-export type CcpBillingStatusPort = Pick<BillingStatusReadService, 'portalConfigurationStatus' | 'tenantBillingStatus'>;
-export type CcpStorePricesPort = Pick<StoreBillingService, 'priceReconciliation'>;
-export type CcpBillingProductsReportPort = Pick<BillingProductsService, 'mismatchReport'>;
-export type CcpRefundablePort = Pick<RefundablePaymentsService, 'list'>;
-export type CcpBillingCommandsPort = Pick<BillingCommandService, 'list'>;
-export type CcpWebhookInboxPort = Pick<BillingWebhookInboxService, 'list'>;
-export type CcpCatalogPort = Pick<CommercialCatalogService, 'createDraft' | 'readCatalog' | 'readVersion' | 'renamePlan' | 'updateDraft'>;
-export type CcpBillingProductsPort = Pick<BillingProductsService, 'carryForward' | 'preview' | 'retry' | 'status' | 'uploadReviewScreenshot'>;
-export type CcpChangeRequestsPort = Pick<CommercialChangeRequestService, 'approve' | 'create' | 'get' | 'list' | 'reject' | 'submit' | 'withdraw'>;
-export type CcpContractPaymentsPort = Pick<ContractPaymentReadService, 'contractPayments'>;
-export type CcpContractsPort = Pick<ContractRepository, 'get' | 'list'>;
-export type CcpConversionsPort = Pick<CommercialConversionService, 'apply' | 'view'>;
-export type CcpFinancePort = Pick<BillingFinanceReportService, 'outstandingPayments' | 'reconciliationReport' | 'renewals'>;
-export type CcpPoliciesPort = Pick<CommercialPolicyGovernanceService, 'createDraft' | 'list' | 'updateDraft'>;
-export type CcpRosterPort = Pick<CommercialOperatorRosterService, 'read'>;
-export type CcpAuditExportPort = Pick<CommercialAuditExportService, 'export'>;
-export type CcpAlertsPort = Pick<CommercialAlertService, 'approvalMetrics' | 'billingMetrics' | 'list'>;
-export type CcpRefundReportPort = Pick<CommercialRefundReportService, 'list'>;
-export type CcpRevenuePort = Pick<BillingRevenueReportService, 'revenue'>;
-export type CcpSubscriptionsPort = Pick<CommercialSubscriptionReadService, 'listWorkbench' | 'tenantOverview'>;
-export type CcpSupportExtensionPort = Pick<SupportExtensionService, 'overview' | 'request'>;
-export type CcpUsagePort = Pick<UsageRollupService, 'listPeriods' | 'reconcile'>;
+// S6 (R-12): each port type is an @aramo/commerce-contracts interface (formerly Pick<libs/subscription service, methods>).
 
 const token = (name: string): symbol => Symbol.for(`aramo.platform.ccp.${name}`);
 
@@ -67,6 +41,7 @@ export const CCP_CONVERSIONS = token('conversions');
 export const CCP_FINANCE = token('finance');
 export const CCP_POLICIES = token('policies');
 export const CCP_ROSTER = token('roster');
+export const CCP_OPERATORS = token('operators');
 export const CCP_AUDIT_EXPORT = token('audit-export');
 export const CCP_ALERTS = token('alerts');
 export const CCP_REFUND_REPORT = token('refund-report');
@@ -96,6 +71,7 @@ export const CCP_PORT_BINDINGS: ReadonlyArray<readonly [symbol, CommerceCcpFamil
   [CCP_FINANCE, 'finance', 'reports'],
   [CCP_POLICIES, 'governance', 'policies'],
   [CCP_ROSTER, 'governance', 'roster'],
+  [CCP_OPERATORS, 'governance', 'operators'],
   [CCP_AUDIT_EXPORT, 'governance', 'exporter'],
   [CCP_ALERTS, 'observability', 'alerts'],
   [CCP_REFUND_REPORT, 'refund-report', 'refunds'],

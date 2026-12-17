@@ -19,9 +19,6 @@ export class PolicyActivationRefusedError extends Error {
   }
 }
 
-/** One lock for every policy write (the CCP-A2 repository's key). */
-export const POLICY_LOCK_SQL = `SELECT pg_advisory_xact_lock(hashtext('subscription.commercial_policy'))`;
-
 export interface PolicyActivationSnapshot {
   /** The ACTIVE version the request was created under, and its checksum. */
   policy_version_id: string;

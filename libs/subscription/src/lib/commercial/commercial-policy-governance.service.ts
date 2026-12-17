@@ -7,7 +7,6 @@ import {
   applyActionable,
   type CommercialActor,
   type CommercialCallContext,
-  POLICY_LOCK_SQL,
   COMMERCIAL_POLICY_KEYS,
   COMMERCIAL_POLICY_OPTIONAL_KEYS,
   CommercialPolicyUnavailableError,
@@ -22,6 +21,7 @@ import {
 } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
+import { POLICY_LOCK_SQL } from '../commerce-sql.js';
 
 import { CommercialPolicyRepository } from './commercial-policy.repository.js';
 import { CommercialOperatorRepository } from './commercial-operator.repository.js';

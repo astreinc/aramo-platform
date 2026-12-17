@@ -158,7 +158,7 @@ describe('the route caller lists', () => {
       '/internal/org/visibility': ['ats'],
       '/internal/org/teams': ['ats'],
       '/internal/org/me': ['ats'],
-      '/internal/org/account-holders': ['platform'],
+      '/internal/org/account-holders': ['commerce'],
       // D-7(b) (LOCKED) R-4 — the command contracts (S3a).
       '/internal/org/roles/replace': ['commerce', 'platform'],
       '/internal/org/sign-custom-roles': ['sign'],
@@ -201,7 +201,6 @@ describe('the route caller lists', () => {
       '/internal/org/tenants/legal-holds': ['sign', 'ats'],
       '/internal/org/users/lifecycle': ['sign'],
       // D-7(b) (LOCKED) R-4 + D-7 (a) — the operator console's commands (S3b; PO ruling H2 for the CCP pair).
-      '/internal/org/commercial/platform-owner-bootstrap': ['platform'],
       '/internal/org/tenants/provision': ['platform'],
       '/internal/org/tenants/deactivate': ['platform'],
       '/internal/org/tenants/lifecycle': ['platform'],

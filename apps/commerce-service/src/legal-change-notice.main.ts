@@ -10,10 +10,11 @@ import { LEGAL_CHANGE_NOTICE_USAGE, LegalChangeNoticeUsageError, parseLegalChang
 // Privacy Notice 1.1 remediation E-6 (Aramo-Privacy-Notice-1_1-Remediation-Directive-v1_0-LOCKED,
 // decision 7) — the OPERATOR command that notifies every active account holder of an upcoming
 // legal-document version. Nothing runs it automatically: not at deploy, not at boot, not on a
-// schedule. Run on the box in the platform-admin image, for example:
+// schedule. Run on the box in the commerce-service image (COMMERCE-OWNER-1 S6, R-13: the evidence store is the
+// subscription schema, granted to aramo_commerce_rw only), for example:
 //
-//   docker compose -p aramo-singlebox -f docker-compose.prod.yml run --rm platform-admin \
-//     node dist/apps/platform-admin/src/legal-change-notice.main.js \
+//   docker compose -p aramo-singlebox -f docker-compose.prod.yml run --rm commerce-service \
+//     node dist/apps/commerce-service/src/legal-change-notice.main.js \
 //     --document aramo.privacy_notice --version 1.1 --effective-date 2026-11-25 --dry-run
 //
 // --dry-run prints COUNTS only (no addresses) and sends nothing. --send additionally needs

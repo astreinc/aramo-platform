@@ -17,7 +17,7 @@ import {
 } from '@aramo/sign';
 import { ESIGN_SCOPE } from '@aramo/identity-contracts';
 import { EMAIL_PATTERN, VOID_REASON_MAX, voidReasonProblem } from '@aramo/sign-client';
-import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/subscription';
+import { ESIGN_ENVELOPE_ALLOWANCE } from '@aramo/commerce-contracts';
 import { SIGN_PRODUCT_KEY, COMMERCE_ALLOWANCES, type CommerceAllowances } from '@aramo/commerce-contracts';
 import { SafePdfPipeline, UnsafePdfError, flattenPdfForm } from '@aramo/documents-rendering';
 import type { ProviderFieldInput } from '@aramo/documents-contracts';

@@ -12,11 +12,10 @@ import {
   type OrgPlatformCommands,
   type OrgPlatformConsole,
 } from '@aramo/org-connections';
-import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, PLATFORM_OWNER_ROLE_KEY, type CommercialOrgDirectory, type CommercialPlatformRoles } from '@aramo/commerce-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) (no operator exception) — every
 // organization write of the operator console is an org-service command (signed aramo-org-s2s-v2 as `platform`,
-// ORG_S2S_KEY_PLATFORM, never retried). @Global so SubscriptionModule's services receive the organization directory.
+// ORG_S2S_KEY_PLATFORM, never retried). @Global so every platform module receives the same bindings.
 // (The governed CCP role change is no longer applied from here: COMMERCE-OWNER-1 S4c/S4d — the console calls
 // commerce-service, which commits it and calls org-service's roles/replace, governed platform mode.)
 //   - unavailable  → 503 ORG_SERVICE_UNAVAILABLE (fail closed);
@@ -38,46 +37,6 @@ export function platformOrgReadUnavailable(reason: string, requestId: string): A
 export function platformOrgRefused(refusal: OrgCommandRefusal, requestId: string): AramoError {
   if (!KNOWN_CODES.has(refusal.code)) return platformOrgUnavailable('org_refusal_unknown_code', requestId);
   return new AramoError(refusal.code as PlatformErrorCode, refusal.message, refusal.status, { requestId, details: refusal.details });
-}
-
-/**
- * D-7(b) — the CCP commercial console's organization facts (libs/subscription COMMERCIAL_ORG_DIRECTORY) through the
- * operator console's org-service reads: tenant facts and user names for decoration and the tenant kind / status /
- * existence checks, and the live operator roster (typed divergence PU-DV-3: no FOR SHARE across services).
- */
-export function commercialOrgDirectoryOf(console: OrgPlatformConsole): CommercialOrgDirectory {
-  return {
-    tenants: async (ids) => new Map((await console.tenantsByIds(ids)).map((t) => [t.tenant_id, { tenant_id: t.tenant_id, name: t.name, slug: t.slug, kind: t.kind, status: t.status }])),
-    users: async (ids) => new Map((await console.usersByIds(ids)).map((u) => [u.user_id, { user_id: u.user_id, email: u.email, display_name: u.display_name }])),
-    operators: async (q) => (await console.operators({ tenant_id: q.platform_tenant_id, user_ids: q.user_ids })).operators,
-    platformRoles: platformRolesOf(console),
-  };
-}
-
-/**
- * D-7(b) R-6 — the platform-role reads platform-admin's CCP paths need, from org-service's live operator roster (the
- * same signed read as `operators`): the create-time ROLE_GRANT / ROLE_REVOKE target check and the roster's
- * last-owner flag. Typed divergence FX-DV-1: the roster lists an active User's active platform membership with at
- * least one ACTIVE role, so a member holding no active role reads as not a platform member here (refused at create);
- * the authoritative re-check runs at apply inside org-service, in-process. The role writes and the bootstrap are
- * org-service's commands only: refused here (fail closed).
- */
-export function platformRolesOf(console: OrgPlatformConsole): CommercialPlatformRoles {
-  const roster = async (tenant_id: string, user_ids: readonly string[] | null) => (await console.operators({ tenant_id, user_ids })).operators;
-  const refused = (method: keyof CommercialPlatformRoles) => async (): Promise<never> => {
-    throw new CommercialOrgDirectoryMethodUnavailableError('platform-admin', method);
-  };
-  return {
-    subject: async (q) => {
-      const r = (await roster(q.platform_tenant_id, [q.user_id])).find((o) => o.user_id === q.user_id);
-      return { is_platform_member: r !== undefined, membership_id: null, role_keys: r === undefined ? [] : [...r.role_keys] };
-    },
-    owners: async (platform_tenant_id) => (await roster(platform_tenant_id, null)).filter((o) => o.role_keys.includes(PLATFORM_OWNER_ROLE_KEY)).map((o) => o.user_id).sort(),
-    grant: refused('grant'),
-    revoke: refused('revoke'),
-    bootstrapTargets: refused('bootstrapTargets'),
-    membershipId: refused('membershipId'),
-  };
 }
 
 @Global()
@@ -114,8 +73,7 @@ export function platformRolesOf(console: OrgPlatformConsole): CommercialPlatform
           onFailure: (what, reason) => new Logger('OrgPlatformConsole').warn(`organization ${what} failed: ${reason}`),
         }),
     },
-    { provide: COMMERCIAL_ORG_DIRECTORY, useFactory: commercialOrgDirectoryOf, inject: [ORG_PLATFORM_CONSOLE] },
   ],
-  exports: [ORG_PLATFORM_COMMANDS, ORG_IDENTITY_COMMANDS, ORG_PLATFORM_CONSOLE, COMMERCIAL_ORG_DIRECTORY],
+  exports: [ORG_PLATFORM_COMMANDS, ORG_IDENTITY_COMMANDS, ORG_PLATFORM_CONSOLE],
 })
 export class PlatformOrgCommandsModule {}

@@ -3,11 +3,12 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { COMMERCIAL_AUDIT_EXPORT_MAX_ROWS, CommercialAuditExportTooLargeError, type CommercialActor, type CommercialCallContext, type CommercialPolicyVersionRow, type PolicyVersionView } from '@aramo/commerce-contracts';
+import { type CcpAuditExportPort, type CcpPoliciesPort, type CcpRosterPort } from '@aramo/commerce-contracts';
 
 import type { CommercialAuditExportResponseDto, CommercialPolicyContentDto, CommercialPolicyListDto, CommercialPolicyVersionDto, CommercialRosterDto } from './dto/commercial-governance.dto.js';
 import { CommercialAuditExportDto, CreatePolicyDraftDto, UpdatePolicyDraftDto } from './dto/commercial-governance.dto.js';
 import { toAramoError } from './platform-commercial-change-request.controller.js';
-import { CCP_AUDIT_EXPORT, CCP_POLICIES, CCP_ROSTER, type CcpAuditExportPort, type CcpPoliciesPort, type CcpRosterPort } from './commerce-ccp.module.js';
+import { CCP_AUDIT_EXPORT, CCP_POLICIES, CCP_ROSTER } from './commerce-ccp.module.js';
 
 // CCP-B5 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.3 row B5; B5-P; handoff §5.6,
 // §5.8) — the commercial policy screen and the Platform admins › commercial roles read.

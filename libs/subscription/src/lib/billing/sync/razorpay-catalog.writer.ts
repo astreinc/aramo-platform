@@ -1,5 +1,3 @@
-import { razorpayApiBase, razorpayCredentials } from '../razorpay-billing.provider.js';
-
 import {
   BillingSyncError,
   httpSyncError,
@@ -10,7 +8,10 @@ import {
   type LiveProviderPrice,
   type PreviewProviderPrice,
   type SyncFetch,
-} from './billing-sync.port.js';
+} from '@aramo/commerce-contracts';
+
+import { razorpayApiBase, razorpayCredentials } from '../razorpay-billing.provider.js';
+
 
 // India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.6, ruling Q8 — the Razorpay catalog writer.
 // One Razorpay plan per published version: Razorpay plans are immutable and Razorpay assigns their ids,

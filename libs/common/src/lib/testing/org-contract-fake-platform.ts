@@ -178,10 +178,7 @@ export function fakeOrgPlatformConsole(org: InMemoryOrgService): OrgPlatformCons
 }
 
 /** ORG_PLATFORM_COMMANDS over the fake (caller `platform`). */
-export function fakeOrgPlatformCommands(
-  org: InMemoryOrgService,
-  commercial: Partial<Pick<OrgPlatformCommands, 'bootstrapPlatformOwner'>> = {},
-): OrgPlatformCommands {
+export function fakeOrgPlatformCommands(org: InMemoryOrgService): OrgPlatformCommands {
   const tenantOr404 = (id: string, request_id: string): FakeTenant => {
     const t = org.tenants.get(id);
     if (t === undefined) throw orgFakeRefusal('NOT_FOUND', 'The tenant was not found', 404, { reason: 'tenant_not_found' }, request_id);
@@ -192,11 +189,6 @@ export function fakeOrgPlatformCommands(
   };
   const domainView = (tenant_id: string): OrgDomainClaimOperatorViewV1 => org.domainClaims.get(tenant_id) ?? { tenant_id, domain_claim: null, exceptions: [] };
   return {
-    bootstrapPlatformOwner: async (req) => {
-      org.calls.push({ port: 'platformCommands', method: 'bootstrapPlatformOwner', args: req });
-      if (commercial.bootstrapPlatformOwner === undefined) throw new Error('the platform-owner bootstrap is the CCP command: pass `commercial.bootstrapPlatformOwner`');
-      return commercial.bootstrapPlatformOwner(req);
-    },
     provisionTenant: async (req) => {
       org.calls.push({ port: 'platformCommands', method: 'provisionTenant', args: req });
       if ([...org.tenants.values()].some((t) => t.name.toLowerCase() === req.name.trim().toLowerCase())) throw orgFakeRefusal('TENANT_ALREADY_EXISTS', 'A tenant with this name already exists', 409, {}, req.request_id);

@@ -10,7 +10,7 @@ import { assertMeteredKeyOf, assertProductKey, ProductContextError, type Billabl
 // usage_event_type is the metering UsageEvent a CONSUMED SEND row writes in the same
 // transaction (allowance.service.ts consume), used for the raw-event cross-check. There is no
 // price, rate or unit price here: usage-based pricing is out of scope (PBD D1 row "Out").
-// The Sign values equal ESIGN_ENVELOPE_ALLOWANCE / ESIGN_ENVELOPE_SENT_EVENT (src/index.ts),
+// The Sign values equal ESIGN_ENVELOPE_ALLOWANCE / ESIGN_ENVELOPE_SENT_EVENT (@aramo/commerce-contracts),
 // pinned by the D1 spec.
 
 export const USAGE_METRIC_SOURCES = ['ALLOWANCE_USAGE'] as const;

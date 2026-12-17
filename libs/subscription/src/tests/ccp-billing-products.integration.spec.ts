@@ -7,9 +7,9 @@ import {
   type BillingProvider,
   CommercialChangeRequestError,
 } from '@aramo/commerce-contracts';
+import { BillingSyncError, type BillingProductSyncPort, type BillingSyncOutcome, type BillingSyncTarget } from '@aramo/commerce-contracts';
 
 import { BillingProductsService } from '../lib/billing/sync/billing-products.service.js';
-import { BillingSyncError, type BillingProductSyncPort, type BillingSyncOutcome, type BillingSyncTarget } from '../lib/billing/sync/billing-sync.port.js';
 import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
 import { CommercialChangeRequestService } from '../lib/commercial/commercial-change-request.service.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';

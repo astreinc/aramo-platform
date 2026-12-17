@@ -2,8 +2,8 @@ import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuard
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialConversionService } from '@aramo/subscription';
 import { CommercialChangeRequestError, ConversionApplyFailedError, type ConversionView } from '@aramo/commerce-contracts';
+import { type CcpConversionsPort } from '@aramo/commerce-contracts';
 
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';
 import type { ConversionDto } from './dto/commercial-conversion.dto.js';
@@ -11,7 +11,7 @@ import { applicationDto, applyHttpError } from './platform-commercial-apply.cont
 import { billingCommandDto } from './platform-commercial-billing.controller.js';
 import { requestDto } from './platform-commercial-change-request.controller.js';
 import { amountAccess, financeReader } from './finance-amount-access.js';
-import { CCP_CONVERSIONS, type CcpConversionsPort } from './commerce-ccp.module.js';
+import { CCP_CONVERSIONS } from './commerce-ccp.module.js';
 
 // CCP-C2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C2; Conversion Rule C-11…C-15, C-23)
 // — the governed manual ↔ self-service conversion of an APPROVED CONVERSION change request.

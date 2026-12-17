@@ -6,11 +6,11 @@ import {
   planVersionChecksum,
   planVersionContentFromRows,
 } from '@aramo/commerce-contracts';
+import type { BillingSyncTarget } from '@aramo/commerce-contracts';
+import { BillingSyncError } from '@aramo/commerce-contracts';
 
 import { BillingRegionService } from '../lib/billing/region/billing-region.service.js';
 import { BillingProductsService } from '../lib/billing/sync/billing-products.service.js';
-import type { BillingSyncTarget } from '../lib/billing/sync/billing-sync.port.js';
-import { BillingSyncError } from '../lib/billing/sync/billing-sync.port.js';
 import { BillingNotSellableError, RazorpayCatalogWriter } from '../lib/billing/sync/razorpay-catalog.writer.js';
 import { CommercialApplyService } from '../lib/commercial/commercial-apply.service.js';
 import { CommercialBillingRegionApplyService, CommercialBillingRegionReadService } from '../lib/commercial/commercial-billing-region-apply.service.js';

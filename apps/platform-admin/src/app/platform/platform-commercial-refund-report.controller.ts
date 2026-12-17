@@ -3,10 +3,11 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import { RefundReportQueryError, evidenceVisible, type FinanceReader, type RefundReportRow } from '@aramo/commerce-contracts';
+import { type CcpRefundReportPort } from '@aramo/commerce-contracts';
 
 import { financeReader } from './finance-amount-access.js';
 import { RefundReportQueryDto, type RefundReportResponseDto, type RefundReportRowDto } from './dto/commercial-refund-report.dto.js';
-import { CCP_REFUND_REPORT, type CcpRefundReportPort } from './commerce-ccp.module.js';
+import { CCP_REFUND_REPORT } from './commerce-ccp.module.js';
 
 // CCP-C4-P (Amendment A1 RF-2, RF-10; Architect C4-P gap 3) — GET /platform/commercial/finance/refunds:
 // the READ-ONLY refund report, projected from the existing records (no ledger table). Route gate

@@ -16,7 +16,7 @@ import { type LegalChangeNoticeRepository } from './legal-change-notice.reposito
 
 // Privacy Notice 1.1 remediation E-6 — the operator-triggered account-holder notice run.
 // Nothing calls this on a schedule or at boot: only the operator command
-// (apps/platform-admin legal-change-notice.main.ts) does, in one of two modes:
+// (apps/commerce-service legal-change-notice.main.ts) does, in one of two modes:
 //
 //   DRY_RUN  enumerates the active account holders and returns COUNTS only. No email is sent and
 //            no delivery row is written (the run row with its counts is the audit record).

@@ -194,7 +194,7 @@ export class SignSignupService {
     private readonly domainClaims: DomainClaimService,
     @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legal?: readonly LegalDocumentVersion[],
     // India Billing Regions + Razorpay (directive v1.0 §2, §4.9) — the billing region store
-    // (SubscriptionModule). Unbound: US only.
+    // (commerce-service, signed). Unbound: US only.
     @Optional() @Inject(COMMERCE_BILLING_REGIONS) private readonly billingRegions?: CommerceBillingRegions,
     // SUBDOMAIN-1 (LOCKED) S-4 — the organization's Aramo address (suggestion + live check).
     @Optional() private readonly subdomains?: TenantSubdomainService,

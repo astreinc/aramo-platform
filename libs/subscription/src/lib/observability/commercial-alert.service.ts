@@ -5,7 +5,6 @@ import {
   BILLABLE_PRODUCT_KEYS,
   BILLING_COMMAND_STATES,
   BILLING_WEBHOOK_INBOX_STATUSES,
-  RESIDUAL_AUTHORITY_SQL,
   entitlementGapSubject,
   entitlementGaps,
   type ResidualAuthorityKind,
@@ -40,6 +39,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service.js';
 import { unlinkedReceipts } from '../commercial/commercial-payment-record.js';
 import type { Prisma } from '../../../prisma/generated/client/client.js';
+import { RESIDUAL_AUTHORITY_SQL } from '../commerce-sql.js';
 
 // CCP-D3 (PBD §5.4 row D3) — the alert scanner, the exception register reads and the
 // counts-and-states metrics.

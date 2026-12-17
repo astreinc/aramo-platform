@@ -2,12 +2,12 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { BillingRevenueReportService } from '@aramo/subscription';
 import { FINANCE_AMOUNT_WITHHELD, taxAvailability, type RenewalBucket, type RevenueReport } from '@aramo/commerce-contracts';
+import { type CcpRevenuePort } from '@aramo/commerce-contracts';
 
 import { amountAccess } from './finance-amount-access.js';
 import { FinanceRevenueQueryDto, type FinanceRevenueResponseDto, type RevenueRenewalBucketDto } from './dto/commercial-revenue.dto.js';
-import { CCP_REVENUE, type CcpRevenuePort } from './commerce-ccp.module.js';
+import { CCP_REVENUE } from './commerce-ccp.module.js';
 
 // CCP-D2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.4 row D2; ruling A0-C6; PLATFORM-UX-1
 // Amendment A1-4a) — the dedicated Finance revenue READ route: the illustrative list-price monthly

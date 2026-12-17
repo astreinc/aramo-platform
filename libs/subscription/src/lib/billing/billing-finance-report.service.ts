@@ -13,7 +13,6 @@ import {
   type CommercialOrgDirectory,
   BILLING_PROVIDER_PORT,
   type BillingProviderPort,
-  RESIDUAL_AUTHORITY_SQL,
   entitlementGaps,
   type ResidualAuthorityKind,
   GOVERNED_SUBSCRIPTION_OPEN,
@@ -44,6 +43,7 @@ import {
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { unlinkedReceipts } from '../commercial/commercial-payment-record.js';
+import { RESIDUAL_AUTHORITY_SQL } from '../commerce-sql.js';
 
 
 interface SubscriptionRow {

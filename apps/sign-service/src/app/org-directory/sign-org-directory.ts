@@ -1,7 +1,6 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AUTH_SIGN_IN_LINKS, AuthSignInLinksHttpClient, type AuthSignInLinks } from '@aramo/auth-connections';
 import { AramoError, ERROR_CODES } from '@aramo/common';
-import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 import type { TenantDto } from '@aramo/identity-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
@@ -24,8 +23,7 @@ import {
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — sign-service reads users,
 // tenants, memberships, the tenant roster and the Sign seat count from org-service's read contracts
 // (signed aramo-org-s2s-v2 as `sign`, tenant-scoped, never cached) instead of the identity tables.
-// @Global so the dynamic modules sign-service composes (SubscriptionModule.forRoot's billing adapters,
-// EsignModule.forRoot's sender directory and SMS consent facts) inject the same binding. A failed read is
+// @Global so the dynamic modules sign-service composes (EsignModule.forRoot's sender directory and SMS consent facts) inject the same binding. A failed read is
 // 503 ORG_SERVICE_UNAVAILABLE (fail closed); a site that tolerated a failed identity read before
 // (`.catch(() => null)`, a try/catch) keeps tolerating it. R-4 — the same module binds the identity
 // commands (ORG_IDENTITY_COMMANDS) sign-service changes organization data through.
@@ -45,33 +43,6 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<string>(ERROR_CODES);
 export function signOrgCommandRefused(refusal: OrgCommandRefusal, requestId: string): AramoError {
   if (!KNOWN_CODES.has(refusal.code)) return signOrgDirectoryUnavailable('org_refusal_unknown_code', requestId);
   return new AramoError(refusal.code as SignErrorCode, refusal.message, refusal.status, { requestId, details: refusal.details });
-}
-
-/**
- * D-7(b) R-6 — libs/subscription's commercial organization directory as sign-service serves it. The one
- * reachable read is the tenant kind of a governed conversion completed by a provider confirmation (the Stripe
- * webhook / store confirmation → SubscriptionLifecycleService → CommercialConversionLedger.completeConfirmedInTx
- * → pinnedGovernedVersion): served by org-service's tenants/by-id read (signed as `sign`, never cached; an
- * outage throws and the confirmation's transaction rolls back, so the provider retries). The user names and the
- * operator roster belong to the CCP console (platform-admin / org-service) and are refused here (fail closed).
- */
-export function signCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tenant'>): CommercialOrgDirectory {
-  return {
-    tenants: async (ids) => {
-      const out = new Map<string, { tenant_id: string; name: string; slug: string | null; kind: string; status: string }>();
-      for (const tenant_id of new Set(ids)) {
-        const t = await org.tenant({ tenant_id });
-        if (t !== null) out.set(t.tenant_id, { tenant_id: t.tenant_id, name: t.name, slug: t.slug, kind: t.kind, status: t.status });
-      }
-      return out;
-    },
-    users: async () => {
-      throw new CommercialOrgDirectoryMethodUnavailableError('sign-service', 'users');
-    },
-    operators: async () => {
-      throw new CommercialOrgDirectoryMethodUnavailableError('sign-service', 'operators');
-    },
-  };
 }
 
 @Global()
@@ -128,14 +99,8 @@ export function signCommercialOrgDirectory(org: Pick<OrgIdentityDirectory, 'tena
       useFactory: (): OrgVerifiedEmailDirectory =>
         new OrgVerifiedEmailHttpClient({ onFailure: (reason) => new Logger('OrgVerifiedEmail').warn(`verified-email lookup failed (fail closed): ${reason}`) }),
     },
-    {
-      // D-7(b) R-6 — the commercial services of SubscriptionModule.forRoot read the tenant kind through org-service.
-      provide: COMMERCIAL_ORG_DIRECTORY,
-      useFactory: (org: OrgIdentityDirectory): CommercialOrgDirectory => signCommercialOrgDirectory(org),
-      inject: [ORG_IDENTITY_DIRECTORY],
-    },
   ],
-  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY, COMMERCIAL_ORG_DIRECTORY],
+  exports: [ORG_IDENTITY_DIRECTORY, ORG_IDENTITY_COMMANDS, AUTH_SIGN_IN_LINKS, ORG_PRIVACY_REQUESTS, ORG_VERIFIED_EMAIL_DIRECTORY],
 })
 export class SignOrgDirectoryModule {}
 

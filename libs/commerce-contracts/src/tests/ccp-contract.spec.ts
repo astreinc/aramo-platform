@@ -18,7 +18,7 @@ import {
 import { commerceS2sRouteCallers } from '../lib/s2s/commerce-s2s-routes.js';
 import { CommerceTransport, decodeCommerceWire, encodeCommerceWire } from '../lib/subscription/subscription-contract.js';
 
-// COMMERCE-OWNER-1 (LOCKED) S4c / RQ-2 — the platform console contracts: 19 family routes (platform only), 54 ops, the
+// COMMERCE-OWNER-1 (LOCKED) S4c / RQ-2 — the platform console contracts: 19 family routes (platform only), 57 ops (S6 added governance.operators), the
 // positional-argument envelope, the bigint / bytes wire tags, and typed refusals rebuilt as instances of their class.
 
 class RefusedError extends Error {
@@ -52,9 +52,9 @@ describe('the console families (RQ-2)', () => {
     }
   });
 
-  it('54 ops in all (the methods the 19 controllers call), each `<port>.<method>` and unique within its family', () => {
+  it('57 ops in all (the methods the 19 controllers call), each `<port>.<method>` and unique within its family', () => {
     const all = COMMERCE_CCP_FAMILY_KEYS.flatMap((f) => commerceCcpOps(f));
-    expect(all).toHaveLength(54);
+    expect(all).toHaveLength(57);
     for (const f of COMMERCE_CCP_FAMILY_KEYS) {
       const ops = commerceCcpOps(f);
       expect(new Set(ops).size).toBe(ops.length);
