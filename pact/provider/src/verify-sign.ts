@@ -495,7 +495,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
         );
       }
     }
-    // FORMS-1 R-10 — sign.forms ships dark (NOT_AVAILABLE, F-D7). The forms states switch it on for their
+    // FORMS-1 R-10 — sign.forms may be dark (it shipped NOT_AVAILABLE; AVAILABLE since F-D7 2026-12-17). The
+    // forms states switch it on for their
     // own interaction only (the gate reads the registry at every call) and set the link secret
     // (SIGN_WEBHOOK_SIGNING_SECRET); every other interaction runs with the deployment's values.
     let formsEnvSaved: { secret: string | undefined; availability: string | undefined } | null = null;

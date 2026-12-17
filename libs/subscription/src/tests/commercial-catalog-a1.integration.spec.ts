@@ -157,7 +157,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('subscription — 
     expect(free.activation_note).toMatch(/Personal-product sending authorization/);
     expect(free.allowances).toEqual(expect.arrayContaining([
       { allowance_key: KEY, included_quantity: 5, unlimited: false, period: 'MONTHLY', available: true },
-      { allowance_key: 'sign.forms', included_quantity: 5, unlimited: false, period: 'MONTHLY', available: false },
+      { allowance_key: 'sign.forms', included_quantity: 5, unlimited: false, period: 'MONTHLY', available: true },
     ]));
     expect(free.capacities).toEqual(expect.arrayContaining([
       { capacity_key: 'sign.templates', limit: 1, unlimited: false, available: true }, // AVAILABLE: PO 2026-11-01
@@ -172,7 +172,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('subscription — 
       expect(p.reference_price).toBeNull();
       expect(p.allowances).toEqual(expect.arrayContaining([
         { allowance_key: KEY, included_quantity: null, unlimited: true, period: 'MONTHLY', available: true },
-        { allowance_key: 'sign.forms', included_quantity: null, unlimited: true, period: 'MONTHLY', available: false },
+        { allowance_key: 'sign.forms', included_quantity: null, unlimited: true, period: 'MONTHLY', available: true },
       ]));
       expect(p.capacities).toEqual(expect.arrayContaining([
         { capacity_key: 'sign.templates', limit: null, unlimited: true, available: true }, // AVAILABLE: PO 2026-11-01

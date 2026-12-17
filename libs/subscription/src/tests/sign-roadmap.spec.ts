@@ -42,20 +42,21 @@ describe('COMING-SOON-1 — the real list', () => {
     expect(new Set(SIGN_ROADMAP.map((e) => e.key)).size).toBe(SIGN_ROADMAP.length);
   });
 
-  it('§3 — on today’s switches, Templates, Reports and Delegate signing are off the card; 17 entries stay for Business', () => {
+  it('§3 — on today’s switches, Templates, Reports, Delegate signing and Forms are off the card; 16 entries stay for Business', () => {
     const business = signComingSoon('BUSINESS').map((e) => e.label);
     expect(business).not.toContain('Templates');
     expect(business).not.toContain('Reports');
     expect(business).not.toContain('Delegate signing');
-    expect(business).toContain('Forms');
+    expect(business).not.toContain('Forms'); // FORMS-1 F-D7: AVAILABLE 2026-12-17
     expect(business).toContain('AI summary & assistant'); // K-D2: the D-4 hold does not cover the card
-    expect(business).toHaveLength(17);
+    expect(business).toHaveLength(16);
   });
 
   it('K-D1 — Personal does not see Custom roles', () => {
     const personal = signComingSoon('PERSONAL').map((e) => e.label);
     expect(personal).not.toContain('Custom roles');
-    expect(personal).toHaveLength(16);
+    expect(personal).not.toContain('Forms');
+    expect(personal).toHaveLength(15);
   });
 });
 
