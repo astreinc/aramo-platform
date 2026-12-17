@@ -60,7 +60,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
     await container?.stop();
   });
 
-  it('creates the sign schema with its eighty-five tables', async () => {
+  it('creates the sign schema with its eighty-six tables', async () => {
     const r = await db.query(
       `SELECT table_name FROM information_schema.tables WHERE table_schema = 'sign'`,
     );
@@ -183,6 +183,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('DOC-3 esign schem
         'SignForm',
         'SignFormResponse',
         'SignFormEmailChallenge',
+        // COMMERCE-OWNER-1 S5 (R-8, F-3) — the Sign usage outbox the relay drains to commerce-service.
+        'UsageOutbox',
       ].sort(),
     );
   });
