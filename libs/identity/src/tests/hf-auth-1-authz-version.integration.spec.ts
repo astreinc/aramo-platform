@@ -402,7 +402,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       const entitled = await resolver.resolve(forConsumer('sign'));
       if (entitled.status === 'ok') expect(entitled.scopes.map((x) => x.split('-')[0])).toEqual(['sign:envelope:send']);
       entitlementCaps.current = new Set(['core', 'ats', 'portal']);
-      expect(await resolver.resolve(forConsumer('sign'))).toEqual({ status: 'ok', scopes: [] });
+      expect(await resolver.resolve(forConsumer('sign'))).toEqual({ status: 'ok', scopes: [], capabilities: ['ats', 'core', 'portal'] });
     });
 
     it('PORTAL: fixed scopes, version pinned to 1 (independent of RBAC growth)', async () => {
