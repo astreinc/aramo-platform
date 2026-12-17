@@ -51,7 +51,7 @@ import { SignSignupService, SignupBudget } from '../app/signup/sign-signup.servi
 import { AddressSuggestService } from '../app/signup/address-suggest.service.js';
 import { OrgSignupSignInLinksModule } from '../app/signup/signup.module.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
-import { type CommerceOwner, startCommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
+import { type CommerceOwner, commerceOwnerLegalRegistry, startCommerceOwner } from '../../../commerce-service/src/testing/commerce-owner.js';
 
 import { ConfigurableTestResolver, generateTestKeyPair } from './support/test-auth-harness.js';
  
@@ -163,7 +163,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('org-service — S
 
     // in-process on this database, reached over the signed wire as caller `org` (as org-service's AppModule binds it).
 
-    owner = await startCommerceOwner();
+    owner = await startCommerceOwner({ imports: [commerceOwnerLegalRegistry(registryDocs)] });
 
     module = await withInProcessPersonalSignupSignInLinks(Test.createTestingModule({
       imports: [CommonModule, AuthModule, AuthorizationModule, IdentityCoreModule, CommerceCallerModule.forRoot('org'), CommercePlanAccessModule, CommerceSubscriptionsModule, OrgSignupSignInLinksModule],

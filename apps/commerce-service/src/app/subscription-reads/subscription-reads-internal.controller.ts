@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpStatus, Inject, Optional, Post, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import {
   BILLABLE_PRODUCT_KEYS,
   COMMERCE_UUID_RE,
   LEGAL_DOCUMENTS,
+  LEGAL_DOCUMENT_REGISTRY,
   commerceS2sBodyDigest,
   decodeCommerceWire,
   encodeCommerceWire,
@@ -43,7 +44,10 @@ function invalid(requestId: string, field: string): AramoError {
 }
 
 class In {
-  constructor(private readonly requestId: string) {}
+  constructor(
+    private readonly requestId: string,
+    private readonly legalDocs: readonly LegalDocumentVersion[] = LEGAL_DOCUMENTS,
+  ) {}
   uuid(v: unknown, field: string): string {
     if (typeof v !== 'string' || !COMMERCE_UUID_RE.test(v)) throw invalid(this.requestId, field);
     return v;
@@ -83,7 +87,7 @@ class In {
   /** The server's own registry entry for a document the caller names (never the caller's copy of it). */
   document(v: unknown): LegalDocumentVersion {
     if (!isObj(v)) throw invalid(this.requestId, 'document');
-    const doc = LEGAL_DOCUMENTS.find((d) => d.key === v['key'] && d.version === v['version']);
+    const doc = this.legalDocs.find((d) => d.key === v['key'] && d.version === v['version']);
     if (doc === undefined || doc.sha256 !== v['sha256']) throw invalid(this.requestId, 'document');
     return doc;
   }
@@ -102,7 +106,14 @@ export class SubscriptionReadsInternalController {
     private readonly legal: LegalAcceptanceService,
     private readonly notices: LegalChangeNoticeRepository,
     private readonly regions: BillingRegionService,
-  ) {}
+    // The legal registry the acceptances are checked against: the shipped LEGAL_DOCUMENTS unless a deployment binds
+    // LEGAL_DOCUMENT_REGISTRY (as SubscriptionLifecycleService / SelfServiceBillingService read it; none does in production).
+    @Optional() @Inject(LEGAL_DOCUMENT_REGISTRY) legalRegistry?: readonly LegalDocumentVersion[],
+  ) {
+    this.legalDocs = legalRegistry ?? LEGAL_DOCUMENTS;
+  }
+
+  private readonly legalDocs: readonly LegalDocumentVersion[];
 
   // ── reads ──
 
@@ -110,7 +121,7 @@ export class SubscriptionReadsInternalController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async account(@Query() q: Obj, @RequestId() requestId: string): Promise<unknown> {
-    const i = new In(requestId);
+    const i = new In(requestId, this.legalDocs);
     const at = i.atQuery(q['at']);
     return encodeCommerceWire(await this.lifecycle.account(i.uuid(q['tenant_id'], 'tenant_id'), i.product(q['product_key']), i.key(q['allowance_key'], 'allowance_key'), ...(at === undefined ? [] : [at])));
   }
@@ -119,7 +130,7 @@ export class SubscriptionReadsInternalController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async billingEvents(@Query() q: Obj, @RequestId() requestId: string): Promise<unknown> {
-    const i = new In(requestId);
+    const i = new In(requestId, this.legalDocs);
     const tenant_id = i.uuid(q['tenant_id'], 'tenant_id');
     const raw = q['limit'];
     if (raw !== undefined && (typeof raw !== 'string' || !/^[0-9]{1,3}$/.test(raw))) throw invalid(requestId, 'limit');
@@ -131,7 +142,7 @@ export class SubscriptionReadsInternalController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async templatePlan(@Query() q: Obj, @RequestId() requestId: string): Promise<unknown> {
-    const i = new In(requestId);
+    const i = new In(requestId, this.legalDocs);
     const at = i.atQuery(q['at']);
     return encodeCommerceWire(await this.templatePlans.of(i.uuid(q['tenant_id'], 'tenant_id'), ...(at === undefined ? [] : [at])));
   }
@@ -140,7 +151,7 @@ export class SubscriptionReadsInternalController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async allowanceStatus(@Query() q: Obj, @RequestId() requestId: string): Promise<unknown> {
-    const i = new In(requestId);
+    const i = new In(requestId, this.legalDocs);
     const at = i.atQuery(q['at']);
     return encodeCommerceWire(await this.allowances.getStatus(i.uuid(q['tenant_id'], 'tenant_id'), i.product(q['product_key']), i.key(q['allowance_key'], 'allowance_key'), ...(at === undefined ? [] : [at])));
   }
@@ -149,7 +160,7 @@ export class SubscriptionReadsInternalController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async allowanceStale(@Query() q: Obj, @RequestId() requestId: string): Promise<unknown> {
-    const i = new In(requestId);
+    const i = new In(requestId, this.legalDocs);
     const send_keys = await this.allowances.staleReservations(i.uuid(q['tenant_id'], 'tenant_id'), i.product(q['product_key']), i.key(q['allowance_key'], 'allowance_key'), i.atQuery(q['at']));
     return { send_keys };
   }
@@ -158,7 +169,7 @@ export class SubscriptionReadsInternalController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async seatLimit(@Query() q: Obj, @RequestId() requestId: string): Promise<unknown> {
-    const i = new In(requestId);
+    const i = new In(requestId, this.legalDocs);
     const at = i.atQuery(q['at']);
     return { seat_limit: await this.seats.seatLimit(i.uuid(q['tenant_id'], 'tenant_id'), i.product(q['product_key']), ...(at === undefined ? [] : [at])) };
   }
@@ -360,7 +371,7 @@ export class SubscriptionReadsInternalController {
       throw invalid(requestId, 'body');
     }
     if (!isObj(decoded)) throw invalid(requestId, 'body');
-    return [decoded, new In(requestId)];
+    return [decoded, new In(requestId, this.legalDocs)];
   }
 
   private allowanceKey(b: Obj, i: In) {

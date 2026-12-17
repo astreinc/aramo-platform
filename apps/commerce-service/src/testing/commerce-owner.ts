@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
-import { type ModuleMetadata, ValidationPipe } from '@nestjs/common';
+import { type DynamicModule, Global, Module, type ModuleMetadata, ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { fakeOrgPlatformConsole, type InMemoryOrgService } from '@aramo/common';
-import { COMMERCE_S2S_CALLERS, COMMERCE_S2S_KEY_ENV } from '@aramo/commerce-contracts';
+import { COMMERCE_S2S_CALLERS, COMMERCE_S2S_KEY_ENV, LEGAL_DOCUMENT_REGISTRY, type LegalDocumentVersion } from '@aramo/commerce-contracts';
 import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 import cookieParser from 'cookie-parser';
 
@@ -101,5 +101,22 @@ export async function startCommerceOwner(options: CommerceOwnerOptions = {}): Pr
     close: async () => {
       await app.close();
     },
+  };
+}
+
+@Global()
+@Module({})
+class CommerceOwnerLegalRegistryModule {}
+
+/**
+ * A spec's own legal registry for the owner (startCommerceOwner({ imports: [commerceOwnerLegalRegistry(docs)] })): the
+ * same LEGAL_DOCUMENT_REGISTRY binding the spec gives its own service, so the acceptances commerce records are checked
+ * against the spec's documents. The array is shared by reference, so later swaps are seen live.
+ */
+export function commerceOwnerLegalRegistry(docs: readonly LegalDocumentVersion[]): DynamicModule {
+  return {
+    module: CommerceOwnerLegalRegistryModule,
+    providers: [{ provide: LEGAL_DOCUMENT_REGISTRY, useValue: docs }],
+    exports: [LEGAL_DOCUMENT_REGISTRY],
   };
 }
