@@ -1,6 +1,9 @@
+import { COMMERCE_PLAN_ACCESS, CommerceCallerModule } from '@aramo/commerce-contracts';
 import type { OrgIdentityDirectory } from '@aramo/org-connections';
+import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 
+import { PolicyStartupModule } from '../policy/policy-startup.module.js';
 import { TenantPolicyCoverageRepository } from '../policy/tenant-policy-coverage.repository.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S6 (R-13) — the ATS-entitled tenants come from commerce-service; ats-service
@@ -32,9 +35,6 @@ describe('TenantPolicyCoverageRepository — the entitled set is commerce-owned 
 
 describe('PolicyStartupModule — the coverage repository receives the commerce plan-access binding (S6)', () => {
   it('resolves COMMERCE_PLAN_ACCESS inside the module (no "not bound" at boot)', async () => {
-    const { Test } = await import('@nestjs/testing');
-    const { CommerceCallerModule, COMMERCE_PLAN_ACCESS } = await import('@aramo/commerce-contracts');
-    const { PolicyStartupModule } = await import('../policy/policy-startup.module.js');
     const mod = await Test.createTestingModule({ imports: [CommerceCallerModule.forRoot('ats'), PolicyStartupModule] }).compile();
     const repo = mod.get(TenantPolicyCoverageRepository);
     const bound = (repo as unknown as { planAccess?: unknown }).planAccess;
