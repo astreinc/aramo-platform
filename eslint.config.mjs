@@ -125,7 +125,7 @@ const SCOPE_DEP_CONSTRAINTS = [
   // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 / R-12 — the commerce service (apps/commerce-service), the
   // only owner of the entitlement, subscription and metering schemas: its own scope plus the shared
   // libs only — never an ATS, Sign, Documents, organization, boundary or Talent Intelligence lib.
-  // S6 retags libs/entitlement, libs/subscription and libs/metering scope:commerce.
+  // S6 retagged libs/entitlement, libs/subscription and libs/metering scope:commerce (R-12).
   { sourceTag: 'scope:commerce', onlyDependOnLibsWithTags: ['scope:commerce', 'scope:shared'], notDependOnLibsWithTags: ['scope:intelligence'] },
   // Client Rule Consolidation C2-4 — libs/sign (scope:boundary) imports the pure Sign client
   // rules from libs/sign-client (type:client-shared), so the server uses the same copy.
@@ -260,6 +260,26 @@ export default [
         {
           enforceBuildableLibDependency: true,
           allow: [],
+          depConstraints: [...SCOPE_DEP_CONSTRAINTS, { sourceTag: '*', notDependOnLibsWithTags: ['scope:intelligence'] }],
+        },
+      ],
+    },
+  },
+  // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-12 / AC-2 (S6) — libs/entitlement, libs/subscription and libs/metering are
+  // scope:commerce: no production file outside apps/commerce-service imports them (the scope constraints above;
+  // proven independently of lint by apps/commerce-service/src/tests/commerce-owner-imports.spec.ts). Test-environment
+  // exception, narrowly scoped (the pact-provider precedent below): the gated real-Postgres *.integration.spec.ts
+  // files of the other services keep building the real commerce services in-process to exercise their routes
+  // end to end (typed divergence DV-S6-4). Unit specs fake the @aramo/commerce-contracts ports instead.
+  {
+    files: ['apps/*/src/tests/**/*.integration.spec.ts', 'libs/identity/src/tests/**/*.integration.spec.ts'],
+    ignores: ['apps/commerce-service/**', 'apps/talent-intelligence-service/**'],
+    rules: {
+      '@nx/enforce-module-boundaries': [
+        'error',
+        {
+          enforceBuildableLibDependency: true,
+          allow: ['@aramo/entitlement', '@aramo/subscription', '@aramo/metering'],
           depConstraints: [...SCOPE_DEP_CONSTRAINTS, { sourceTag: '*', notDependOnLibsWithTags: ['scope:intelligence'] }],
         },
       ],

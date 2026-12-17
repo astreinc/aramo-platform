@@ -1,5 +1,10 @@
 # Runbook — CCP platform-owner bootstrap (A9, the one-time D7 command)
 
+> **RETIRED — COMMERCE-OWNER-1 (LOCKED bddec0fe) S6 (R-13).** The command, its npm script and org-service's
+> `POST /internal/org/commercial/platform-owner-bootstrap` are removed: the bootstrap already ran in production and
+> org-service no longer holds a commerce schema grant. This runbook is historical. A first platform owner for a fresh
+> environment is a backlog item (a commerce-hosted bootstrap).
+
 > **Design approval is not production migration authority (ruling A0-C15).** This command is a
 > **production write**. It **must never run against production without explicit PO authorization**
 > for that run (T2-F1-H3 Amendment A1, A1-2(7): "Running the command against production is a production

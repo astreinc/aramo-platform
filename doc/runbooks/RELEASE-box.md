@@ -1223,6 +1223,50 @@ of 100); commerce records them in `metering."UsageEvent"` (idempotent on source 
 7. Tenant reset: the CLI now also needs `COMMERCE_SERVICE_URL` and `COMMERCE_S2S_KEY_ATS` (both already in the
    ats-service container); its retained-usage count is commerce's usage summary.
 
+### COMMERCE-OWNER-1 S6 — entitlement, subscription and metering reachable only by commerce-service (same directive, R-12 / R-13)
+
+From S6 no other service imports or reaches the commerce code or schemas: sign-service, ats-service (the API and the
+CLIs run from its image), org-service, platform-admin, auth-service and documents-service hold no in-process commerce
+module and read plans, subscriptions and usage only through commerce-service's signed routes.
+
+1. Moved operator command — the legal-change notice (Privacy Notice 1.1 E-6) now runs in the commerce-service image
+   (its evidence store is the subscription schema). Same arguments, same exit codes:
+   `docker compose -p aramo-singlebox -f docker-compose.prod.yml run --rm commerce-service node dist/apps/commerce-service/src/legal-change-notice.main.js --document <key> --version <v> --effective-date <YYYY-MM-DD> --dry-run`
+   It reads the account holders from org-service as caller `commerce` (`ORG_S2S_KEY_COMMERCE`, already set since S1)
+   and, with `--send`, mails through commerce-service's mailer (the renewal-notice settings, already set). The
+   platform-admin entry point is gone.
+2. Retired command — the one-time CCP platform-owner bootstrap (`npm run ccp:bootstrap-platform-owner`,
+   `POST /internal/org/commercial/platform-owner-bootstrap`) is removed: it already ran in production and org-service
+   no longer holds a commerce schema grant. A fresh environment that needs a first platform owner is a backlog item
+   (a commerce-hosted bootstrap), not a release step. `doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md` is
+   historical from this release.
+3. Keys and environment: none new. ats-service's startup policy-coverage check now lists the ATS tenants through
+   commerce-service (`COMMERCE_S2S_KEY_ATS`, already set); an unreachable commerce-service is logged by the check
+   and never fails the boot.
+4. Order (STEP 6): as S1 to S5 — `commerce-service` first, then the other services.
+5. The schema revoke — the LAST step of the release, after every service runs this release's images. Separate PO
+   authorization. `migrate-prod.sh` re-runs `deploy/db-roles/aramo-domain-roles.sql` after every migration run, so the
+   revoke is gated on the database setting `aramo.commerce_owner_only` (the `aramo.identity_owner_only` precedent): a
+   one-way release-order switch, not a restore path.
+   1. Preconditions: `commerce-service`, `api` (ats-service), `talent-intake-worker`, `sign-service`, `org-service`,
+      `platform-admin`, `auth-service` and `documents-service` all run this release's images (`docker compose ps`).
+      An older image that still reads `entitlement`, `subscription` or `metering` in-process fails closed after the
+      revoke.
+   2. Set the gate, as the owner, in the `aramo` database:
+      `ALTER DATABASE aramo SET aramo.commerce_owner_only = 'on';`
+   3. Re-run the role script in a NEW session: `bash deploy/migrate-prod.sh` (zero pending migrations). Its
+      `$verify$` postcondition fails the run if any role other than `aramo_commerce_rw` and its members (superusers
+      and the schema owner excepted) keeps USAGE, CREATE, a table, sequence or default privilege in `entitlement`,
+      `subscription` or `metering`, or if PUBLIC does. This includes `aramo_auth_rw` (the recon's over-grant, iii-3).
+      A failure: STOP, report.
+   4. Verify (booleans only):
+      `SELECT r, has_schema_privilege(r,'entitlement','USAGE'), has_schema_privilege(r,'subscription','USAGE'), has_schema_privilege(r,'metering','USAGE') FROM unnest(ARRAY['aramo_ats_rw','aramo_sign_rw','aramo_auth_rw','aramo_platform_rw','aramo_org_rw','aramo_documents_rw','aramo_commerce_rw']) r;`
+      → `f | f | f` for every role except `aramo_commerce_rw` (`t | t | t`). Then a sign-in, an ATS requisition list,
+      an Aramo Sign send, the operator console's CCP pages and a Sign checkout page load, and no service logs
+      `permission denied for schema entitlement` / `subscription` / `metering`.
+   5. Stop condition (no restore path): the gate stays on. A failure in 3 or 4 is a defect in the service that still
+      reads a commerce schema: STOP and report it with the log line; do not reset the gate without a new PO ruling.
+
 ## Tenant reset CLI — runs inside the server (Track-0 Tenant Reset & Archive; D-7(b) PO ruling 2026-12-15)
 
 The `tenant-reset` CLI permanently destroys one tenant's requisition-domain data after archiving it. A real

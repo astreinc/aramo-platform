@@ -1,6 +1,6 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import type { CapacityService } from '@aramo/subscription';
+import type { CommerceCapacity } from '@aramo/commerce-contracts';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -15,8 +15,8 @@ import { orgDirectoryFrom } from './helpers/org-directory-from.js';
 const AUTH = { sub: 'u1', tenant_id: 't1', scopes: [], consumer_type: 'sign' } as unknown as AuthContextType;
 
 describe('AramoSignStorageGate', () => {
-  const gate = (reserve: CapacityService['reserve']) => {
-    const capacity = { reserve: vi.fn(reserve), release: vi.fn(async () => true) } as unknown as CapacityService;
+  const gate = (reserve: CommerceCapacity['reserve']) => {
+    const capacity = { reserve: vi.fn(reserve), release: vi.fn(async () => true) } as unknown as CommerceCapacity;
     return { g: new AramoSignStorageGate(capacity), capacity };
   };
 

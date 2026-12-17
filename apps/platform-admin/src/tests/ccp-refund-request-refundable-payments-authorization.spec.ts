@@ -18,7 +18,6 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { RefundablePaymentsService } from '@aramo/subscription';
 import { type RefundablePayments } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialBillingStatusController } from '../app/platform/platform-commercial-billing-status.controller.js';
@@ -138,7 +137,6 @@ describe('Console Refund Request — per-role authorization on GET refundable-pa
         // COMMERCE-OWNER-1 S4c — the console ports are always bound (no longer @Optional); unused by these routes.
         { provide: CCP_STORE_PRICES, useValue: { priceReconciliation: vi.fn(async () => []) } },
         { provide: CCP_BILLING_PRODUCTS_REPORT, useValue: { mismatchReport: vi.fn(async () => []) } },
-        { provide: RefundablePaymentsService, useValue: refundable },
       ],
     }).compile();
     app = moduleRef.createNestApplication({ logger: false });

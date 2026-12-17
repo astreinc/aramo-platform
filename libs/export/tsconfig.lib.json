@@ -14,7 +14,6 @@
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
       "@aramo/company": ["../../dist/libs/company/src/index.d.ts"],
       "@aramo/contact": ["../../dist/libs/contact/src/index.d.ts"],
-      "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/pipeline": ["../../dist/libs/pipeline/src/index.d.ts"],
       "@aramo/requisition": ["../../dist/libs/requisition/src/index.d.ts"],
       "@aramo/talent-record": ["../../dist/libs/talent-record/src/index.d.ts"]

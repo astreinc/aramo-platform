@@ -1,6 +1,5 @@
 import type { AuthContextType } from '@aramo/auth';
-import type { CommercePlanAccess } from '@aramo/commerce-contracts';
-import type { SubscriptionLifecycleService } from '@aramo/subscription';
+import type { CommerceAccounts, CommercePlanAccess } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PlatformSignController } from '../app/platform/platform-sign.controller.js';
@@ -16,7 +15,7 @@ function build(tenant: unknown = { id: T, kind: 'BUSINESS' }) {
   const lifecycle = {
     account: vi.fn(async () => ({ subscription: { plan_key: 'aramo-sign-business-v1', status: 'ACTIVE' }, allowance: { subscribed: true, used: 3, limit: 100 }, billing_available: true })),
     recentBillingEvents: vi.fn(async () => [{ event_type: 'invoice.paid', outcome: 'APPLIED', detail: null, event_created_at: new Date(0), received_at: new Date(0) }]),
-  } as unknown as SubscriptionLifecycleService;
+  } as unknown as CommerceAccounts;
   const c = new PlatformSignController(
     // D-7(b) (LOCKED) R-3 — the tenant is an org contract read (ORG_PLATFORM_CONSOLE tenant detail).
     { tenantDetail: vi.fn(async () => (tenant === null ? null : { tenant })) } as never,

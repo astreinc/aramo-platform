@@ -47,9 +47,9 @@ describe('aramo_commerce_rw (aramo-domain-roles.sql)', () => {
     expect(verify).toContain('aramo_commerce_rw must reach only entitlement, subscription and metering');
   });
 
-  it('S1 leaves the other roles\' grants on the three schemas unchanged (the revokes are S6, R-13)', () => {
+  it('the ungated plan still lists the three for sign and org: the S6 (R-13) revokes run only behind aramo.commerce_owner_only', () => {
     expect(p.get('aramo_sign_rw')?.schemas).toEqual(expect.arrayContaining(COMMERCE_SCHEMAS));
     expect(p.get('aramo_org_rw')?.schemas).toEqual(expect.arrayContaining(COMMERCE_SCHEMAS));
-    expect(SQL).not.toContain('aramo.commerce_owner_only');
+    expect(SQL).toContain("IF coalesce(current_setting('aramo.commerce_owner_only', true), '') = 'on' THEN");
   });
 });

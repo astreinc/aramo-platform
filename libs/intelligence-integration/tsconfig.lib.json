@@ -10,7 +10,6 @@
     "paths": {
       "@aramo/commerce-contracts": ["../../dist/libs/commerce-contracts/src/index.d.ts"],
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
-      "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/events": ["../../dist/libs/events/src/index.d.ts"],
       "@aramo/intelligence-contracts": ["../../dist/libs/intelligence-contracts/src/index.d.ts"],
       "@aramo/talent-evidence": ["../../dist/libs/talent-evidence/src/index.d.ts"],

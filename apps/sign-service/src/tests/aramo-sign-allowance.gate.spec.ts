@@ -1,6 +1,6 @@
 import { AramoError } from '@aramo/common';
 import type { EsignRepository } from '@aramo/sign';
-import type { AllowanceService } from '@aramo/subscription';
+import type { CommerceAllowances } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AramoSignAllowanceGate } from '../app/aramo-sign-allowance.gate.js';
@@ -10,14 +10,14 @@ import { AramoSignAllowanceGate } from '../app/aramo-sign-allowance.gate.js';
 
 const STATUS = { subscribed: true, plan_key: 'p', allowance_key: 'sign.envelopes', limit: 100, used: 100, remaining: 0, period_start: new Date('2026-10-01T00:00:00Z'), period_end: new Date('2026-11-01T00:00:00Z'), threshold: 'EXHAUSTED' };
 
-function mk(over: Partial<Record<keyof AllowanceService, unknown>> = {}, envelopeStatus = 'DRAFT') {
+function mk(over: Partial<Record<keyof CommerceAllowances, unknown>> = {}, envelopeStatus = 'DRAFT') {
   const allowance = {
     resolveStale: vi.fn(async () => ({ consumed: 0, released: 0, unknown: 0 })),
     reserve: vi.fn(async () => ({ ok: true, already: false, status: STATUS })),
     consume: vi.fn(async () => 'CONSUMED'),
     release: vi.fn(async () => true),
     ...over,
-  } as unknown as AllowanceService;
+  } as unknown as CommerceAllowances;
   let status = envelopeStatus;
   const repo = { getEnvelope: vi.fn(async () => ({ status })) } as unknown as EsignRepository;
   return { gate: new AramoSignAllowanceGate(allowance, repo), allowance, repo, setStatus: (s: string) => (status = s) };

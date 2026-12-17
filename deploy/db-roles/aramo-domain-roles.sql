@@ -52,9 +52,9 @@
 --                      never its to fire). No sign, org_integration, ats_documents, ATS or
 --                      intelligence schema.
 --   aramo_commerce_rw  commerce-service (COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1, S1): read-write on
---                      entitlement, subscription and metering ONLY — the three schemas it will own. S1
---                      only ADDS the role: the other roles keep their grants on these schemas until S6
---                      (R-13) revokes them behind its owner-only gate. The postcondition proves the
+--                      entitlement, subscription and metering ONLY — the three schemas it owns. S1 only
+--                      ADDED the role; S6 (R-13) revokes the three from every other role behind the
+--                      owner-only gate aramo.commerce_owner_only (see below). The postcondition proves the
 --                      commerce role has full DML on every table of the three and USAGE on no other schema.
 --
 -- ats_documents (Documents Amendment A3-1 / A3-5): aramo_ats_rw read-write, the ONLY role; documents:
@@ -98,6 +98,16 @@
 -- (PO ruling 2026-12-15: sign-service asks org-service, then deletes under a Sign advisory lock that the guard
 -- replaced by sign migration 20261215150000_sign_legacy_render_guard_lock tests; no identity reference left).
 --
+-- entitlement, subscription, metering (COMMERCE-OWNER-1 (LOCKED bddec0fe) R-13, S6): the plan-access, subscription and
+-- usage data is commerce-service's; aramo_commerce_rw keeps full DML. Like identity's, the revoke is a release-order
+-- switch: it is gated on the database setting aramo.commerce_owner_only = 'on', which the one-time COMMERCE-OWNER-1
+-- S6 runbook step sets (ALTER DATABASE) only after every service runs the images that call commerce-service; every
+-- later re-run keeps the revoke. With it on: aramo_ats_rw, aramo_auth_rw and aramo_platform_rw (the three join their
+-- all_except lists — this closes the auth over-grant of the recon, iii-3), aramo_sign_rw and aramo_org_rw (the three
+-- leave their only-lists) and aramo_documents_rw (no entitlement part in $documents_reads$) reach nothing there,
+-- PUBLIC holds nothing there, and the postcondition raises if any role other than aramo_commerce_rw (and its
+-- members) keeps a privilege on these schemas.
+--
 -- The migration owner keeps ownership of every object; no group role owns or can ALTER/DROP
 -- anything. Table privileges are SELECT, INSERT, UPDATE, DELETE (no TRUNCATE, REFERENCES or
 -- TRIGGER); sequences USAGE, SELECT, UPDATE. EXECUTE stays as each migration set it (PUBLIC by
@@ -140,6 +150,16 @@ BEGIN
     plan := jsonb_set(plan, '{aramo_auth_rw,schemas}', (plan -> 'aramo_auth_rw' -> 'schemas') || '["identity"]'::jsonb);
     plan := jsonb_set(plan, '{aramo_platform_rw,schemas}', (plan -> 'aramo_platform_rw' -> 'schemas') || '["identity"]'::jsonb);
     plan := jsonb_set(plan, '{aramo_sign_rw,schemas}', (plan -> 'aramo_sign_rw' -> 'schemas') - 'identity');
+  END IF;
+  -- COMMERCE-OWNER-1 R-13 (S6) — once the commerce owner-only gate is on, entitlement, subscription and metering
+  -- join the all_except lists of aramo_ats_rw, aramo_auth_rw and aramo_platform_rw, and leave the only-lists of
+  -- aramo_sign_rw and aramo_org_rw (see the header).
+  IF coalesce(current_setting('aramo.commerce_owner_only', true), '') = 'on' THEN
+    plan := jsonb_set(plan, '{aramo_ats_rw,schemas}', (plan -> 'aramo_ats_rw' -> 'schemas') || '["entitlement", "subscription", "metering"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_auth_rw,schemas}', (plan -> 'aramo_auth_rw' -> 'schemas') || '["entitlement", "subscription", "metering"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_platform_rw,schemas}', (plan -> 'aramo_platform_rw' -> 'schemas') || '["entitlement", "subscription", "metering"]'::jsonb);
+    plan := jsonb_set(plan, '{aramo_sign_rw,schemas}', (plan -> 'aramo_sign_rw' -> 'schemas') - 'entitlement' - 'subscription' - 'metering');
+    plan := jsonb_set(plan, '{aramo_org_rw,schemas}', (plan -> 'aramo_org_rw' -> 'schemas') - 'entitlement' - 'subscription' - 'metering');
   END IF;
   SELECT array_agg(nspname ORDER BY nspname) INTO app_schemas
     FROM pg_namespace
@@ -185,6 +205,20 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'org_integration') THEN
     REVOKE ALL ON SCHEMA org_integration FROM PUBLIC;
     REVOKE ALL ON ALL TABLES IN SCHEMA org_integration FROM PUBLIC;
+  END IF;
+  -- COMMERCE-OWNER-1 R-13 (S6) — with the commerce owner-only gate on, no PUBLIC privilege on the commerce schemas.
+  IF coalesce(current_setting('aramo.commerce_owner_only', true), '') = 'on' THEN
+    DECLARE
+      c TEXT;
+    BEGIN
+      FOREACH c IN ARRAY ARRAY['entitlement', 'subscription', 'metering'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = c) THEN
+          EXECUTE format('REVOKE ALL ON SCHEMA %I FROM PUBLIC', c);
+          EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM PUBLIC', c);
+          EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA %I FROM PUBLIC', c);
+        END IF;
+      END LOOP;
+    END;
   END IF;
   -- D-7(b) R-7 (S6) — no PUBLIC privilege on identity (org-service's): its group-role grants are the only path.
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'identity') THEN
@@ -315,7 +349,10 @@ BEGIN
       END IF;
     END LOOP;
   END IF;
-  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'entitlement') THEN
+  -- COMMERCE-OWNER-1 R-13 (S6) — documents-service reads plan access through commerce-service (S2): with the
+  -- commerce owner-only gate on, the entitlement part is not granted (the plan above revoked it).
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'entitlement')
+     AND coalesce(current_setting('aramo.commerce_owner_only', true), '') <> 'on' THEN
     GRANT USAGE ON SCHEMA entitlement TO aramo_documents_rw;
     IF to_regclass('entitlement."TenantEntitlement"') IS NOT NULL THEN
       GRANT SELECT ON entitlement."TenantEntitlement" TO aramo_documents_rw;
@@ -418,6 +455,7 @@ BEGIN
                                      ('identity', 'SignCustomRoleAssignment'), ('identity', 'SignCustomRole'),
                                      ('identity', 'AuthorizationVersion'), ('entitlement', 'TenantEntitlement'))
      AND (schemaname <> 'identity' OR coalesce(current_setting('aramo.identity_owner_only', true), '') <> 'on')
+     AND (schemaname <> 'entitlement' OR coalesce(current_setting('aramo.commerce_owner_only', true), '') <> 'on')
      AND (NOT has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'SELECT')
           OR has_table_privilege('aramo_documents_rw', format('%I.%I', schemaname, tablename), 'INSERT,UPDATE,DELETE,TRUNCATE'))
    LIMIT 1;
@@ -699,7 +737,7 @@ BEGIN
   END IF;
   -- COMMERCE-OWNER-1 (LOCKED bddec0fe) R-1 (S1) — aramo_commerce_rw: USAGE and full DML on every table of
   -- entitlement, subscription and metering, and USAGE on no other application schema. (Who ELSE may reach
-  -- the three schemas is S6's postcondition, behind its owner-only gate.)
+  -- the three schemas is S6's postcondition below, behind its owner-only gate.)
   DECLARE
     s TEXT;
   BEGIN
@@ -733,5 +771,45 @@ BEGIN
       RAISE EXCEPTION 'domain roles: aramo_commerce_rw must reach only entitlement, subscription and metering (has USAGE on schema %)', v_hit;
     END IF;
   END;
+  -- COMMERCE-OWNER-1 (LOCKED bddec0fe) R-13 (S6) — with the commerce owner-only gate on, no login or role other than
+  -- aramo_commerce_rw (and its members) keeps any privilege on entitlement, subscription or metering: schema USAGE
+  -- or CREATE, a table, a sequence or a default privilege. PUBLIC included. Superusers, the pg_* roles and each
+  -- schema's owner (the migration owner) are the only exemptions.
+  IF coalesce(current_setting('aramo.commerce_owner_only', true), '') = 'on' THEN
+    DECLARE
+      c TEXT;
+    BEGIN
+      FOREACH c IN ARRAY ARRAY['entitlement', 'subscription', 'metering'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = c) THEN
+          IF has_schema_privilege('public', c, 'USAGE') THEN
+            RAISE EXCEPTION 'domain roles: PUBLIC has USAGE on schema % (COMMERCE-OWNER-1 R-13)', c;
+          END IF;
+          v_hit := NULL;
+          SELECT ro.rolname INTO v_hit
+            FROM pg_roles ro
+           WHERE NOT ro.rolsuper
+             AND ro.rolname NOT LIKE 'pg\_%'
+             AND ro.oid <> (SELECT nspowner FROM pg_namespace WHERE nspname = c)
+             AND NOT pg_has_role(ro.oid, 'aramo_commerce_rw', 'MEMBER')
+             AND (has_schema_privilege(ro.oid, c, 'USAGE,CREATE')
+                  OR EXISTS (SELECT 1 FROM pg_tables t
+                              WHERE t.schemaname = c AND t.tableowner <> ro.rolname
+                                AND has_table_privilege(ro.oid, format('%I.%I', t.schemaname, t.tablename), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))
+                  OR EXISTS (SELECT 1 FROM information_schema.sequences q
+                              WHERE q.sequence_schema = c
+                                AND has_sequence_privilege(ro.oid, format('%I.%I', q.sequence_schema, q.sequence_name), 'USAGE,SELECT,UPDATE'))
+                  OR EXISTS (SELECT 1 FROM pg_default_acl d
+                               JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                               CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+                              WHERE n.nspname = c AND a.grantee = ro.oid))
+           ORDER BY ro.rolname
+           LIMIT 1;
+          IF v_hit IS NOT NULL THEN
+            RAISE EXCEPTION 'domain roles: % holds a privilege in schema % (COMMERCE-OWNER-1 R-13: aramo_commerce_rw only)', v_hit, c;
+          END IF;
+        END IF;
+      END LOOP;
+    END;
+  END IF;
 END
 $verify$;

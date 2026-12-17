@@ -12,7 +12,6 @@
       "@aramo/auth": ["../../dist/libs/auth/src/index.d.ts"],
       "@aramo/authorization": ["../../dist/libs/authorization/src/index.d.ts"],
       "@aramo/common": ["../../dist/libs/common/src/index.d.ts"],
-      "@aramo/entitlement": ["../../dist/libs/entitlement/src/index.d.ts"],
       "@aramo/object-storage": ["../../dist/libs/object-storage/src/index.d.ts"],
       "@aramo/talent-record": ["../../dist/libs/talent-record/src/index.d.ts"]
     }
