@@ -1,7 +1,7 @@
 import type { Provider } from '@nestjs/common';
 import type { TestingModuleBuilder } from '@nestjs/testing';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
-import { FakePrivacyStore, InMemoryOrgService, fakeOrgPlatformCommands, fakeOrgPlatformConsole, fakeOrgPrivacyRequests, type OrgContractFakeOptions } from '@aramo/common';
+import { FakePrivacyStore, InMemoryCommerceService, InMemoryOrgService, fakeOrgPlatformCommands, fakeOrgPlatformConsole, fakeOrgPrivacyRequests, seededGrants, type OrgContractFakeOptions } from '@aramo/common';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
@@ -38,7 +38,28 @@ export interface PlatformOrgFakeOptions {
   authorization?: boolean;
   /** The privacy store the `platform` privacy facade reads and writes (one per fake). */
   privacy?: FakePrivacyStore;
+  /**
+   * COMMERCE-OWNER-1 S7 (R-14) — platform-admin's commerce plan-access and accounts tokens: the shared commerce
+   * contract fake over the same org (default: platformCommerce(org) — plan reads union the spec database's seeded
+   * entitlement rows, DV-S7-1), or `false` for a spec that runs the real owner in-process (startCommerceOwner).
+   */
+  commerce?: InMemoryCommerceService | false;
 }
+
+const commerceOf = new WeakMap<InMemoryOrgService, InMemoryCommerceService>();
+
+/** The spec's fake commerce-service over `org` (created on first use). */
+export function platformCommerce(org: InMemoryOrgService): InMemoryCommerceService {
+  let c = commerceOf.get(org);
+  if (c === undefined) {
+    c = new InMemoryCommerceService(org, undefined, seededGrants());
+    commerceOf.set(org, c);
+  }
+  return c;
+}
+
+/** The commerce contract tokens platform-admin binds besides the console's CCP ports. */
+export const PLATFORM_COMMERCE_PORTS = ['planAccess', 'accounts'] as const;
 
 function bindings(org: InMemoryOrgService, opts: PlatformOrgFakeOptions): Array<{ provide: string | symbol; useValue: unknown }> {
   const out: Array<{ provide: string | symbol; useValue: unknown }> = [
@@ -49,6 +70,7 @@ function bindings(org: InMemoryOrgService, opts: PlatformOrgFakeOptions): Array<
     { provide: ORG_IDENTITY_DIRECTORY, useValue: org.directory },
   ];
   if (opts.authorization !== false) out.push({ provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: org.authorization });
+  if (opts.commerce !== false) out.push(...(opts.commerce ?? platformCommerce(org)).bindings(PLATFORM_COMMERCE_PORTS));
   return out;
 }
 

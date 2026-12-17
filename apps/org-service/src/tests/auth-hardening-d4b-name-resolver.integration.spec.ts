@@ -25,6 +25,7 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // HF-AUTH-1 — compact tokens carry no scopes; the guard resolves them via this
 // configurable resolver. The mint helper's grant() returns a fresh authz_version
@@ -205,7 +206,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       process.env['AUTH_AUDIENCE'] = AUDIENCE;
       process.env['AUTH_PUBLIC_KEY'] = publicPem;
 
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
         .useValue(__authzTestResolver)
         .compile();

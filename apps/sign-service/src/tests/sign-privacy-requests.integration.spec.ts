@@ -20,7 +20,7 @@ import { AppModule } from '../app/app.module.js';
 import { PrivacyWebBudget } from '../app/privacy/sign-privacy-request.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
 
-import { signOrgContractFake, signOrgPrivacyRequests, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, signOrgPrivacyRequests, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A7 §3 (R-1..R-4, R-17) — privacy requests and the
 // staged deletion execution, on real Postgres 17 with the real AppModule, every Sign-side
@@ -218,6 +218,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     delete process.env['REDIS_URL'];
     delete process.env[FLAG];
 
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
+
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(MAILER_PORT)
       .useValue({ send: async (m: SendEmailInput) => (mails.push(m), { message_id: `m-${mails.length}` }) })
@@ -246,6 +249,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {

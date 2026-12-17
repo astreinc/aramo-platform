@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../app/app.module.js';
 
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Privacy Notice 1.1 remediation E-6 — the in-service notice (v1/sign/legal/notices) on real
 // Postgres 17 with the real AppModule, every module's real migrations and real RS256 sign-consumer
@@ -116,6 +116,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['AUTH_PUBLIC_KEY'] = await exportSPKI(kp.publicKey);
     delete process.env['REDIS_URL'];
 
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
+
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(UPCOMING_LEGAL_CHANGE_SOURCE)
       .useValue(
@@ -135,6 +138,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {

@@ -10,9 +10,10 @@ import {
   ProductContextError,
   SIGN_PRODUCT_KEY,
   type UsageReconciliation,
+  ESIGN_ENVELOPE_ALLOWANCE,
+  ESIGN_ENVELOPE_SENT_EVENT,
 } from '@aramo/commerce-contracts';
 
-import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '../index.js';
 import { AllowanceService } from '../lib/allowance.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { USAGE_METRICS, usageMetricOf, usageMetricsOf } from '../lib/usage/usage-metrics.js';

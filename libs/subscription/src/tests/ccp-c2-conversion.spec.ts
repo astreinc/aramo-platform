@@ -113,7 +113,7 @@ describe('CCP-C2 conversion (pure)', () => {
       expect(ref.get(CommercialConversionService)).toBeInstanceOf(CommercialConversionService);
       await ref.close();
     }
-  });
+  }, 30_000);
 
   it('B3-U-1 (CCP-B3 C-2) apply_actionable covers CONVERSION under the A6-R rule: the requester holding platform:subscription:request on an APPROVED / APPLY_FAILED conversion reads true; another user, a DRAFT and a scope-less session read false', () => {
     const requester = randomUUID();

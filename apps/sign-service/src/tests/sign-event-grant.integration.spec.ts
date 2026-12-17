@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 import { encryptWebhookSecret } from '../app/integrations/webhook-secrets.js';
 
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Addendum S6 ruling 1 — END-TO-END on real Postgres 17 with the real AppModule:
 // the event-bound executed-artifact read grant. The ATS authenticates as its own
@@ -123,6 +123,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
     ids['ats_sub'] = (await subs.createSubscription({ application_id: ids['ats_app']!, installation_id: null, tenant_id: null, target_url: 'http://ats-service:3000/v1/integrations/sign/webhooks', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_ats'), internal: true, created_by: null })).id;
     ids['acme_sub'] = (await subs.createSubscription({ application_id: ids['acme_app'], installation_id: ids['acme_inst'], tenant_id: TENANT_A, target_url: 'https://hooks.acme.test/x', event_types: [], secret_ciphertext: encryptWebhookSecret('whs_acme'), internal: false, created_by: null })).id;
 
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
+
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
@@ -132,6 +135,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Addendum S6 — e
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {

@@ -1222,6 +1222,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/ats-batch4a-pipeline-activity.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/ats-batch5-calendar-saved-list.integration.spec.ts",
       "status": "excluded",
       "to": "libs/calendar/prisma/migrations/20260602120000_init_calendar_model/migration.sql"
@@ -1858,6 +1864,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/ats-batch6-reporting-dashboard.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/ats-batch7-import-engine.integration.spec.ts",
       "status": "excluded",
       "to": "libs/company/prisma/migrations/20260601160000_init_company_model/migration.sql"
@@ -2347,6 +2359,12 @@
       "from": "apps/ats-service/src/tests/ats-batch8-pr-a8-4-export.integration.spec.ts",
       "status": "excluded",
       "to": "libs/talent-record/prisma/migrations/20260910130000_add_talent_title_and_country/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/ats-batch8-pr-a8-4-export.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -3532,6 +3550,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/conversation-started.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/conversation-started.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/ai-draft/prisma/migrations/20260525170000_init/migration.sql"
@@ -3703,6 +3727,12 @@
       "from": "apps/ats-service/src/tests/conversation-started.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/conversation-started.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -4408,6 +4438,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/l2g-placement-lifecycle-orchestrator.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/l2i-d1-connector-seam-boundary.spec.ts",
       "status": "excluded",
       "to": "libs/integration/src/lib/lifecycle/pipeline-disposition-mapping.repository.ts"
@@ -4525,6 +4561,12 @@
       "from": "apps/ats-service/src/tests/l2i-d1-inbound-orchestrator.integration.spec.ts",
       "status": "excluded",
       "to": "libs/requisition/prisma/migrations/20260907120000_add_requisition_postal_code/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/l2i-d1-inbound-orchestrator.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -4792,6 +4834,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/outreach-send-consent-revoked.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/outreach-send.integration.spec.ts",
       "status": "excluded",
       "to": "libs/ai-draft/prisma/migrations/20260525170000_init/migration.sql"
@@ -4966,6 +5014,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/outreach-send.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/outreach-send.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/ai-draft/prisma/migrations/20260525170000_init/migration.sql"
@@ -5137,6 +5191,12 @@
       "from": "apps/ats-service/src/tests/outreach-send.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/outreach-send.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -6388,6 +6448,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/response-received.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/response-received.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/ai-draft/prisma/migrations/20260525170000_init/migration.sql"
@@ -6559,6 +6625,12 @@
       "from": "apps/ats-service/src/tests/response-received.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/response-received.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -6904,6 +6976,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/selection-create.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/selection-transition.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/consent/prisma/migrations/20260429164414_initial_consent_schema/migration.sql"
@@ -7075,6 +7153,12 @@
       "from": "apps/ats-service/src/tests/selection-transition.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/selection-transition.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -7267,6 +7351,12 @@
       "from": "apps/ats-service/src/tests/selection.controller.integration.spec.ts",
       "status": "excluded",
       "to": "libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/selection.controller.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -7936,6 +8026,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/submittal-confirm.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "apps/ats-service/src/tests/submittal-create.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/consent/prisma/migrations/20260429164414_initial_consent_schema/migration.sql"
@@ -8593,6 +8689,12 @@
       "from": "apps/ats-service/src/tests/submittal-revoke.negative-shape.spec.ts",
       "status": "excluded",
       "to": "libs/talent-evidence/prisma/migrations/20260922120000_doc1b_talentdocument_reconciliation/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/ats-service/src/tests/submittal-revoke.negative-shape.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -9580,6 +9682,12 @@
       "to": "apps/commerce-service/src/commerce-negative-control/commerce-imports-ats.fixture.ts"
     },
     {
+      "excludedBy": "src/tests/**/*",
+      "from": "apps/commerce-service/src/tests/commerce-s6-owner-only-roles.spec.ts",
+      "status": "excluded",
+      "to": "deploy/db-roles/aramo-domain-roles.sql"
+    },
+    {
       "from": "apps/documents-service/Dockerfile",
       "status": "unscoped",
       "to": "doc/runbooks/run-layer.md"
@@ -10564,11 +10672,6 @@
       "from": "apps/platform-admin/project.json",
       "status": "unscoped",
       "to": "apps/platform-admin/tsconfig.app.json"
-    },
-    {
-      "from": "apps/platform-admin/src/app/legal-notice/legal-change-notice.args.ts",
-      "status": "production",
-      "to": "apps/platform-admin/src/legal-change-notice.main.ts"
     },
     {
       "from": "apps/platform-admin/src/app/platform/billing-asset-upload.constants.ts",
@@ -14384,11 +14487,6 @@
     {
       "from": "doc/ccp/runbook-dry-runs-20261025.md",
       "status": "unscoped",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
-    },
-    {
-      "from": "doc/ccp/runbook-dry-runs-20261025.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-platform-owner-bootstrap.ts"
     },
     {
@@ -16110,11 +16208,6 @@
       "from": "doc/ccp/slices/CCP-A9-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/prisma/migrations/20261025180100_ccp_a9_role_change_apply_bootstrap/migration.sql"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A9-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A9-acceptance.md",
@@ -18789,11 +18882,6 @@
     {
       "from": "doc/ccp/slices/CCP-D5-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-D5-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-policy-governance.service.ts"
     },
     {
@@ -18870,16 +18958,6 @@
       "from": "doc/ccp/slices/CCP-FIX1-acceptance.md",
       "status": "unscoped",
       "to": "libs/identity/src/tests/fixtures/ccp-a9-compensating.sql"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-FIX1-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-FIX1-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-FIX1-acceptance.md",
@@ -27221,6 +27299,11 @@
     {
       "from": "doc/runbooks/RELEASE-box.md",
       "status": "unscoped",
+      "to": "doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md"
+    },
+    {
+      "from": "doc/runbooks/RELEASE-box.md",
+      "status": "unscoped",
       "to": "doc/runbooks/sign/monitoring-and-alerts.md"
     },
     {
@@ -27676,17 +27759,7 @@
     {
       "from": "doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md",
       "status": "unscoped",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
-    },
-    {
-      "from": "doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-platform-owner-bootstrap.ts"
-    },
-    {
-      "from": "doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts"
     },
     {
       "from": "doc/runbooks/RUNBOOK-ccp-recovery.md",
@@ -28873,6 +28946,11 @@
       "from": "eslint.config.mjs",
       "status": "unscoped",
       "to": "apps/commerce-service/src/tests/commerce-negative-control.spec.ts"
+    },
+    {
+      "from": "eslint.config.mjs",
+      "status": "unscoped",
+      "to": "apps/commerce-service/src/tests/commerce-owner-imports.spec.ts"
     },
     {
       "from": "eslint.config.mjs",
@@ -31847,11 +31925,6 @@
       "to": "pact/provider/src/verify-org.ts"
     },
     {
-      "from": "libs/org-connections/src/lib/platform-commands-contract.ts",
-      "status": "production",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
-    },
-    {
       "from": "libs/org-connections/src/lib/tenant-branding-contract.ts",
       "status": "production",
       "to": "pact/provider/src/verify-org.ts"
@@ -32009,6 +32082,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/external-source-event.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/pipeline/src/tests/helpers/policy-store-migrations.ts",
       "status": "excluded",
       "to": "libs/policy-store/prisma/migrations/20260730120000_init_policy_store/migration.sql"
@@ -32069,6 +32148,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-capacity-authority-removed-b2.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/pipeline/src/tests/pipeline-evidence-milestones.integration.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20260602140000_init_activity_model/migration.sql"
@@ -32093,6 +32178,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-evidence-milestones.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/pipeline/src/tests/pipeline-l2a-integrity.integration.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20260602140000_init_activity_model/migration.sql"
@@ -32114,6 +32205,12 @@
       "from": "libs/pipeline/src/tests/pipeline-l2a-integrity.integration.spec.ts",
       "status": "excluded",
       "to": "libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-l2a-integrity.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -32153,6 +32250,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-l2b-durable-episode.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/pipeline/src/tests/pipeline-l2c-recruiter-lifecycle.integration.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20260602140000_init_activity_model/migration.sql"
@@ -32189,6 +32292,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-l2c-recruiter-lifecycle.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/pipeline/src/tests/pipeline-l2d-entry-provenance.integration.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20260602140000_init_activity_model/migration.sql"
@@ -32225,6 +32334,12 @@
     },
     {
       "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-l2d-entry-provenance.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
       "from": "libs/pipeline/src/tests/pipeline-sw1-find-live-episode.integration.spec.ts",
       "status": "excluded",
       "to": "libs/activity/prisma/migrations/20260602140000_init_activity_model/migration.sql"
@@ -32246,6 +32361,12 @@
       "from": "libs/pipeline/src/tests/pipeline-sw1-find-live-episode.integration.spec.ts",
       "status": "excluded",
       "to": "libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-sw1-find-live-episode.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -32282,6 +32403,12 @@
       "from": "libs/pipeline/src/tests/pipeline-void-correction.integration.spec.ts",
       "status": "excluded",
       "to": "libs/requisition/prisma/migrations/20260907120000_add_requisition_postal_code/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-void-correction.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -32324,6 +32451,12 @@
       "from": "libs/pipeline/src/tests/pipeline-write-invariants.integration.spec.ts",
       "status": "excluded",
       "to": "libs/requisition/prisma/migrations/20260907120000_add_requisition_postal_code/migration.sql"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/pipeline/src/tests/pipeline-write-invariants.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql"
     },
     {
       "from": "libs/placement-pipeline-bridge/project.json",
@@ -33148,16 +33281,6 @@
       "to": "libs/subscription/tsconfig.lib.json"
     },
     {
-      "from": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts",
-      "status": "unscoped",
-      "to": "deploy/jiti-tsconfig-runner.mjs"
-    },
-    {
-      "from": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts",
-      "status": "unscoped",
-      "to": "deploy/seed-prod.sh"
-    },
-    {
       "from": "libs/subscription/src/lib/commercial/pre-ccp-backfill.ts",
       "status": "production",
       "to": "doc/ccp/slices/CCP-A11-pre-execution.md"
@@ -33665,48 +33788,6 @@
       "from": "libs/subscription/src/tests/ccp-dg-refund-gate.spec.ts",
       "status": "excluded",
       "to": "doc/ccp/slices/CCP-DG-acceptance.md"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "deploy/jiti-tsconfig-runner.mjs"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/prisma/ccp-astre-backfill.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/prisma/ccp-astre-fact-check.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/prisma/check-checkout-cutover.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/prisma/check-provider-price-parity.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/prisma/usage-rollup.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-fix1-script-runner.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -34697,11 +34778,6 @@
       "from": "package.json",
       "status": "unscoped",
       "to": "libs/subscription/prisma/usage-rollup.ts"
-    },
-    {
-      "from": "package.json",
-      "status": "unscoped",
-      "to": "libs/subscription/scripts/ccp-bootstrap-platform-owner.ts"
     },
     {
       "from": "package.json",
@@ -36677,6 +36753,11 @@
     {
       "from": "pact/provider/src/verify-sign.ts",
       "status": "unscoped",
+      "to": "deploy/nginx/templates/aramo.conf.template"
+    },
+    {
+      "from": "pact/provider/src/verify-sign.ts",
+      "status": "unscoped",
       "to": "libs/auth-storage/prisma/migrations/20261215140000_d7b_sign_in_links_to_auth_storage/migration.sql"
     },
     { "from": "pact/provider/src/verify-sign.ts", "status": "unscoped", "to": "openapi/sign.yaml" },
@@ -38299,7 +38380,6 @@
     },
     { "name": "ccp:astre-backfill", "references": [] },
     { "name": "ccp:astre-fact-check", "references": [] },
-    { "name": "ccp:bootstrap-platform-owner", "references": [] },
     {
       "name": "contract-parity:check",
       "references": [
@@ -38818,7 +38898,6 @@
     "billing:price-parity",
     "ccp:astre-backfill",
     "ccp:astre-fact-check",
-    "ccp:bootstrap-platform-owner",
     "db:sync:intelligence",
     "offer:sql:check",
     "prepare",

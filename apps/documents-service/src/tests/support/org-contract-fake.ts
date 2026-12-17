@@ -1,8 +1,9 @@
 import { resolve } from 'node:path';
 
 import type { TestingModuleBuilder } from '@nestjs/testing';
-import { InMemoryOrgService } from '@aramo/common';
+import { InMemoryCommerceService, InMemoryOrgService, seededGrants } from '@aramo/common';
 import { ORG_AUDIT_EVENT_WRITER, ORG_BRANDING_READER, ORG_TENANT_STATUS_READER } from '@aramo/documents-runtime';
+import { COMMERCE_PLAN_ACCESS } from '@aramo/commerce-contracts';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_DIRECTORY } from '@aramo/org-connections';
 
@@ -31,9 +32,33 @@ export function newDocumentsOrgFake(): InMemoryOrgService {
   return new InMemoryOrgService({ consumerScopes: filterScopesForConsumer });
 }
 
-/** Binds documents-service's org-service contract tokens on an AppModule testing builder to `org`. */
-export function withDocumentsOrgContractFake(builder: TestingModuleBuilder, org: InMemoryOrgService): TestingModuleBuilder {
+const commerceOf = new WeakMap<InMemoryOrgService, InMemoryCommerceService>();
+
+/**
+ * The spec's fake commerce-service over `org` (COMMERCE-OWNER-1 S7 R-14): plan reads answer from the org fake's
+ * capability sets UNION the spec database's seeded entitlement rows (seededGrants, DV-S7-1).
+ */
+export function documentsCommerce(org: InMemoryOrgService): InMemoryCommerceService {
+  let c = commerceOf.get(org);
+  if (c === undefined) {
+    c = new InMemoryCommerceService(org, undefined, seededGrants());
+    commerceOf.set(org, c);
+  }
+  return c;
+}
+
+/**
+ * Binds documents-service's org-service contract tokens on an AppModule testing builder to `org`, and its one
+ * commerce contract token (COMMERCE_PLAN_ACCESS) to the shared commerce fake over the same org.
+ */
+export function withDocumentsOrgContractFake(
+  builder: TestingModuleBuilder,
+  org: InMemoryOrgService,
+  commerce: InMemoryCommerceService = documentsCommerce(org),
+): TestingModuleBuilder {
   return builder
+    .overrideProvider(COMMERCE_PLAN_ACCESS)
+    .useValue(commerce.planAccess)
     .overrideProvider(ORG_IDENTITY_DIRECTORY)
     .useValue(org.directory)
     .overrideProvider(ORG_BRANDING_READER)

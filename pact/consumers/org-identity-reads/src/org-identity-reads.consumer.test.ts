@@ -422,9 +422,10 @@ describe('sign-service → org identity reads (R-3)', () => {
     });
   });
 
+  // COMMERCE-OWNER-1 S4a — the seat count is read by commerce-service's Sign billing (org admits caller `commerce` only).
   it('tenants/seats: the used Sign seats', async () => {
     const q = { tenant_id: IDS.tenant, product: 'sign' };
-    await readGet('sign', 'a seats read from sign-service', ORG_TENANT_SEATS_PATH, q, { tenant_id: IDS.tenant, product: 'sign', used: integer(0) }, async (c) => {
+    await readGet('commerce', 'a seats read from commerce-service', ORG_TENANT_SEATS_PATH, q, { tenant_id: IDS.tenant, product: 'sign', used: integer(0) }, async (c) => {
       expect(typeof (await c.seats({ tenant_id: IDS.tenant, product: 'sign' })).used).toBe('number');
     });
   });

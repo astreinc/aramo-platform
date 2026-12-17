@@ -5,9 +5,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type CommercialActionType, CommercialPayloadError } from '@aramo/commerce-contracts';
+import { type CommercialActionType, CommercialPayloadError, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { ContractRepository } from '../lib/commercial/commercial-contract.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

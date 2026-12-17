@@ -10,7 +10,7 @@ import { SignJWT, exportSPKI, generateKeyPair, type CryptoKey, type KeyObject } 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { ARAMO_POSTGRES_TEST_IMAGE, AramoExceptionFilter, resolveIdentityMigrations } from '@aramo/common';
-import { EntitlementRepository } from '@aramo/entitlement';
+import { TENANT_CAPABILITIES_READER } from '@aramo/commerce-contracts';
 import { EsignSenderBoundary, ORG_ADMIN_SCOPE_KEYS } from '@aramo/identity-contracts';
 
 import { AuthorizationVersionService } from '../lib/authorization-version.service.js';
@@ -149,7 +149,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('IC-3 PR-8 — Sig
       controllers: [SenderBoundaryProbeController],
       providers: [
         { provide: EFFECTIVE_AUTHORIZATION_RESOLVER, useValue: resolver },
-        { provide: EntitlementRepository, useValue: store },
+        { provide: TENANT_CAPABILITIES_READER, useValue: store },
         // The PRODUCTION exception filter, so error BODIES carry the real contract
         // shape ({ error: { code, details } }) and not Nest's default envelope.
         { provide: APP_FILTER, useClass: AramoExceptionFilter },

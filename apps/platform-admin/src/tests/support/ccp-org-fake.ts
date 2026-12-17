@@ -5,7 +5,8 @@ import { fakeOrgPlatformConsole } from '@aramo/common';
 import { RoleChangeApplyError, type CommercialOrgDirectory, type CommercialPlatformRoleSync } from '@aramo/commerce-contracts';
 import type { Client } from 'pg';
 
-import { commercialOrgDirectoryOf } from '../../app/platform/org-platform-commands.module.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: COMMERCIAL_ORG_DIRECTORY as commerce-service binds it (COMMERCE-OWNER-1 S4c; platform-admin's binding retired S6b)
+import { commerceCommercialOrgDirectory } from '../../../../commerce-service/src/app/org/commerce-org-directory.module.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent)
 import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, TENANT_2, attest, humanRef } from '../../../../../libs/subscription/src/tests/support/ccp-a3-database.js';
 
@@ -18,8 +19,8 @@ import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, TENANT_2, attest, humanRef } fr
 //     sentinel tenant and the two commercial tenants the subscription fixtures use;
 //   - addFakeOperator / grantFakeRole / revokeFakeRole: a platform operator (the D9 attestation stays a subscription
 //     row, written by ccp-a3-database `attest`);
-//   - ccpOrgDirectory: COMMERCIAL_ORG_DIRECTORY exactly as platform-admin binds it (commercialOrgDirectoryOf) over the
-//     fake's console reads;
+//   - ccpOrgDirectory: COMMERCIAL_ORG_DIRECTORY exactly as commerce-service binds it (commerceCommercialOrgDirectory, S4c;
+//     platform-admin's commercialOrgDirectoryOf retired in S6b) over the fake's directory and console reads;
 //   - fakeCommercialPlatformRoleSync: the identity side of the governed role change (COMMERCE-OWNER-1 S4d) — see below.
 
 /** The CCP role catalog and the three tenants the subscription fixtures reference. */
@@ -90,7 +91,7 @@ export function fakeRolesOf(org: InMemoryOrgService, user_id: string): string[] 
 
 /** COMMERCIAL_ORG_DIRECTORY as platform-admin binds it, over the fake's operator-console reads. */
 export function ccpOrgDirectory(org: InMemoryOrgService): CommercialOrgDirectory {
-  return commercialOrgDirectoryOf(fakeOrgPlatformConsole(org));
+  return commerceCommercialOrgDirectory(org.directory, fakeOrgPlatformConsole(org));
 }
 
 /**

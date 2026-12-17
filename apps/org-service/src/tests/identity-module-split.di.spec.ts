@@ -16,6 +16,8 @@ import { AppModule } from '../app/app.module.js';
 import { AtsAuditFinancialsGateClient } from '../app/organization/ats-audit-financials-gate.client.js';
 import { SignSeatLimitAdapter } from '../app/organization/sign-seat-limit.adapter.js';
 
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
+
 // Aramo-Auth-IdentityModule-Split-Directive-v1_0-LOCKED §4 — the DI-resolution
 // proof that the invite ports resolve the REAL adapters in the PRODUCTION graph,
 // never a stub. Re-targeted by Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-
@@ -99,7 +101,7 @@ describe('org-service AppModule — IdentityModule.forRoot binds the REAL invite
     process.env['DATABASE_URL'] = 'postgres://stub:stub@127.0.0.1:1/stub';
     process.env['AUTH_AUDIENCE'] = 'aramo-org-identity-module-split-di-spec';
     process.env['AUTH_PUBLIC_KEY'] = '-----BEGIN PUBLIC KEY-----\nMII\n-----END PUBLIC KEY-----';
-    moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    moduleRef = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] })).compile();
     graph = moduleRef as unknown as Graph;
     // The full AppModule compile is CPU-bound: under a parallel `nx run-many -t test` it can exceed 30 s,
     // so the hook carries the integration budget (120 s) — the same explicit-timeout rule as the

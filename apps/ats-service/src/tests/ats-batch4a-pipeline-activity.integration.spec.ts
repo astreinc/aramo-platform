@@ -82,6 +82,8 @@ const ENTITLEMENT_MIGRATIONS = resolveEntitlementMigrations(ROOT);
 const METERING_INIT = resolve(
   ROOT,
   'libs/metering/prisma/migrations/20260601150000_init_metering_model/migration.sql',
+  // COMMERCE-OWNER-1 S5/S7 — the ATS usage outbox the metering sites now write (recordAtsUsage).
+  'libs/usage-outbox/prisma/migrations/20261216200000_ats_usage_outbox/migration.sql',
 );
 const REQUISITION_INIT = resolve(
   ROOT,
@@ -437,7 +439,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     async function countUsageEvents(): Promise<number> {
       const r = await setupClient.query<{ c: string }>(
-        `SELECT COUNT(*)::text AS c FROM metering."UsageEvent"
+        // COMMERCE-OWNER-1 S5 — the ATS usage outbox (the relay delivers it to commerce; formerly metering."UsageEvent").
+        `SELECT COUNT(*)::text AS c FROM ats_usage."UsageOutbox"
          WHERE event_type = 'pipeline.state_transition' AND tenant_id = $1::uuid`,
         [TENANT_ATS],
       );

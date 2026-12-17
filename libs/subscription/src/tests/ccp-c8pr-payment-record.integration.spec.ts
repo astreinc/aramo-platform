@@ -6,11 +6,9 @@ import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type CommercialApplyFaultPoint,
-  CommercialChangeRequestError,
-} from '@aramo/commerce-contracts';
+  CommercialChangeRequestError, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
 import { BillingFinanceReportService } from '../lib/billing/billing-finance-report.service.js';
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { ContractPaymentReadService } from '../lib/commercial/commercial-payment-record.js';
 import { CommercialAlertService } from '../lib/observability/commercial-alert.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';

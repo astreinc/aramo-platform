@@ -27,7 +27,7 @@ import { PrivacyWebBudget } from '../app/privacy/sign-privacy-request.service.js
 import { SignPrivacyExecutionService } from '../app/privacy/sign-privacy-execution.service.js';
 import { SignPrivacyExecutionWorker } from '../app/privacy/sign-privacy-execution.worker.js';
 
-import { signOrgContractFake, signOrgPrivacyRequests, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, signOrgPrivacyRequests, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo-Sign-Mobile-Amendment-M-A8 §3 + §5 (Personal) — "Delete my account" with the
 // identity-owned dependency inspection, END TO END on real Postgres 17 with the real
@@ -276,6 +276,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
     process.env['ARAMO_SIGN_BASE_URL'] = 'https://sign.example.test';
     delete process.env['REDIS_URL'];
 
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
+
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake)
       .overrideProvider(MAILER_PORT)
       .useValue({ send: async (m: SendEmailInput) => (mails.push(m), { message_id: `m-${mails.length}` }) })
@@ -303,6 +306,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('sign-service — 
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {

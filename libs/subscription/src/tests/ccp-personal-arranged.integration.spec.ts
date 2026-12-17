@@ -5,12 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CommercialApplyRefusedError,
   type CommercialActionType,
-  CommercialChangeRequestError,
-} from '@aramo/commerce-contracts';
+  CommercialChangeRequestError, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
 import { BillingFinanceReportService } from '../lib/billing/billing-finance-report.service.js';
 import { BillingRevenueReportService } from '../lib/billing/billing-revenue-report.service.js';
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

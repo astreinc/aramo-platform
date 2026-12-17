@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 + R-6 + D-7 (a) — ONE org-service DB-backed spec for
 // the operator console's organization reads, against real Postgres 17 with every repo migration applied, over HTTP
@@ -66,6 +67,8 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-pc-itest-key-documents',
   auth: 'd7b-pc-itest-key-auth',
   platform: 'd7b-pc-itest-key-platform',
+  // COMMERCE-OWNER-1 S6b — commerce-service is an org caller (roles/replace, region-lock, account holders).
+  commerce: 'd7b-pc-itest-key-commerce',
   org: 'd7b-pc-itest-org-to-ats-key',
 };
 
@@ -146,7 +149,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(resolver).compile();
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] })).overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER).useValue(resolver).compile();
     app = module.createNestApplication();
     app.use(cookieParser());
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

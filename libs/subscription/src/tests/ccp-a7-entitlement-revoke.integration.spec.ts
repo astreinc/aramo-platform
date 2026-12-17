@@ -10,10 +10,8 @@ import {
   type CommercialApplyFaultPoint,
   CommercialApplyRefusedError,
   type CommercialActionType,
-  CommercialChangeRequestError,
-} from '@aramo/commerce-contracts';
+  CommercialChangeRequestError, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

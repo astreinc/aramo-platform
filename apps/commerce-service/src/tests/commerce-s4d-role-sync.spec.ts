@@ -165,7 +165,7 @@ describe('COMMERCE-OWNER-1 S4d — the governed role change, commerce side', () 
   });
 
   it("S4D-U-6 the org policy's commerce keys are exactly the CCP role-change keys", () => {
-    expect([...ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce.may_add].sort()).toEqual([...COMMERCIAL_ROLE_CHANGE_ROLE_KEYS].sort());
-    expect([...ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce.may_remove].sort()).toEqual([...COMMERCIAL_ROLE_CHANGE_ROLE_KEYS].sort());
+    expect([...ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce!.may_add].sort()).toEqual([...COMMERCIAL_ROLE_CHANGE_ROLE_KEYS].sort());
+    expect([...ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1.commerce!.may_remove].sort()).toEqual([...COMMERCIAL_ROLE_CHANGE_ROLE_KEYS].sort());
   });
 });

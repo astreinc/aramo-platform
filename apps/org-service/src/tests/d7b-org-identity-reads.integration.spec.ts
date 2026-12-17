@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-3 — ONE org-service DB-backed spec for the
 // read contracts, against real Postgres 17 with every repo migration applied, over HTTP through the STRICT
@@ -156,7 +157,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-3 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL'];
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(new ConfigurableTestResolver())
       .compile();

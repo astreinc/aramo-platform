@@ -7,10 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CommercialApplyRefusedError,
   CommercialChangeRequestError,
-  type SupportExtensionOutcome,
-} from '@aramo/commerce-contracts';
+  type SupportExtensionOutcome, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { POLICY_V1, addOperator, applyCcpA6Schema, revokeRole } from './support/ccp-a3-database.js';

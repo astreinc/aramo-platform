@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { createServer, request as httpRequest, type Server } from 'node:http';
 
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Test, type TestingModule } from '@nestjs/testing';
@@ -29,7 +30,39 @@ import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests } from '@aramo/common';
 import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, ORG_PRIVACY_REQUESTS, ORG_SIGN_RETENTION_DIRECTORY, ORG_VERIFIED_EMAIL_DIRECTORY } from '@aramo/org-connections';
 import { ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER, type OrgUserDisplayNameReader } from '@aramo/template-fill';
-import { COMMERCE_PLAN_ACCESS, effectiveLegalDocument } from '@aramo/commerce-contracts';
+import { COMMERCE_PLAN_ACCESS, COMMERCE_S2S_KEY_ENV, effectiveLegalDocument } from '@aramo/commerce-contracts';
+
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner in-process + its fixture writers (COMMERCE-OWNER-1 S7 R-14, DV-S7-2; ccp-a3-database precedent)
+import { commerceOwnerOrgOverrides, startCommerceOwner, type CommerceOwner } from '../../../apps/commerce-service/src/testing/commerce-owner.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the commerce owner's fixture writers (COMMERCE-OWNER-1 S7 R-14, DV-S7-2)
+import { commerceOwnerStates } from '../../../apps/commerce-service/src/testing/commerce-owner-states.js';
+
+/**
+ * COMMERCE-OWNER-1 S7 (typed divergence DV-S7-3) — sign.aramo.ai as nginx serves it: `/v1/sign/billing/` goes to
+ * commerce-service (deploy/nginx/templates/aramo.conf.template, location /v1/sign/billing/), everything else to
+ * sign-service. The consumer pacts name the public host's contract, so the verifier replays against this edge.
+ */
+const COMMERCE_KEY_NAMES: readonly string[] = Object.values(COMMERCE_S2S_KEY_ENV);
+
+function startSignEdge(signPort: () => number, commerceUrl: () => string): Promise<Server> {
+  const server = createServer((req, res) => {
+    const url = req.url ?? '/';
+    const target = url.startsWith('/v1/sign/billing/') ? new URL(commerceUrl()) : new URL(`http://127.0.0.1:${signPort()}`);
+    const upstream = httpRequest(
+      { host: target.hostname, port: target.port, method: req.method, path: url, headers: { ...req.headers, host: `${target.hostname}:${target.port}` } },
+      (up) => {
+        res.writeHead(up.statusCode ?? 502, up.headers);
+        up.pipe(res);
+      },
+    );
+    upstream.on('error', () => {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+    });
+    req.pipe(upstream);
+  });
+  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
+}
 
 // DOC-3 — Pact provider verifier for apps/sign-service.
 //
@@ -341,9 +374,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
   () => {
     let container: StartedPostgreSqlContainer;
     let db: Client;
+    /** COMMERCE-OWNER-1 S7 R-14 — every commerce fixture is written by the owner's fixture writers. */
+    const commerce = () => commerceOwnerStates(db);
     let app: NestExpressApplication;
     let module: TestingModule;
     let port = 0;
+    let owner: CommerceOwner | undefined;
+    let edge: Server | undefined;
+    let edgePort = 0;
     let savedEnv: Partial<Record<string, string | undefined>> = {};
     let senderJwt = '';
     let billingOwnerJwt = '';
@@ -408,40 +446,20 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     async function seedSender(): Promise<void> {
       orgTenant({ tenant_id: SENDER_TENANT_ID, name: 'Pact Sign Co', slug: 'pact-sign', capabilities: ['core', 'sign'] });
       orgMember({ tenant_id: SENDER_TENANT_ID, user_id: SENDER_USER_ID, membership_id: SENDER_MEMBERSHIP_ID, email: 'sam.sender@example.com', display_name: 'Sam Sender', role_key: 'sign_sender' });
-      for (const capability of ['core', 'sign']) {
-        await db.query(
-          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source)
-           VALUES ($1, $2::entitlement."Capability", 'PROVISIONING')
-           ON CONFLICT (tenant_id, capability) DO NOTHING`,
-          [SENDER_TENANT_ID, capability],
-        );
-      }
+      await commerce().grantCapabilities(SENDER_TENANT_ID, ['core', 'sign']);
       // The governed DEVELOPMENT subscription on the seeded Aramo Sign included plan
       // (100 envelopes / month), so a console send passes the allowance gate.
       // CCP-A4 (MP-A2 N-9, N-11) — explicit product context (no DB default exists) and the
       // arbiter of the one-open-BASE-per-(tenant, product) index. CCP-A5 (N-18) — pinned to the
       // plan's current (PUBLISHED) version, named explicitly (no DB default).
-      await db.query(
-        `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
-         SELECT gen_random_uuid(), $1::uuid, p.id,
-                (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'),
-                p.product_key, 'BASE', now(), 'DEVELOPMENT', 'pact-verify-sign'
-           FROM subscription."Plan" p WHERE p.key = 'aramo-sign-included-v1' AND p.product_key = 'sign'
-         ON CONFLICT (tenant_id, product_key) WHERE ended_at IS NULL AND composition_role = 'BASE' DO NOTHING`,
-        [SENDER_TENANT_ID],
-      );
+      await commerce().openSignBase(SENDER_TENANT_ID, { plan_key: 'aramo-sign-included-v1', source: 'DEVELOPMENT', created_by: 'pact-verify-sign' });
       // ToS v2.0 (effective 2026-11-02 12:00 EST): a Business sender who has not accepted the Sign
       // Terms of Service in force is refused (legal_acceptance_required). Record the sender's
       // acceptance of whatever version is in force, so console sends do not depend on the clock
       // (before the instant nothing is owed and no row is written).
       const tos = effectiveLegalDocument('sign.terms_of_service');
       if (tos !== null) {
-        await db.query(
-          `INSERT INTO subscription."LegalAcceptance" (id, tenant_id, user_id, subject_email, document_key, version, sha256, context, context_ref)
-           SELECT gen_random_uuid(), $1::uuid, $2, 'sam.sender@example.com', $3, $4, $5, 'IN_APP', $6
-           WHERE NOT EXISTS (SELECT 1 FROM subscription."LegalAcceptance" WHERE tenant_id = $1::uuid AND user_id = $2 AND document_key = $3 AND version = $4)`,
-          [SENDER_TENANT_ID, SENDER_USER_ID, tos.key, tos.version, tos.sha256, `in_app:${SENDER_TENANT_ID}:${SENDER_USER_ID}`],
-        );
+        await commerce().acceptLegalInApp({ tenant_id: SENDER_TENANT_ID, user_id: SENDER_USER_ID, email: 'sam.sender@example.com', document: tos });
       }
     }
 
@@ -451,26 +469,10 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     async function seedGovernedBillingOwner(arrangement: 'COMP' | 'AGREED' | null = null): Promise<void> {
       orgTenant({ tenant_id: GOV_TENANT_ID, name: 'Pact Governed Co', slug: 'pact-governed', capabilities: ['core', 'sign'] });
       orgMember({ tenant_id: GOV_TENANT_ID, user_id: GOV_USER_ID, membership_id: GOV_MEMBERSHIP_ID, email: 'bo.owner@example.com', display_name: 'Bo Owner', role_key: 'pact_sign_billing_owner' });
-      for (const capability of ['core', 'sign']) {
-        await db.query(
-          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
-          [GOV_TENANT_ID, capability],
-        );
-      }
+      await commerce().grantCapabilities(GOV_TENANT_ID, ['core', 'sign']);
       // The governed (MANUAL, Aramo-managed) subscription; explicit product, composition and pin.
-      await db.query(
-        `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
-         SELECT gen_random_uuid(), $1::uuid, p.id,
-                (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'),
-                p.product_key, 'BASE', now(), 'MANUAL', 'pact-verify-sign'
-           FROM subscription."Plan" p WHERE p.key = 'aramo-sign-included-v1' AND p.product_key = 'sign'
-         ON CONFLICT (tenant_id, product_key) WHERE ended_at IS NULL AND composition_role = 'BASE' DO NOTHING`,
-        [GOV_TENANT_ID],
-      );
-      await db.query(
-        `UPDATE subscription."TenantSubscription" SET arrangement = $2 WHERE tenant_id = $1::uuid AND product_key = 'sign' AND composition_role = 'BASE' AND ended_at IS NULL`,
-        [GOV_TENANT_ID, arrangement],
-      );
+      await commerce().openSignBase(GOV_TENANT_ID, { plan_key: 'aramo-sign-included-v1', source: 'MANUAL', created_by: 'pact-verify-sign' });
+      await commerce().setSignArrangement(GOV_TENANT_ID, arrangement);
     }
     // Billing must be configured for checkout to reach the governed-subscription decision (no
     // provider call is made: the refusal precedes every side effect). Scoped to the one state.
@@ -663,12 +665,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     async function seedW2Recipient(u: typeof W2_DISCOVERED): Promise<void> {
       orgTenant({ tenant_id: u.tenant, name: `pact-w2-${u.tenant.slice(-2)}`, slug: `pact-w2-${u.tenant.slice(-2)}`, capabilities: ['core', 'sign'] });
       orgMember({ tenant_id: u.tenant, user_id: u.user, membership_id: u.membership, email: u.email, display_name: 'W2 Recipient' });
-      for (const capability of ['core', 'sign']) {
-        await db.query(
-          `INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`,
-          [u.tenant, capability],
-        );
-      }
+      await commerce().grantCapabilities(u.tenant, ['core', 'sign']);
       await db.query(
         `INSERT INTO auth_storage."ExternalIdentity" (id, provider, provider_subject, user_id, email_snapshot, created_at, updated_at)
          VALUES ($1, 'cognito', $2, $3, $4, '2026-01-01T00:00:00Z', now()) ON CONFLICT (id) DO NOTHING`,
@@ -1019,18 +1016,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     const sha = (raw: string): string => createHash('sha256').update(raw, 'utf8').digest('base64url');
     async function seedAtsApi(): Promise<void> {
       orgTenant({ tenant_id: ATS_TENANT_ID, name: 'Pact ATS Co', slug: 'pact-ats', capabilities: ['core', 'ats', 'sign'] });
-      for (const capability of ['core', 'ats', 'sign']) {
-        await db.query(`INSERT INTO entitlement."TenantEntitlement" (tenant_id, capability, granted_source) VALUES ($1, $2::entitlement."Capability", 'PROVISIONING') ON CONFLICT (tenant_id, capability) DO NOTHING`, [ATS_TENANT_ID, capability]);
-      }
-      await db.query(
-        `INSERT INTO subscription."TenantSubscription" (id, tenant_id, plan_id, plan_version_id, product_key, composition_role, period_anchor, source, created_by)
-         SELECT gen_random_uuid(), $1::uuid, p.id,
-                (SELECT v.id FROM subscription."PlanVersion" v WHERE v.plan_id = p.id AND v.status = 'PUBLISHED'),
-                p.product_key, 'BASE', now(), 'DEVELOPMENT', 'pact-verify-sign'
-           FROM subscription."Plan" p WHERE p.key = 'aramo-sign-included-v1' AND p.product_key = 'sign'
-         ON CONFLICT (tenant_id, product_key) WHERE ended_at IS NULL AND composition_role = 'BASE' DO NOTHING`,
-        [ATS_TENANT_ID],
-      );
+      await commerce().grantCapabilities(ATS_TENANT_ID, ['core', 'ats', 'sign']);
+      await commerce().openSignBase(ATS_TENANT_ID, { plan_key: 'aramo-sign-included-v1', source: 'DEVELOPMENT', created_by: 'pact-verify-sign' });
       await db.query(
         `INSERT INTO "sign"."SignInstallation" (id, tenant_id, application_id, granted_permissions, modes, first_party_auto)
          SELECT $1, $2, a.id, a.requested_permissions, ARRAY['USER'], true FROM "sign"."SignApplication" a WHERE a.key = 'aramo-ats'
@@ -1062,12 +1049,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       orgMember({ tenant_id: ATS_TENANT_ID, user_id: ATS_RECRUITER_ID, membership_id: ATS_RECRUITER_MEMBERSHIP_ID, email: 'rita.recruiter@example.com', display_name: 'Rita Recruiter', role_key: 'pact_ats_recruiter' });
       const tos = effectiveLegalDocument('sign.terms_of_service');
       if (tos !== null) {
-        await db.query(
-          `INSERT INTO subscription."LegalAcceptance" (id, tenant_id, user_id, subject_email, document_key, version, sha256, context, context_ref)
-           SELECT gen_random_uuid(), $1::uuid, $2, 'rita.recruiter@example.com', $3, $4, $5, 'IN_APP', $6
-           WHERE NOT EXISTS (SELECT 1 FROM subscription."LegalAcceptance" WHERE tenant_id = $1::uuid AND user_id = $2 AND document_key = $3 AND version = $4)`,
-          [ATS_TENANT_ID, ATS_RECRUITER_ID, tos.key, tos.version, tos.sha256, `in_app:${ATS_TENANT_ID}:${ATS_RECRUITER_ID}`],
-        );
+        await commerce().acceptLegalInApp({ tenant_id: ATS_TENANT_ID, user_id: ATS_RECRUITER_ID, email: 'rita.recruiter@example.com', document: tos });
       }
     }
     // A3-4 — a DRAFT ATS envelope (aramo-ats, the ATS installation) whose file Sign OWNS: one
@@ -1206,12 +1188,7 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // Business version carries no Stripe pin and never sells on the env (per-account) price map, so
       // checkout would refuse BILLING_UNAVAILABLE before the governed-subscription decision. Pin the
       // pact test price to it, as the governed console path does before any per-seat sale.
-      await db.query(
-        `INSERT INTO subscription."PlanVersionPrice" (id, plan_version_id, provider, provider_price_ref, created_by, created_at)
-         SELECT gen_random_uuid(), v.id, 'STRIPE', 'price_pact_business', 'pact:per-seat-pin', now()
-           FROM subscription."PlanVersion" v JOIN subscription."Plan" p ON p.id = v.plan_id
-          WHERE p.key = 'aramo-sign-standard-business-v1' AND v.status = 'PUBLISHED' AND v.content->>'price_unit' = 'SEAT'`,
-      );
+      await commerce().pinPerSeatBusinessPrice('price_pact_business', 'pact:per-seat-pin');
 
       // PX-1 — a deterministic one-page US-Letter source PDF for the OWNED fixtures.
       const pdf = await PDFDocument.create({ updateMetadata: false });
@@ -1335,6 +1312,11 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       // D-7(b) S7 — org-service's user display-name operation over the fake's users read (the template-fill
       // reader answers the display name alone).
       const displayNames: OrgUserDisplayNameReader = { displayName: async (user_id) => (await org.displayName.read(user_id))?.display_name ?? null };
+      // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the real commerce-service, in-process on this database: sign-service's
+      // commerce clients (allowances, accounts, templates, legal, usage …) reach it over the signed wire, and the
+      // billing routes are its (DV-S7-3 edge below). Its org-service reads are the same org contract fake.
+      for (const k of ['COMMERCE_SERVICE_URL', ...COMMERCE_KEY_NAMES]) if (!(k in savedEnv)) savedEnv[k] = process.env[k];
+      owner = await startCommerceOwner({ overrides: commerceOwnerOrgOverrides(org) });
       module = await Test.createTestingModule({ imports: [AppModule] })
         // D-7(b) S7 (R-1 / R-3 / R-4 / R-6) — every org-service contract sign-service consumes, answered by the
         // org contract fake as caller `sign` (the compact-token resolver and the delegated-grant refresh share
@@ -1387,10 +1369,14 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
       const server = await app.listen(0);
       const address = server.address() as AddressInfo;
       port = address.port;
+      edge = await startSignEdge(() => port, () => (owner as CommerceOwner).url);
+      edgePort = (edge.address() as AddressInfo).port;
     }, 180_000);
 
     afterAll(async () => {
+      await new Promise<void>((done) => (edge === undefined ? done() : edge.close(() => done())));
       await app?.close();
+      await owner?.close();
       await db?.end();
       await container?.stop();
       for (const [k, v] of Object.entries(savedEnv)) {
@@ -1402,7 +1388,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
     it('verifies the aramo-core, sign-web, esign-web, sign-mobile, sign-public-api, ats-service, org-service and platform-admin → sign-service pacts', async () => {
       const verifier = new Verifier({
         provider: 'sign-service',
-        providerBaseUrl: `http://127.0.0.1:${port}`,
+        // DV-S7-3 — the sign.aramo.ai edge (sign-service + commerce-service's /v1/sign/billing/).
+        providerBaseUrl: `http://127.0.0.1:${edgePort}`,
         pactUrls: [
           PACT_FILE,
           SIGN_WEB_PACT_FILE,
@@ -1661,18 +1648,8 @@ describe.skipIf(process.env['ARAMO_RUN_PACT_PROVIDER'] !== '1')(
           // CCP-A6-R — Conversion Rule C-8: the tenant-facing pending state of a held activation.
           'a business tenant with a governed subscription has a held self-service activation': async () => {
             await seedGovernedBillingOwner();
-            await db.query(
-              `INSERT INTO subscription."CheckoutIntent" (id, tenant_id, user_id, plan_id, provider, provider_session_ref)
-               SELECT $1::uuid, $2::uuid, $3, p.id, 'STRIPE', 'cs_pact_held' FROM subscription."Plan" p WHERE p.key = 'aramo-sign-standard-business-v1'
-               ON CONFLICT (id) DO NOTHING`,
-              [GOV_INTENT_ID, GOV_TENANT_ID, GOV_USER_ID],
-            );
-            await db.query(
-              `INSERT INTO subscription."BillingReconciliationFlag" (id, tenant_id, provider, subscription_ref, intent_id, reason)
-               VALUES (gen_random_uuid(), $1::uuid, 'STRIPE', 'sub_pact_held', $2::uuid, 'governed_subscription_open')
-               ON CONFLICT ("provider", "subscription_ref", "reason") WHERE "resolved_at" IS NULL DO NOTHING`,
-              [GOV_TENANT_ID, GOV_INTENT_ID],
-            );
+            await commerce().checkoutIntent({ id: GOV_INTENT_ID, tenant_id: GOV_TENANT_ID, user_id: GOV_USER_ID, session_ref: 'cs_pact_held', ignoreExisting: true });
+            await commerce().reconciliationFlag({ id: randomUUID(), tenant_id: GOV_TENANT_ID, subscription_ref: 'sub_pact_held', intent_id: GOV_INTENT_ID, reason: 'governed_subscription_open', ignoreOpen: true });
             return undefined;
           },
           'a sent sender envelope exists': async (params?: unknown) => {

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
+import { ARAMO_POSTGRES_TEST_IMAGE, InMemoryCommerceService, seededGrants } from '@aramo/common';
 import type { AramoEventEnvelope } from '@aramo/events';
 import { isClassCKey, signIntelligenceWebhook, validateTalentIngestRequest } from '@aramo/intelligence-contracts';
 import {
@@ -116,14 +116,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('ATI-SEP-1 T8/T9 â
     reconcile = new TalentRecordReconcileRepository(recordPrisma);
     evidence = new TalentEvidenceRepository(evidencePrisma);
     // The entitlement read through the REAL entitlement schema (enum + table from its migrations).
-    entitlements = {
-      getCapabilities: async (t) =>
-        new Set(
-          (await recordPrisma.$queryRawUnsafe<Array<{ c: string }>>(`SELECT capability::text AS c FROM "entitlement"."TenantEntitlement" WHERE tenant_id = $1::uuid`, t)).map((r) => r.c),
-        ),
-      listTenantIdsWithCapability: async (c) =>
-        (await recordPrisma.$queryRawUnsafe<Array<{ t: string }>>(`SELECT tenant_id::text AS t FROM "entitlement"."TenantEntitlement" WHERE capability::text = $1`, c)).map((r) => r.t),
-    };
+    entitlements = new InMemoryCommerceService(null, undefined, seededGrants(() => url)).planAccess;
   }, 240_000);
 
   afterAll(async () => {

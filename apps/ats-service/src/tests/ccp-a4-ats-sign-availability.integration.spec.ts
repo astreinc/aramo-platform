@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import type { SignatureProviderPort } from '@aramo/documents-contracts';
-import type { EntitlementRepository } from '@aramo/entitlement';
+import type { CommercePlanAccess } from '@aramo/commerce-contracts';
 import type { SignatureProviderKey, SignatureRoutingRepository } from '@aramo/signature-routing';
 import { AllowanceService, SubscriptionPrismaService } from '@aramo/subscription';
 import { Client } from 'pg';
@@ -116,7 +116,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('CCP-A4 N-13a — 
       recordRoute: async () => undefined,
       recordExternalSend: async () => undefined,
     } as unknown as SignatureRoutingRepository;
-    const entitlements = { getCapabilities: async () => new Set(['core', 'ats', 'sign']) } as unknown as EntitlementRepository;
+    const entitlements = { getCapabilities: async () => new Set(['core', 'ats', 'sign']) } as unknown as CommercePlanAccess;
     const registry = new Map<SignatureProviderKey, SignatureProviderPort>([['aramo_sign', { name: 'aramo-in-process' } as unknown as SignatureProviderPort]]);
     availability = new SignatureAvailabilityService(routing, entitlements, new AllowanceService(prisma), registry);
     router = new SignatureRoutingService(availability, routing, registry);

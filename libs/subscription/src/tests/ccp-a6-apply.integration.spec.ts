@@ -11,10 +11,8 @@ import {
   CommercialChangeRequestError,
   commercialPolicyChecksum,
   billingPeriodAt,
-  type PlanVersionContent,
-} from '@aramo/commerce-contracts';
+  type PlanVersionContent, CommercialApplyFailedError } from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { PlanVersionRepository } from '../lib/plan-version.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

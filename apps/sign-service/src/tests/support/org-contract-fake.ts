@@ -1,8 +1,7 @@
 import { EFFECTIVE_AUTHORIZATION_RESOLVER } from '@aramo/auth';
 import { AUTH_SIGN_IN_LINKS, type AuthSignInLinks } from '@aramo/auth-connections';
-import { FakePrivacyStore, InMemoryOrgService, fakeOrgPrivacyRequests, type OrgContractFakeOptions } from '@aramo/common';
+import { FakePrivacyStore, InMemoryCommerceService, InMemoryOrgService, fakeOrgPrivacyRequests, seededGrants, type OrgContractFakeOptions } from '@aramo/common';
 import { PLATFORM_ROLE_KEYS, filterScopesForConsumer, normalizePrivacyReference } from '@aramo/identity-contracts';
-import { COMMERCE_PLAN_ACCESS } from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,
@@ -16,6 +15,8 @@ import { ORG_BRANDING_READER, ORG_USER_DISPLAY_NAME_READER, type OrgBrandingRead
 
 import { SIGN_CURRENT_AUTHORIZATION } from '../../app/integrations/user-grant-token.service.js';
 import { SignOrgFactsAdapter } from '../../app/org-directory/sign-org-facts.js';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- test-only: the real commerce-service in-process (COMMERCE-OWNER-1 S7 R-14)
+import { type CommerceOwner, commerceOwnerOrgOverrides, startCommerceOwner } from '../../../../commerce-service/src/testing/commerce-owner.js';
 import { ORG_AUDIT_WRITER_FOR_SIGN } from '../../app/personal/personal-risk-internal.controller.js';
 
 // TEST SUPPORT ONLY — Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-8 (S7).
@@ -105,7 +106,41 @@ export interface SignOrgContractFake {
   org: InMemoryOrgService;
   privacy: FakePrivacyStore;
   signInLinks: FakeSignInLinks;
+  /**
+   * The spec's fake commerce-service over `org` (COMMERCE-OWNER-1 S7 R-14): plan reads answer from the org fake's
+   * capability sets UNION the spec database's seeded entitlement rows (seededGrants, DV-S7-1); subscriptions,
+   * allowances, capacity, templates, free Personal, accounts, legal records and usage are seeded on it.
+   */
+  commerce: InMemoryCommerceService;
+  /**
+   * Set by startSignCommerceOwner: the REAL commerce-service runs in-process on the spec's database and every commerce
+   * port but plan access reaches it over the signed wire (a spec whose fixtures are commerce rows: subscriptions,
+   * allowance usage, legal records). Typed divergence DV-S7-2.
+   */
+  commerceOwner?: CommerceOwner;
 }
+
+/**
+ * COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — starts the real commerce-service in-process on DATABASE_URL (set it first), its
+ * org-service reads answered by the same fake; call BEFORE withSignOrgContractFake, close with fake.commerceOwner.
+ */
+export async function startSignCommerceOwner(fake: SignOrgContractFake): Promise<CommerceOwner> {
+  fake.commerceOwner = await startCommerceOwner({ overrides: commerceOwnerOrgOverrides(fake.org) });
+  return fake.commerceOwner;
+}
+
+/** The commerce contract tokens sign-service binds. */
+export const SIGN_COMMERCE_PORTS = [
+  'planAccess',
+  'accounts',
+  'templatePlans',
+  'freePersonal',
+  'allowances',
+  'capacity',
+  'legalAcceptances',
+  'legalNotices',
+  'usage',
+] as const;
 
 const SIGN_ONLY_CAPABILITIES: ReadonlySet<string> = new Set(['core', 'sign']);
 const PLATFORM_ROLES: ReadonlySet<string> = new Set<string>(PLATFORM_ROLE_KEYS);
@@ -159,10 +194,12 @@ export function signOrgPrivacyRequests(fake: SignOrgContractFake, caller: 'sign'
 
 /** ONE in-memory org-service for a sign-service spec (the R-1 answer runs the consumer scope policy). */
 export function signOrgContractFake(options: Omit<OrgContractFakeOptions, 'consumerScopes'> = {}): SignOrgContractFake {
+  const org = new InMemoryOrgService({ portalScopes: [], ...options, consumerScopes: filterScopesForConsumer });
   return {
-    org: new InMemoryOrgService({ portalScopes: [], ...options, consumerScopes: filterScopesForConsumer }),
+    org,
     privacy: new FakePrivacyStore(),
     signInLinks: new FakeSignInLinks(),
+    commerce: new InMemoryCommerceService(org, undefined, seededGrants()),
   };
 }
 
@@ -191,12 +228,12 @@ export function signOrgContractBindings(fake: SignOrgContractFake): Array<[unkno
     [ORG_IDENTITY_COMMANDS, org.commands('sign')],
     [ORG_PRIVACY_REQUESTS, signOrgPrivacyRequests(fake)],
     [ORG_SIGN_RETENTION_DIRECTORY, org.signRetention],
-    [COMMERCE_PLAN_ACCESS, org.planAccess],
     [ORG_VERIFIED_EMAIL_DIRECTORY, org.verifiedEmail],
     [ORG_BRANDING_READER, branding],
     [ORG_USER_DISPLAY_NAME_READER, displayNames],
     [ORG_AUDIT_WRITER_FOR_SIGN, org.audit('sign')],
     [AUTH_SIGN_IN_LINKS, fake.signInLinks],
+    ...fake.commerce.bindings(fake.commerceOwner === undefined ? SIGN_COMMERCE_PORTS : ['planAccess']).map((b): [unknown, unknown] => [b.provide, b.useValue]),
   ];
 }
 

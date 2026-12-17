@@ -286,7 +286,7 @@ describe('the tenant-scoped commands refuse an unknown tenant (404) before any w
 describe('COMMERCE-OWNER-1 S6 (R-13) — the platform-owner bootstrap command is retired', () => {
   it('org-service serves no commercial route: none is signed, none is mounted', () => {
     expect(Object.keys(ORG_S2S_ROUTE_CALLERS).filter((p) => p.startsWith('/internal/org/commercial/'))).toEqual([]);
-    const routes = Object.getOwnPropertyNames(OrgPlatformCommandsController.prototype).map((m) => Reflect.getMetadata('path', (OrgPlatformCommandsController.prototype as unknown as Record<string, object>)[m]) as unknown);
+    const routes = Object.getOwnPropertyNames(OrgPlatformCommandsController.prototype).map((m) => Reflect.getMetadata('path', (OrgPlatformCommandsController.prototype as unknown as Record<string, object>)[m] as object) as unknown);
     expect(routes.filter((r) => typeof r === 'string' && r.startsWith('commercial/'))).toEqual([]);
   });
 });

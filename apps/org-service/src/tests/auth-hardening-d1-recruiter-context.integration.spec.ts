@@ -24,6 +24,8 @@ import { TENANT_COGNITO_PORT, type TenantCognitoPort } from '@aramo/identity';
 
 import { AppModule } from '../app/app.module.js';
 
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
+
 // §5 Auth-Hardening Directive 1 — recruiter-context authorization, ORGANIZATION half.
 //
 // Aramo-Org-Microsoft-SharePoint-Phase-3-Directive-v1_0-LOCKED M-9: the invite route
@@ -490,7 +492,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // MODE B — NO resolver override. org-service's AppModule must bind the real
       // IdentityEffectiveAuthorizationResolver; only the Cognito port is mocked
       // (no AWS/SSO), exactly as the invite saga requires.
-      module = await Test.createTestingModule({ imports: [AppModule] })
+      module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
         .overrideProvider(TENANT_COGNITO_PORT)
         .useValue(cognitoMock)
         .compile();

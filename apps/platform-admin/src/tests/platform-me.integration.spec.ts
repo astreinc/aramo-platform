@@ -23,7 +23,6 @@ import {
 } from '@aramo/common';
 import { AuthModule, EFFECTIVE_AUTHORIZATION_RESOLVER, PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
-import { EntitlementModule } from '@aramo/entitlement';
 import { Client } from 'pg';
 
 import { CognitoAdminService } from '../app/platform/cognito/cognito-admin.service.js';
@@ -164,7 +163,6 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
           CommonModule,
           AuthModule,
           AuthorizationModule,
-          EntitlementModule,
         ],
         controllers: [PlatformController],
         providers: [

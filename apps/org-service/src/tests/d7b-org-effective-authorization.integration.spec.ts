@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app/app.module.js';
 
 import { ConfigurableTestResolver } from './support/test-auth-harness.js';
+import { withOrgCommerceFake } from './support/commerce-contract-fake.js';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-1 — ONE org-service DB-backed spec for
 // the authorization endpoint (POST /internal/org/authorization/effective), against real Postgres 17
@@ -72,6 +73,8 @@ const KEYS: Readonly<Record<OrgS2sCaller, string>> = {
   documents: 'd7b-itest-org-s2s-key-documents',
   auth: 'd7b-itest-org-s2s-key-auth',
   platform: 'd7b-itest-org-s2s-key-platform',
+  // COMMERCE-OWNER-1 S6b — commerce-service is an org caller (roles/replace, region-lock, account holders).
+  commerce: 'd7b-itest-org-s2s-key-commerce',
   org: 'd7b-itest-org-to-ats-key',
 };
 
@@ -153,7 +156,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('D-7(b) R-1 — or
     savedEnv['REDIS_URL'] = process.env['REDIS_URL'];
     delete process.env['REDIS_URL']; // the in-memory scope cache
 
-    module = await Test.createTestingModule({ imports: [AppModule] })
+    module = await withOrgCommerceFake(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(EFFECTIVE_AUTHORIZATION_RESOLVER)
       .useValue(new ConfigurableTestResolver())
       .compile();

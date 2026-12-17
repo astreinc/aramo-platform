@@ -22,7 +22,7 @@ import type { LogPushDelivery } from '../app/push/push-delivery.adapters.js';
 import { ConvenienceDataPurgeService } from '../app/push/convenience-data-purge.service.js';
 import { DEVICE_SESSION_LIVENESS, type DeviceSessionLiveness } from '../app/push/device-session-liveness.js';
 
-import { signOrgContractFake, withSignOrgContractFake } from './support/org-contract-fake.js';
+import { signOrgContractFake, startSignCommerceOwner, withSignOrgContractFake } from './support/org-contract-fake.js';
 
 // Aramo Sign Mobile — notification feed, devices, preferences and push, END TO END
 // against Postgres (M-A3 §1, §2, §9): ledger events land in the notification outbox
@@ -148,6 +148,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
     process.env['SIGN_PUSH_TOKEN_KEY'] = randomBytes(32).toString('base64');
     process.env['SIGN_NOTIFICATION_WORKER_ENABLED'] = '0'; // ticks are driven by the test
     delete process.env['REDIS_URL'];
+    // COMMERCE-OWNER-1 S7 (R-14, DV-S7-2) — the commerce rows these fixtures write are served by the real owner, in-process.
+    await startSignCommerceOwner(fake);
     module = await withSignOrgContractFake(Test.createTestingModule({ imports: [AppModule] }), fake).compile();
     app = module.createNestApplication<NestExpressApplication>();
     app.use(cookieParser());
@@ -160,6 +162,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')('Sign mobile — n
 
   afterAll(async () => {
     await app?.close();
+    await fake.commerceOwner?.close();
     await db?.end();
     await container?.stop();
     for (const [k, v] of Object.entries(saved)) {
