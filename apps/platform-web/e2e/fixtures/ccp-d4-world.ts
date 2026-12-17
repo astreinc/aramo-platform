@@ -5,7 +5,7 @@
 // stream in one place and answers each persona's reads from that shared state:
 //
 //   • the A3 engine's per-caller verdict, computed the way
-//     libs/subscription/src/lib/commercial/commercial-approval-eligibility.ts orders it:
+//     libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-approval-eligibility.ts orders it:
 //     SELF_APPROVAL → USER_ALREADY_APPROVED → (qualifies for a later step) OUT_OF_ORDER →
 //     STEP_SCOPE_MISSING; a step qualifies by role AND its scope keys (TD-A3-6: a Finance step
 //     needs finance_admin, a platform_owner cannot fill it);

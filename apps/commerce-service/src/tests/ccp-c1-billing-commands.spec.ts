@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 
-import { BillingProviderUnavailableError, StripeBillingProvider, type BillingCommandService, type BillingWebhookInboxService, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { StripeBillingProvider, type BillingCommandService, type BillingWebhookInboxService, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { BillingProviderUnavailableError } from '@aramo/commerce-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EsignBillingCommandWorker, billingCommandWorkerInterval } from '../app/sign-billing/esign-billing-command.worker.js';

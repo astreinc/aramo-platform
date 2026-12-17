@@ -1,14 +1,8 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { MAILER_PORT, type MailerPort, loadMailerConfig } from '@aramo/mailer';
-import {
-  RenewalNoticeRepository,
-  RenewalNoticeService,
-  renewalNoticeLeadDays,
-  renewalNoticesEnabled,
-  type RenewalNoticeRecipientPort,
-  type RenewalNoticeRunCounts,
-} from '@aramo/subscription';
+import { RenewalNoticeRepository, RenewalNoticeService } from '@aramo/subscription';
+import { renewalNoticeLeadDays, renewalNoticesEnabled, type RenewalNoticeRecipientPort, type RenewalNoticeRunCounts } from '@aramo/commerce-contracts';
 
 import { tenantOwnerEmail } from './billing-tenant-context.js';
 import { DEFAULT_SIGN_BASE_URL, signBaseUrl } from './sign-links.js';

@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { type FinanceReader, type SupportExtensionOutcome, type SupportExtensionRow } from '@aramo/subscription';
+import { type FinanceReader, type SupportExtensionOutcome, type SupportExtensionRow } from '@aramo/commerce-contracts';
 
 import { RequestSupportExtensionDto, ListSupportExtensionsQueryDto, type SupportExtensionDto, type SupportExtensionListDto, type SupportExtensionOutcomeDto } from './dto/support-extension.dto.js';
 import { applicationDto, applyHttpError } from './platform-commercial-apply.controller.js';

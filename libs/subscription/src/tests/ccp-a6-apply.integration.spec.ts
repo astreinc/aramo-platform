@@ -4,14 +4,17 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  type CommercialApplyFaultPoint,
+  CommercialApplyRefusedError,
+  type CommercialActionType,
+  CommercialChangeRequestError,
+  commercialPolicyChecksum,
+  billingPeriodAt,
+  type PlanVersionContent,
+} from '@aramo/commerce-contracts';
 
-import { CommercialApplyFailedError, type CommercialApplyFaultPoint } from '../lib/commercial/commercial-apply.service.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
-import { type CommercialActionType } from '../lib/commercial/commercial-change-request.js';
-import { CommercialChangeRequestError } from '../lib/commercial/commercial-change-request.service.js';
-import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
-import { billingPeriodAt } from '../lib/billing-period.js';
-import { type PlanVersionContent } from '../lib/plan-version.js';
+import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { PlanVersionRepository } from '../lib/plan-version.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

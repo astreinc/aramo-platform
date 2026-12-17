@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingCommandError, BillingWebhookInboxQueryError } from '@aramo/subscription';
+import { BillingCommandError, BillingWebhookInboxQueryError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialBillingController } from '../app/platform/platform-commercial-billing.controller.js';
 import { CCP_BILLING_COMMANDS, CCP_WEBHOOK_INBOX } from '../app/platform/commerce-ccp.module.js';

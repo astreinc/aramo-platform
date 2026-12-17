@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   CommercialPolicyInputError,
   approvalExpiresAt,
@@ -10,8 +9,9 @@ import {
   isWithinPastDueGrace,
   pastDueGraceUntil,
   type AppliedSupportExtension,
-} from '../lib/commercial/commercial-policy-boundaries.js';
-import { parseCommercialPolicyContent, type CommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
+  parseCommercialPolicyContent,
+  type CommercialPolicyContent,
+} from '@aramo/commerce-contracts';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 

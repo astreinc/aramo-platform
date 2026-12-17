@@ -1,7 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { type JWTVerifyGetKey, SignJWT, createRemoteJWKSet, importPKCS8, jwtVerify } from 'jose';
-
-import { BillingProviderUnavailableError, type ProviderSubscriptionState, type VerifiedBillingEvent } from '../billing-provider.port.js';
+import { BillingProviderUnavailableError, type ProviderSubscriptionState, type VerifiedBillingEvent } from '@aramo/commerce-contracts';
 
 import type { GooglePlayConfig } from './store-billing.config.js';
 import { StoreVerificationError, type StoreFetch, type StoreSubscriptionPort } from './store-billing.port.js';

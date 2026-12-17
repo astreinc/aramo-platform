@@ -1,7 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, type OrgIdentityCommands, type OrgIdentityDirectory } from '@aramo/org-connections';
 import { BILLING_REGION_US, organizationProfileIneligibility } from '@aramo/identity-contracts';
-import { BillingRegionService, type OrganizationBillingProfile, type OrganizationBillingProfilePort, type OrganizationProfileRefusal } from '@aramo/subscription';
+import { BillingRegionService } from '@aramo/subscription';
+import { type OrganizationBillingProfile, type OrganizationBillingProfilePort, type OrganizationProfileRefusal } from '@aramo/commerce-contracts';
 
 // Aramo-Sign-Signup-Federated-Owner Amendment A1 (Organization Details, US only;
 // LOCKED) §2.6 — the organization billing profile, read from the identity tenant

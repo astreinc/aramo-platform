@@ -1,10 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
-import type { BillingProviderReadPort, ProviderInvoiceState } from '../lib/billing/billing-provider.port.js';
-import { entitlementGapSubject, entitlementGaps } from '../lib/billing/entitlement-subscription-gap.js';
 import {
+  type BillingProviderReadPort,
+  type ProviderInvoiceState,
+  entitlementGapSubject,
+  entitlementGaps,
   FINANCE_AMOUNT_WITHHELD,
   MONETARY_ACTION_TYPES,
   financeAmountAccess,
@@ -12,10 +12,14 @@ import {
   withholdAuditPayloadAmounts,
   withholdChangeRequestAmounts,
   withholdTenantAmounts,
-} from '../lib/billing/finance-amount-withholding.js';
-import { CommercialPayloadError, PLAN_VERSION_ID_REQUIRED, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { buildAuditCsv } from '../lib/commercial/commercial-audit-export.service.js';
-import type { CommercialAuditEventRow } from '../lib/commercial/commercial-audit.repository.js';
+  CommercialPayloadError,
+  PLAN_VERSION_ID_REQUIRED,
+  validatePayload,
+  buildAuditCsv,
+  type CommercialAuditEventRow,
+} from '@aramo/commerce-contracts';
+
+import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 
 // CCP-R3 (acceptance reconciliation) — the pure halves, no database:

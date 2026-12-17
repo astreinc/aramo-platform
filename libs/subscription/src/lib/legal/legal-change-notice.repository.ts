@@ -1,45 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
+import { LegalNoticeChannel, LegalNoticeDeliveryStatus, LegalNoticeRunCounts, LegalNoticeIdentity, LegalNoticeTemplateRef, EmailClaim } from '@aramo/commerce-contracts';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-
-// Privacy Notice 1.1 remediation E-6 — the delivery-evidence store
-// (subscription."LegalChangeNoticeRun" and "LegalChangeNoticeDelivery", migration
-// 20261030020000_legal_change_notice_delivery). One delivery row per (document, version,
-// channel, recipient user), so a re-run never sends twice; the claim is an
-// INSERT … ON CONFLICT DO NOTHING, so two concurrent runs never both send to one person.
-// Nothing here stores an address or an email body.
-
-export type LegalNoticeChannel = 'EMAIL' | 'IN_SERVICE';
-export type LegalNoticeDeliveryStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SUPPRESSED';
-
-export interface LegalNoticeRunCounts {
-  eligible_count: number;
-  sent_count: number;
-  failed_count: number;
-  suppressed_count: number;
-  already_done_count: number;
-  in_doubt_count: number;
-}
-
-export interface LegalNoticeIdentity {
-  document_key: string;
-  version: string;
-  // YYYY-MM-DD
-  effective_date: string;
-}
-
-export interface LegalNoticeTemplateRef {
-  template_id: string;
-  template_version: string;
-  template_sha256: string;
-}
-
-/** The outcome of claiming one recipient for an email send. */
-export type EmailClaim =
-  | { kind: 'CLAIMED'; delivery_id: string; attempt: number }
-  | { kind: 'ALREADY_DONE'; status: 'SENT' | 'SUPPRESSED' }
-  | { kind: 'IN_DOUBT' };
 
 @Injectable()
 export class LegalChangeNoticeRepository {

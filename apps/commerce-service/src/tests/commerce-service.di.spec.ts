@@ -1,21 +1,17 @@
 import 'reflect-metadata';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { EntitlementGuard, TENANT_CAPABILITIES_READER } from '@aramo/commerce-contracts';
-import { EntitlementRepository } from '@aramo/entitlement';
-import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, OrgIdentityCommandsHttpClient, OrgIdentityDirectoryHttpClient, OrgPlatformConsoleHttpClient } from '@aramo/org-connections';
 import {
-  AllowanceService,
-  BILLING_COUNTRY_PORT,
-  BillingWebhookInboxService,
+  EntitlementGuard,
+  TENANT_CAPABILITIES_READER,
   COMMERCIAL_ORG_DIRECTORY,
-  CommercialApplyService,
   type CommercialOrgDirectory,
   ORGANIZATION_BILLING_PROFILE_PORT,
-  PLAN_ELIGIBILITY_PORT,
-  SubscriptionLifecycleService,
   TENANT_MEMBERSHIP_PORT,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
+import { EntitlementRepository } from '@aramo/entitlement';
+import { ORG_IDENTITY_COMMANDS, ORG_IDENTITY_DIRECTORY, OrgIdentityCommandsHttpClient, OrgIdentityDirectoryHttpClient, OrgPlatformConsoleHttpClient } from '@aramo/org-connections';
+import { AllowanceService, BILLING_COUNTRY_PORT, BillingWebhookInboxService, CommercialApplyService, PLAN_ELIGIBILITY_PORT, SubscriptionLifecycleService } from '@aramo/subscription';
 
 import { AppModule } from '../app/app.module.js';
 import { CcpDispatcher } from '../app/ccp/ccp-dispatcher.js';

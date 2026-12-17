@@ -6,13 +6,8 @@ import { AramoExceptionFilter, CommonModule, RequestIdMiddleware } from '@aramo/
 import { EntitlementModule } from '@aramo/entitlement';
 import { MailerModule } from '@aramo/mailer';
 import { OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
-import {
-  BILLING_COUNTRY_PORT,
-  ORGANIZATION_BILLING_PROFILE_PORT,
-  PLAN_ELIGIBILITY_PORT,
-  SubscriptionModule,
-  TENANT_MEMBERSHIP_PORT,
-} from '@aramo/subscription';
+import { BILLING_COUNTRY_PORT, PLAN_ELIGIBILITY_PORT, SubscriptionModule } from '@aramo/subscription';
+import { ORGANIZATION_BILLING_PROFILE_PORT, TENANT_MEMBERSHIP_PORT } from '@aramo/commerce-contracts';
 
 import { PlanAccessInternalController } from './plan-access/plan-access-internal.controller.js';
 import { BillingSyncWorker } from './ccp-workers/billing-sync-worker.service.js';

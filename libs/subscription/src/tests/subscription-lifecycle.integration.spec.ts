@@ -5,13 +5,18 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type BillingProviderPort,
+  type ProviderSubscriptionState,
+  BillingProviderUnavailableError,
+  BillingRefusedError,
+  AramoSignStandardBusinessPlanKey,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
 import { CapacityService } from '../lib/capacity.service.js';
-import type { BillingProviderPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
-import { BillingProviderUnavailableError } from '../lib/billing/billing-provider.port.js';
-import { BillingRefusedError, SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
-import { AramoSignStandardBusinessPlanKey, openDevelopmentSubscription } from '../lib/development-subscription.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
+import { openDevelopmentSubscription } from '../lib/development-subscription.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { FakeOrganizationBillingProfile, US_PROFILE } from './fixtures/organization-billing-profile.fake.js';

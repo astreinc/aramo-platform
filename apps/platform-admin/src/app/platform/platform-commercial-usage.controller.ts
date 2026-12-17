@@ -3,8 +3,10 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { type UsageReconciliation } from '@aramo/subscription';
-import { ProductContextError } from '@aramo/commerce-contracts';
+import {
+  type UsageReconciliation,
+  ProductContextError,
+} from '@aramo/commerce-contracts';
 
 import type { CommercialUsagePeriodsResponseDto, CommercialUsageReconciliationResponseDto } from './dto/commercial-usage.dto.js';
 import { CommercialUsagePeriodsQueryDto, CommercialUsageReconciliationQueryDto } from './dto/commercial-usage.dto.js';

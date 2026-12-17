@@ -1,4 +1,4 @@
-import { type PlanCreatePayload } from '../../lib/commercial/commercial-plan-create.js';
+import { type PlanCreatePayload } from '@aramo/commerce-contracts';
 
 // CCP PLAN_CREATE — the shared valid payload of the unit and integration specs (one helper, not two copies).
 

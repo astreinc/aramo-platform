@@ -1,4 +1,17 @@
 import { type DynamicModule, Module, type ModuleMetadata, type Provider } from '@nestjs/common';
+import {
+  BILLING_PROVIDER_ADJUSTMENT_PORT,
+  BILLING_PROVIDER_COMMAND_PORT,
+  BILLING_PROVIDER_PORT,
+  BILLING_PROVIDER_READ_PORT,
+  BILLING_PROVIDER_SEAT_PORT,
+  type BillingProviderCommandPort,
+  type BillingProviderPort,
+  type BillingProviderSeatPort,
+  USAGE_RECORDER,
+  BILLING_GATEWAY_CONFIGURED,
+  type BillingGatewayConfigured,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from './allowance.service.js';
 import { CapacityService } from './capacity.service.js';
@@ -32,7 +45,6 @@ import { CommercialCatalogService } from './commercial/commercial-catalog.servic
 import { ContractRepository } from './commercial/commercial-contract.repository.js';
 // CCP-C8-PR — the contract payment-status read (PR-10, PR-11).
 import { ContractPaymentReadService } from './commercial/commercial-payment-record.js';
-import { BILLING_PROVIDER_ADJUSTMENT_PORT, BILLING_PROVIDER_COMMAND_PORT, BILLING_PROVIDER_PORT, BILLING_PROVIDER_READ_PORT, BILLING_PROVIDER_SEAT_PORT, type BillingProviderCommandPort, type BillingProviderPort, type BillingProviderSeatPort } from './billing/billing-provider.port.js';
 import { SeatBillingService } from './billing/seat-billing.service.js';
 import { BillingTermRolloverService } from './billing/term-rollover.service.js';
 import { BillingStatusReadService } from './billing/billing-status-read.service.js';
@@ -53,7 +65,6 @@ import { UsageRollupService } from './usage/usage-rollup.service.js';
 // Sign Feature Parity D-2 (A1) — the metered usage ledger (UsageRecorder) and its provider reporting.
 import { MeteredUsageService } from './usage/metered-usage.service.js';
 import { UsageIngestService } from './usage/usage-ingest.service.js';
-import { USAGE_RECORDER } from './usage/usage-recorder.port.js';
 import { UsageProviderReportService } from './usage/usage-provider-report.service.js';
 import { UsagePeriodReconciliationService } from './usage/usage-period-reconciliation.service.js';
 import { USAGE_METER_REPORT_PORT } from './billing/usage-meter.port.js';
@@ -71,7 +82,6 @@ import { StripeCatalogWriter } from './billing/sync/stripe-catalog.writer.js';
 import { RazorpayCatalogWriter } from './billing/sync/razorpay-catalog.writer.js';
 // India Billing Regions + Razorpay Directive v1.0 (LOCKED) §4.1 — the billing region store.
 import { BillingRegionService } from './billing/region/billing-region.service.js';
-import { BILLING_GATEWAY_CONFIGURED, type BillingGatewayConfigured } from './billing/region/billing-region.view.js';
 // India Billing Regions + Razorpay (directive v1.0 §4.3) — the web gateway registry (Stripe + Razorpay).
 import { BILLING_GATEWAY_REGISTRY, StaticBillingGatewayRegistry, type BillingGatewayRegistry } from './billing/gateway-registry.js';
 import { RazorpayBillingProvider } from './billing/razorpay-billing.provider.js';

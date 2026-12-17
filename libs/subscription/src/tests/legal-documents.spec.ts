@@ -16,9 +16,8 @@ import {
   legalRef,
   legalVersionStatus,
   type LegalDocumentVersion,
+  checkoutTermsDocument,
 } from '@aramo/commerce-contracts';
-
-import { checkoutTermsDocument } from '../lib/billing/subscription-lifecycle.service.js';
 
 // Commercial Plans Amendment A1 §3 — legal texts are versioned and pinned: a text
 // change without a new version fails here; a draft is never offered for acceptance.

@@ -1,17 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { RENEWAL_NOTICE_DEFAULT_DAYS, billingSettingsUrl, renderRenewalNotice, renewalNoticeLeadDays, renewalNoticeTemplateSha256, renewalNoticesEnabled, type RenewalNoticeClaim, type RenewalNoticeDue } from '@aramo/commerce-contracts';
 
-import {
-  RENEWAL_NOTICE_DEFAULT_DAYS,
-  RenewalNoticeService,
-  billingSettingsUrl,
-  renderRenewalNotice,
-  renewalNoticeLeadDays,
-  renewalNoticeTemplateSha256,
-  renewalNoticesEnabled,
-  type RenewalNoticeClaim,
-  type RenewalNoticeDue,
-  type RenewalNoticeStore,
-} from '../lib/billing/renewal-notice.js';
+import { RenewalNoticeService, type RenewalNoticeStore } from '../lib/billing/renewal-notice.js';
 
 // Remaining-Work Consolidated Directive (32e5e3e1) A3 — the Aramo renewal notice: the settings (dark
 // by default, lead time 30 days), the wording (the commitment end, month to month at the monthly

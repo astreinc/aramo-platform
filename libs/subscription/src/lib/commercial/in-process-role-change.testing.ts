@@ -1,14 +1,21 @@
 import { v7 as uuidv7 } from 'uuid';
+import {
+  type CommercialClock,
+  requirePlatformRoles,
+  type CommercialPlatformRoles,
+  type CommercialPlatformRoleSync,
+  type CommercialPlatformRoleSyncResult,
+  RoleChangeApplyError,
+  isPlatformLastOwnerViolation,
+} from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 import type { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { CommercialChangeRequestService, type CommercialClock } from './commercial-change-request.service.js';
-import { requirePlatformRoles, type CommercialPlatformRoles } from './commercial-org-directory.port.js';
+import { CommercialChangeRequestService } from './commercial-change-request.service.js';
 import type { CommercialOperatorRepository } from './commercial-operator.repository.js';
-import type { CommercialPlatformRoleSync, CommercialPlatformRoleSyncResult } from './commercial-platform-role-sync.port.js';
 import type { CommercialPolicyRepository } from './commercial-policy.repository.js';
-import { RoleChangeApplyError, isPlatformLastOwnerViolation } from './commercial-role-change.js';
+
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) D-3 + RQ-1 (S4d) — TEST SUPPORT ONLY. In production the identity side of a
 // governed role change is org-service's roles/replace (governed platform mode), reached through

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FREE_SUBSCRIPTION_SOURCE, FreePersonalPlanKey } from '@aramo/commerce-contracts';
 
-import { FREE_SUBSCRIPTION_SOURCE, FreePersonalPlanKey, openFreePersonalInTx } from '../lib/free-personal-subscription.js';
+import { openFreePersonalInTx } from '../lib/free-personal-subscription.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 
 // CCP-PERSONAL-ARRANGED-1 P-8 (PO ruling D-5) — the FREE open as one step of the caller's transaction: the

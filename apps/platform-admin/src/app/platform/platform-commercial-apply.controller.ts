@@ -5,12 +5,12 @@ import { RequireScopes, RolesGuard } from '@aramo/authorization';
 import {
   CommercialApplyFailedError,
   CommercialApplyRefusedError,
-  CommercialApplyService,
   CommercialChangeRequestError,
   explanationOf,
   type CommercialCatalogApplicationRow,
   type CommercialChangeApplicationRow,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
+import { CommercialApplyService } from '@aramo/subscription';
 
 import type { CommercialCatalogApplicationDto, CommercialChangeApplicationDto } from './dto/commercial-change-application.dto.js';
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';

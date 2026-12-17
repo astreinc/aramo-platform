@@ -18,10 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  CommercialAuditExportTooLargeError,
-  CommercialChangeRequestError,
-} from '@aramo/subscription';
+import { CommercialAuditExportTooLargeError, CommercialChangeRequestError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialGovernanceController } from '../app/platform/platform-commercial-governance.controller.js';
 import { CCP_AUDIT_EXPORT, CCP_POLICIES, CCP_ROSTER } from '../app/platform/commerce-ccp.module.js';

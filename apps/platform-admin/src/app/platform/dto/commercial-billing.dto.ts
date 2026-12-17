@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { BILLING_COMMAND_STATES, BILLING_WEBHOOK_INBOX_STATUSES, type BillingCommandState, type BillingWebhookInboxStatus } from '@aramo/subscription';
+import { BILLING_COMMAND_STATES, BILLING_WEBHOOK_INBOX_STATUSES, type BillingCommandState, type BillingWebhookInboxStatus } from '@aramo/commerce-contracts';
 
 // CCP-C1 — GET /platform/commercial/billing-commands and GET /platform/commercial/billing-webhook-inbox
 // (platform:billing:read): the operator-visible state of the Stripe command outbox and the webhook

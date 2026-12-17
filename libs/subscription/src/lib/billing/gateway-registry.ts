@@ -1,6 +1,9 @@
-import { type WebBillingProviderKey } from '@aramo/commerce-contracts';
-
-import type { BillingProviderCommandPort, BillingProviderPort, BillingProviderSeatPort } from './billing-provider.port.js';
+import {
+  type WebBillingProviderKey,
+  type BillingProviderCommandPort,
+  type BillingProviderPort,
+  type BillingProviderSeatPort,
+} from '@aramo/commerce-contracts';
 
 // India Billing Regions + Razorpay (Implementation Directive v1.0 LOCKED §4.3) — the web billing
 // gateways by provider key. Stripe binds exactly the instances bound to BILLING_PROVIDER_PORT /

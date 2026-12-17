@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { SIGN_PRODUCT_KEY, openBaseSubscription, type SignTemplateEntitlement } from '@aramo/commerce-contracts';
+import {
+  SIGN_PRODUCT_KEY,
+  openBaseSubscription,
+  type SignTemplateEntitlement,
+  subscriptionSends,
+} from '@aramo/commerce-contracts';
 
-import { subscriptionSends } from './allowance.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 // Aramo Sign Feature-Parity 1.1 — the PLAN side of templates in Aramo Sign

@@ -2,13 +2,8 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  BillingRevenueReportService,
-  FINANCE_AMOUNT_WITHHELD,
-  taxAvailability,
-  type RenewalBucket,
-  type RevenueReport,
-} from '@aramo/subscription';
+import { BillingRevenueReportService } from '@aramo/subscription';
+import { FINANCE_AMOUNT_WITHHELD, taxAvailability, type RenewalBucket, type RevenueReport } from '@aramo/commerce-contracts';
 
 import { amountAccess } from './finance-amount-access.js';
 import { FinanceRevenueQueryDto, type FinanceRevenueResponseDto, type RevenueRenewalBucketDto } from './dto/commercial-revenue.dto.js';

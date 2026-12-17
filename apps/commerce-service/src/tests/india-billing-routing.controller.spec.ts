@@ -1,6 +1,7 @@
 import type { AuthContextType } from '@aramo/auth';
 import type { OrgIdentityCommands } from '@aramo/org-connections';
-import { BillingRefusedError, BillingRegionService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { BillingRegionService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { BillingRefusedError } from '@aramo/commerce-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BillingCountryAdapter } from '../app/sign-billing/billing-country.adapter.js';

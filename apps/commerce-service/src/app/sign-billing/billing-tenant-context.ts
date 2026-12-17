@@ -1,10 +1,13 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
+import {
+  SIGN_PRODUCT_KEY,
+  personalSignupMode,
+} from '@aramo/commerce-contracts';
 import type { TenantDto } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory, type OrgTenantV1 } from '@aramo/org-connections';
-import { FreePersonalSubscriptionService, personalSignupMode } from '@aramo/subscription';
+import { FreePersonalSubscriptionService } from '@aramo/subscription';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S4a — the tenant facts the Sign billing flows read, now that they run
 // in commerce-service (R-6). In sign-service these came from SenderContextService and PersonalSendGate; the

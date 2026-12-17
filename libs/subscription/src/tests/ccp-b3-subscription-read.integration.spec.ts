@@ -4,10 +4,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ProductContextError } from '@aramo/commerce-contracts';
+import {
+  ProductContextError,
+  billingPeriodAt,
+  type OverviewProduct,
+  type TenantCommercialOverview,
+} from '@aramo/commerce-contracts';
 
-import { billingPeriodAt } from '../lib/billing-period.js';
-import { CommercialSubscriptionReadService, type OverviewProduct, type TenantCommercialOverview } from '../lib/commercial/commercial-subscription-read.service.js';
+import { CommercialSubscriptionReadService } from '../lib/commercial/commercial-subscription-read.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

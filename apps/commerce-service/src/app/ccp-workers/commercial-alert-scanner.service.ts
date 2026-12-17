@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { CommercialAlertService, commercialAlertThresholds } from '@aramo/subscription';
+import { CommercialAlertService } from '@aramo/subscription';
+import { commercialAlertThresholds } from '@aramo/commerce-contracts';
 
 // CCP-D3 (PBD §5.4 row D3) — the operational alert scanner. OFF unless CCP_ALERTS_ENABLED=1 (unset
 // or any other value ⇒ off; recovery = leave it off, the register is derived). Interval

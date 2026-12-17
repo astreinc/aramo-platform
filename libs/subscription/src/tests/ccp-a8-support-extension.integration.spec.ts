@@ -4,11 +4,13 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  CommercialApplyRefusedError,
+  CommercialChangeRequestError,
+  type SupportExtensionOutcome,
+} from '@aramo/commerce-contracts';
 
 import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
-import { CommercialChangeRequestError } from '../lib/commercial/commercial-change-request.service.js';
-import { type SupportExtensionOutcome } from '../lib/commercial/support-extension.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { POLICY_V1, addOperator, applyCcpA6Schema, revokeRole } from './support/ccp-a3-database.js';

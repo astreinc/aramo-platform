@@ -1,7 +1,10 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
-import { RENEWAL_HORIZON_MAX_DAYS } from '@aramo/subscription';
-import { BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
+import {
+  RENEWAL_HORIZON_MAX_DAYS,
+  BILLABLE_PRODUCT_KEYS,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 import type { TaxAvailabilityDto } from './commercial-billing-status.dto.js';
 

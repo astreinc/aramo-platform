@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
-
 import {
+  LEGAL_DOCUMENTS,
+  type LegalDocumentVersion,
   LEGAL_CHANGE_NOTICE_TEMPLATE,
   LegalChangeNoticeRefusedError,
   assertTemplateSendable,
@@ -14,9 +14,12 @@ import {
   resolveLegalChangeNotice,
   templateSha256,
   type LegalChangeNoticeTemplate,
-} from '../lib/legal/legal-change-notice.template.js';
+  StaticUpcomingLegalChangeSource,
+  UPCOMING_LEGAL_CHANGES,
+  upcomingLegalNotices,
+} from '@aramo/commerce-contracts';
+
 import { sendErrorCode } from '../lib/legal/legal-change-notice.service.js';
-import { StaticUpcomingLegalChangeSource, UPCOMING_LEGAL_CHANGES, upcomingLegalNotices } from '../lib/legal/upcoming-legal-changes.js';
 
 // Privacy Notice 1.1 remediation E-6 — the notice template, its approval guard and the
 // in-service upcoming-notice filter (pure; no database).

@@ -10644,7 +10644,7 @@
       "excludedBy": "src/tests/**/*",
       "from": "apps/platform-admin/src/tests/ccp-r3w-serializer-scan.spec.ts",
       "status": "excluded",
-      "to": "libs/subscription/src/lib/billing/finance-amount-withholding.ts"
+      "to": "libs/commerce-contracts/src/lib/commerce-model/billing/finance-amount-withholding.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -10715,7 +10715,7 @@
     {
       "from": "apps/platform-web/e2e/fixtures/ccp-d4-world.ts",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-approval-eligibility.ts"
+      "to": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-approval-eligibility.ts"
     },
     {
       "from": "apps/platform-web/e2e/fixtures/ccp-support.ts",
@@ -12543,22 +12543,22 @@
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
       "status": "unscoped",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-approval-eligibility.ts"
+    },
+    {
+      "from": "ci/scripts/verify-orphan-scopes.ts",
+      "status": "unscoped",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-change-request.ts"
+    },
+    {
+      "from": "ci/scripts/verify-orphan-scopes.ts",
+      "status": "unscoped",
       "to": "libs/identity-contracts/src/lib/dto/scope.dto.ts"
     },
     {
       "from": "ci/scripts/verify-orphan-scopes.ts",
       "status": "unscoped",
       "to": "libs/pipeline/src/lib/pipeline.controller.ts"
-    },
-    {
-      "from": "ci/scripts/verify-orphan-scopes.ts",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-approval-eligibility.ts"
-    },
-    {
-      "from": "ci/scripts/verify-orphan-scopes.ts",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "ci/scripts/verify-portal-refusal.ts",
@@ -13815,11 +13815,6 @@
       "to": "libs/sign-client/src/lib/sms-consent.ts"
     },
     {
-      "from": "doc/backlog/sign-personal-sms-provider-selection.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/usage/metered-units.ts"
-    },
-    {
       "from": "doc/backlog/sign-personal-to-business-upgrade-recon.md",
       "status": "unscoped",
       "to": "apps/sign-service/src/app/account/sign-account.service.ts"
@@ -14063,11 +14058,6 @@
     {
       "from": "doc/ccp/delivered-not-delivered-register.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-approval-eligibility.ts"
-    },
-    {
-      "from": "doc/ccp/delivered-not-delivered-register.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-change-request.service.ts"
     },
     {
@@ -14204,16 +14194,6 @@
       "from": "doc/ccp/program-completion-checklist.md",
       "status": "unscoped",
       "to": "doc/runbooks/RUNBOOK-ccp-platform-owner-bootstrap.md"
-    },
-    {
-      "from": "doc/ccp/program-completion-checklist.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-billing-adjustment.ts"
-    },
-    {
-      "from": "doc/ccp/program-completion-checklist.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/program-completion-checklist.md",
@@ -14869,11 +14849,6 @@
     {
       "from": "doc/ccp/slices/CCP-A2-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A2-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/subscription.module.ts"
     },
     {
@@ -15089,11 +15064,6 @@
     {
       "from": "doc/ccp/slices/CCP-A3-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A3-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-operator.repository.ts"
     },
     {
@@ -15165,11 +15135,6 @@
       "from": "doc/ccp/slices/CCP-A3-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/subscription-lifecycle.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A3-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy-boundaries.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A4-acceptance.md",
@@ -15394,11 +15359,6 @@
     {
       "from": "doc/ccp/slices/CCP-A5-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/plan-version.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A5-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/tests/ccp-a4-sign-equality.integration.spec.ts"
     },
     {
@@ -15445,16 +15405,6 @@
       "from": "doc/ccp/slices/CCP-A5-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A5-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A5-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A5-pre-execution.md",
@@ -15680,11 +15630,6 @@
       "from": "doc/ccp/slices/CCP-A6-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/prisma/schema.prisma"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A6-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-approval-eligibility.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A6-pre-execution.md",
@@ -15934,11 +15879,6 @@
     {
       "from": "doc/ccp/slices/CCP-A7-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A7-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-platform-owner-bootstrap.ts"
     },
     {
@@ -16005,11 +15945,6 @@
       "from": "doc/ccp/slices/CCP-A8-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/support-extension.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A8-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/support-extension.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A8-acceptance.md",
@@ -16090,16 +16025,6 @@
       "from": "doc/ccp/slices/CCP-A8-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/subscription-lifecycle.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A8-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A8-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy-boundaries.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A9-acceptance.md",
@@ -16195,11 +16120,6 @@
       "from": "doc/ccp/slices/CCP-A9-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A9-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A9-acceptance.md",
@@ -16305,11 +16225,6 @@
       "from": "doc/ccp/slices/CCP-A9-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-change-request.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-A9-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-A9-pre-execution.md",
@@ -16449,11 +16364,6 @@
     {
       "from": "doc/ccp/slices/CCP-B1-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-approval-eligibility.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B1-pre-execution.md",
-      "status": "unscoped",
       "to": "pact/consumers/platform-web-consumer/src/platform-commercial.consumer.test.ts"
     },
     {
@@ -16490,11 +16400,6 @@
       "from": "doc/ccp/slices/CCP-B2-acceptance.md",
       "status": "unscoped",
       "to": "libs/common/src/tests/error-codes.spec.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B2-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-catalog.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-B2-acceptance.md",
@@ -16565,11 +16470,6 @@
       "from": "doc/ccp/slices/CCP-B2-backend-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-catalog-apply.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B2-backend-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-B2-backend-acceptance.md",
@@ -16645,11 +16545,6 @@
       "from": "doc/ccp/slices/CCP-B2-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/prisma/migrations/20261025160000_ccp_a5_plan_version/migration.sql"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B2-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-B2-pre-execution.md",
@@ -16842,21 +16737,6 @@
       "to": "libs/subscription/src/lib/commercial/commercial-change-request.service.ts"
     },
     {
-      "from": "doc/ccp/slices/CCP-B3-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B3-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-contract.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B3-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-conversion.ts"
-    },
-    {
       "from": "doc/ccp/slices/CCP-B4-acceptance.md",
       "status": "unscoped",
       "to": "apps/platform-admin/src/app/platform/platform-commercial-contract.controller.ts"
@@ -16920,11 +16800,6 @@
       "from": "doc/ccp/slices/CCP-B4-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-contract.repository.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B4-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-contract.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-B4-acceptance.md",
@@ -17000,11 +16875,6 @@
       "from": "doc/ccp/slices/CCP-B4-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-apply.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B4-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-B5-acceptance.md",
@@ -17189,11 +17059,6 @@
     {
       "from": "doc/ccp/slices/CCP-B5-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-B5-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-policy.repository.ts"
     },
     {
@@ -17287,11 +17152,6 @@
       "to": "libs/identity/scripts/scope-catalog-consistency.mjs"
     },
     {
-      "from": "doc/ccp/slices/CCP-B6-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
       "from": "doc/ccp/slices/CCP-C1-acceptance.md",
       "status": "unscoped",
       "to": "apps/platform-admin/src/app/platform/platform-commercial-billing.controller.ts"
@@ -17335,16 +17195,6 @@
       "from": "doc/ccp/slices/CCP-C1-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/prisma/schema.prisma"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider-command.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C1-acceptance.md",
@@ -17434,11 +17284,6 @@
     {
       "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/governed-subscription.ts"
     },
     {
@@ -17450,11 +17295,6 @@
       "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/subscription-lifecycle.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C1-pre-execution.md",
@@ -17515,11 +17355,6 @@
       "from": "doc/ccp/slices/CCP-C2-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-conversion.ledger.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C2-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-conversion.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C2-acceptance.md",
@@ -17629,11 +17464,6 @@
     {
       "from": "doc/ccp/slices/CCP-C2-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C2-pre-execution.md",
-      "status": "unscoped",
       "to": "openapi/platform.yaml"
     },
     {
@@ -17675,11 +17505,6 @@
       "from": "doc/ccp/slices/CCP-C3-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C3-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C3-acceptance.md",
@@ -17854,26 +17679,6 @@
     {
       "from": "doc/ccp/slices/CCP-C4-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider-command.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-billing-adjustment.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/refund-remainder.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/subscription.module.ts"
     },
     {
@@ -17969,11 +17774,6 @@
     {
       "from": "doc/ccp/slices/CCP-C4-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider-command.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/billing/subscription-lifecycle.service.ts"
     },
     {
@@ -17984,17 +17784,7 @@
     {
       "from": "doc/ccp/slices/CCP-C4-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-conversion.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C4-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy-boundaries.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C4-pre-execution.md",
@@ -18020,11 +17810,6 @@
       "from": "doc/ccp/slices/CCP-C5-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C5-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/tax-availability.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C5-acceptance.md",
@@ -18080,11 +17865,6 @@
       "from": "doc/ccp/slices/CCP-C5-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C5-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/organization-billing-profile.port.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C5-pre-execution.md",
@@ -18239,11 +18019,6 @@
     {
       "from": "doc/ccp/slices/CCP-C6-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/plan-version.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C6-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/tests/support/ccp-a3-database.ts"
     },
     {
@@ -18349,11 +18124,6 @@
     {
       "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider-command.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C7-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/tests/fixtures/ccp-a4.ts"
     },
     {
@@ -18440,11 +18210,6 @@
       "from": "doc/ccp/slices/CCP-C8PR-pre-execution.md",
       "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-payment-record.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-C8PR-pre-execution.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-payment-terms.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-C8PR-pre-execution.md",
@@ -18789,11 +18554,6 @@
     {
       "from": "doc/ccp/slices/CCP-D2-pre-execution.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/plan-version.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-D2-pre-execution.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/tests/support/ccp-a3-database.ts"
     },
     {
@@ -18840,11 +18600,6 @@
       "from": "doc/ccp/slices/CCP-D3-acceptance.md",
       "status": "unscoped",
       "to": "libs/subscription/src/index.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-D3-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/observability/commercial-alert.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-D3-acceptance.md",
@@ -18987,11 +18742,6 @@
       "to": "libs/auth/src/lib/jwt-auth.guard.ts"
     },
     {
-      "from": "doc/ccp/slices/CCP-D4-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy.ts"
-    },
-    {
       "from": "doc/ccp/slices/CCP-D5-acceptance.md",
       "status": "unscoped",
       "to": "deploy/migrate-prod.sh"
@@ -19055,11 +18805,6 @@
       "from": "doc/ccp/slices/CCP-DG-acceptance.md",
       "status": "unscoped",
       "to": "doc/ccp/decisions.md"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-DG-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-DG-acceptance.md",
@@ -19469,16 +19214,6 @@
     {
       "from": "doc/ccp/slices/CCP-R3-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/entitlement-subscription-gap.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/finance-amount-withholding.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/commercial-audit-export.service.ts"
     },
     {
@@ -19489,27 +19224,12 @@
     {
       "from": "doc/ccp/slices/CCP-R3-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/support-extension.service.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-R3-acceptance.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/support-extension.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3-acceptance.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/observability/commercial-alert.service.ts"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/observability/commercial-alert.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-R3-acceptance.md",
@@ -19575,11 +19295,6 @@
       "from": "doc/ccp/slices/CCP-R3W-acceptance.md",
       "status": "unscoped",
       "to": "doc/ccp/decisions.md"
-    },
-    {
-      "from": "doc/ccp/slices/CCP-R3W-acceptance.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/finance-amount-withholding.ts"
     },
     {
       "from": "doc/ccp/slices/CCP-UI-V12-acceptance.md",
@@ -21146,11 +20861,6 @@
     {
       "from": "doc/programs/ccp-console-refund/DIRECTIVE-LOCKED.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "from": "doc/programs/ccp-console-refund/DIRECTIVE-LOCKED.md",
-      "status": "unscoped",
       "to": "openapi/platform.yaml"
     },
     {
@@ -21176,27 +20886,12 @@
     {
       "from": "doc/programs/ccp-refund-release/DIRECTIVE-LOCKED.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-billing-adjustment.ts"
-    },
-    {
-      "from": "doc/programs/ccp-refund-release/DIRECTIVE-LOCKED.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy.ts"
-    },
-    {
-      "from": "doc/programs/ccp-refund-release/DIRECTIVE-LOCKED.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/commercial/refund-execution-gate.ts"
     },
     {
       "from": "doc/programs/india-billing/CONTRACT.md",
       "status": "unscoped",
       "to": "libs/subscription/prisma/migrations/20261113100000_india_billing_regions/migration.sql"
-    },
-    {
-      "from": "doc/programs/india-billing/CONTRACT.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
     },
     {
       "from": "doc/programs/india-billing/CONTRACT.md",
@@ -24442,11 +24137,6 @@
       "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
       "status": "unscoped",
       "to": "libs/subscription/prisma/migrations/20261022100100_billing_account_country_guard/migration.sql"
-    },
-    {
-      "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
     },
     {
       "from": "doc/recon/as-built/D14-cross-cutting-platform-integrations.md",
@@ -28487,32 +28177,12 @@
     {
       "from": "doc/runbooks/sign/feature-activation-guide.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-catalog.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-plan-create.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/sign-template-entitlement.service.ts"
     },
     {
       "from": "doc/runbooks/sign/feature-activation-guide.md",
       "status": "unscoped",
-      "to": "libs/subscription/src/lib/usage/metered-units.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
       "to": "libs/subscription/src/lib/usage/usage-provider-report.service.ts"
-    },
-    {
-      "from": "doc/runbooks/sign/feature-activation-guide.md",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/usage/usage-reconciliation.ts"
     },
     {
       "from": "doc/runbooks/sign/feature-activation-guide.md",
@@ -29988,6 +29658,36 @@
       "to": "apps/org-service/src/app/signup/sign-signup.service.ts"
     },
     {
+      "from": "libs/commerce-contracts/src/lib/commerce-model/billing/tax-availability.ts",
+      "status": "production",
+      "to": "libs/subscription/src/tests/ccp-c5-tax-disabled.spec.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-change-request.ts",
+      "status": "production",
+      "to": "doc/ccp/decisions.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-platform-owner-bootstrap.contract.ts",
+      "status": "production",
+      "to": "deploy/seed-prod.sh"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-policy-boundaries.ts",
+      "status": "production",
+      "to": "doc/ccp/slices/CCP-A2-pre-execution.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-policy.ts",
+      "status": "production",
+      "to": "doc/ccp/slices/CCP-A2-pre-execution.md"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/commerce-model/usage/usage-rollup.service.contract.ts",
+      "status": "production",
+      "to": "doc/architecture/aramo-platform-console-enterprise-architecture.md"
+    },
+    {
       "from": "libs/commerce-contracts/src/lib/legal/legal-documents.ts",
       "status": "production",
       "to": "doc/legal/aramo-sign/esign-consent-disclosure.md"
@@ -30030,27 +29730,32 @@
     {
       "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
       "status": "production",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/billing/billing-provider.port.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/billing/region/billing-region.view.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/billing/tax-availability.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/plan-version.ts"
+    },
+    {
+      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
+      "status": "production",
       "to": "libs/subscription/src/lib/allowance.service.ts"
     },
     {
       "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
       "status": "production",
-      "to": "libs/subscription/src/lib/billing/billing-provider.port.ts"
-    },
-    {
-      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
-      "status": "production",
-      "to": "libs/subscription/src/lib/billing/region/billing-region.view.ts"
-    },
-    {
-      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
-      "status": "production",
       "to": "libs/subscription/src/lib/billing/subscription-lifecycle.service.ts"
-    },
-    {
-      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
-      "status": "production",
-      "to": "libs/subscription/src/lib/billing/tax-availability.ts"
     },
     {
       "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
@@ -30061,11 +29766,6 @@
       "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
       "status": "production",
       "to": "libs/subscription/src/lib/free-personal-subscription.ts"
-    },
-    {
-      "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
-      "status": "production",
-      "to": "libs/subscription/src/lib/plan-version.ts"
     },
     {
       "from": "libs/commerce-contracts/src/lib/subscription/subscription-views.ts",
@@ -33333,11 +33033,6 @@
       "to": "doc/ccp/slices/CCP-A5-pre-execution.md"
     },
     {
-      "from": "libs/subscription/prisma/migrations/20261025160000_ccp_a5_plan_version/migration.sql",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/commercial/commercial-policy.ts"
-    },
-    {
       "from": "libs/subscription/prisma/migrations/20261025180100_ccp_a9_role_change_apply_bootstrap/migration.sql",
       "status": "unscoped",
       "to": "doc/ccp/slices/CCP-A9-acceptance.md"
@@ -33433,11 +33128,6 @@
       "to": "libs/subscription/src/tests/ccp-command-guard-union.integration.spec.ts"
     },
     {
-      "from": "libs/subscription/prisma/migrations/20261029000100_ccp_alert_type_union/migration.sql",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/observability/commercial-alert.ts"
-    },
-    {
       "from": "libs/subscription/prisma/migrations/20261030010000_ccp_c8pr_payment_record/migration.sql",
       "status": "unscoped",
       "to": "doc/ccp/slices/CCP-C8PR-pre-execution.md"
@@ -33446,11 +33136,6 @@
       "from": "libs/subscription/prisma/migrations/20261101300000_sign_usage_metering/migration.sql",
       "status": "unscoped",
       "to": "libs/subscription/src/tests/fixtures/sign-usage-metering-compensating.sql"
-    },
-    {
-      "from": "libs/subscription/prisma/migrations/20261216100100_commerce_owner_1_role_sync_alert/migration.sql",
-      "status": "unscoped",
-      "to": "libs/subscription/src/lib/observability/commercial-alert.ts"
     },
     {
       "from": "libs/subscription/project.json",
@@ -33473,39 +33158,9 @@
       "to": "deploy/seed-prod.sh"
     },
     {
-      "from": "libs/subscription/src/lib/billing/tax-availability.ts",
-      "status": "production",
-      "to": "libs/subscription/src/tests/ccp-c5-tax-disabled.spec.ts"
-    },
-    {
-      "from": "libs/subscription/src/lib/commercial/commercial-change-request.ts",
-      "status": "production",
-      "to": "doc/ccp/decisions.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/commercial/commercial-platform-owner-bootstrap.ts",
-      "status": "production",
-      "to": "deploy/seed-prod.sh"
-    },
-    {
-      "from": "libs/subscription/src/lib/commercial/commercial-policy-boundaries.ts",
-      "status": "production",
-      "to": "doc/ccp/slices/CCP-A2-pre-execution.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/commercial/commercial-policy.ts",
-      "status": "production",
-      "to": "doc/ccp/slices/CCP-A2-pre-execution.md"
-    },
-    {
       "from": "libs/subscription/src/lib/commercial/pre-ccp-backfill.ts",
       "status": "production",
       "to": "doc/ccp/slices/CCP-A11-pre-execution.md"
-    },
-    {
-      "from": "libs/subscription/src/lib/usage/usage-rollup.service.ts",
-      "status": "production",
-      "to": "doc/architecture/aramo-platform-console-enterprise-architecture.md"
     },
     {
       "excludedBy": "src/tests/**/*",
@@ -33691,6 +33346,18 @@
       "excludedBy": "src/tests/**/*",
       "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
       "status": "excluded",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-change-request.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
+      "status": "excluded",
+      "to": "libs/commerce-contracts/src/lib/commerce-model/commercial/commercial-payment-terms.ts"
+    },
+    {
+      "excludedBy": "src/tests/**/*",
+      "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
+      "status": "excluded",
       "to": "libs/subscription/src/index.ts"
     },
     {
@@ -33715,31 +33382,13 @@
       "excludedBy": "src/tests/**/*",
       "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
       "status": "excluded",
-      "to": "libs/subscription/src/lib/commercial/commercial-change-request.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
-      "status": "excluded",
       "to": "libs/subscription/src/lib/commercial/commercial-contract.repository.ts"
     },
     {
       "excludedBy": "src/tests/**/*",
       "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
       "status": "excluded",
-      "to": "libs/subscription/src/lib/commercial/commercial-contract.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
-      "status": "excluded",
       "to": "libs/subscription/src/lib/commercial/commercial-payment-record.ts"
-    },
-    {
-      "excludedBy": "src/tests/**/*",
-      "from": "libs/subscription/src/tests/ccp-b4-contracts.integration.spec.ts",
-      "status": "excluded",
-      "to": "libs/subscription/src/lib/commercial/commercial-payment-terms.ts"
     },
     {
       "excludedBy": "src/tests/**/*",

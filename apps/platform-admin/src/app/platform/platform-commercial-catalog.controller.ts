@@ -2,16 +2,8 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Param, Pa
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  BillingProductsError,
-  CommercialCatalogError,
-  CommercialCatalogService,
-  CommercialPolicyUnavailableError,
-  type CatalogDraftEdits,
-  type CatalogVersionSummary,
-  type CommercialActor,
-  type CommercialCallContext,
-} from '@aramo/subscription';
+import { CommercialCatalogService } from '@aramo/subscription';
+import { BillingProductsError, CommercialCatalogError, CommercialPolicyUnavailableError, type CatalogDraftEdits, type CatalogVersionSummary, type CommercialActor, type CommercialCallContext } from '@aramo/commerce-contracts';
 
 import {
   BillingPreviewDto,

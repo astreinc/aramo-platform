@@ -1,6 +1,7 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { SelfServiceRefusedError, StripeBillingProvider, type SelfServiceBillingService, type SelfServiceRefusal, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { StripeBillingProvider, type SelfServiceBillingService, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { SelfServiceRefusedError, type SelfServiceRefusal } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EsignBillingController, selfServiceHttpError } from '../app/sign-billing/esign-billing.controller.js';

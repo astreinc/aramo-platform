@@ -4,19 +4,29 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { LegalDocumentVersion } from '@aramo/commerce-contracts';
+import {
+  type LegalDocumentVersion,
+  BillingCommandError,
+  CommercialApplyFailedError,
+  CommercialApplyRefusedError,
+  BillingAdjustmentRefusedError,
+  REFUND_EXECUTION_FLAG,
+  discountCouponRef,
+  CommercialApprovalRefusedError,
+  CommercialChangeRequestError,
+  CommercialNotBootstrappedError,
+  ConversionApplyFailedError,
+  commercialPolicyChecksum,
+  RefundRemainderRefusedError,
+  refundBindingOf,
+  COMMITMENT_TERM_DETAIL,
+  SelfServiceRefusedError,
+} from '@aramo/commerce-contracts';
 
-import { BillingCommandError } from '../lib/billing/billing-command.service.js';
-import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply-records.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
-import { BillingAdjustmentRefusedError, REFUND_EXECUTION_FLAG, discountCouponRef } from '../lib/commercial/commercial-billing-adjustment.js';
-import { CommercialApprovalRefusedError, CommercialChangeRequestError, CommercialNotBootstrappedError } from '../lib/commercial/commercial-change-request.service.js';
-import { ConversionApplyFailedError } from '../lib/commercial/commercial-conversion.js';
-import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
 import { CommercialRefundReportService } from '../lib/commercial/commercial-refund-report.service.js';
-import { RefundRemainderRefusedError, refundBindingOf } from '../lib/commercial/refund-remainder.gate.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import { COMMITMENT_TERM_DETAIL, SelfServiceBillingService, SelfServiceRefusedError } from '../lib/billing/self-service-billing.service.js';
+import { SelfServiceBillingService } from '../lib/billing/self-service-billing.service.js';
+
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { CCP_BUNDLES, activatePolicyV2, addOperator, applyCcpA6Schema, grantRole, revokeRole } from './support/ccp-a3-database.js';

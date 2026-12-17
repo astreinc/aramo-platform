@@ -1,6 +1,14 @@
 import { Logger, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { CommonModule, RequestIdMiddleware } from '@aramo/common';
-import { COMMERCE_USAGE, CommerceCallerModule, CommercePlanAccessModule, CommerceSubscriptionsModule, type CommerceUsage } from '@aramo/commerce-contracts';
+import {
+  COMMERCE_USAGE,
+  CommerceCallerModule,
+  CommercePlanAccessModule,
+  CommerceSubscriptionsModule,
+  type CommerceUsage,
+  RegistryUpcomingLegalChangeSource,
+  UPCOMING_LEGAL_CHANGE_SOURCE,
+} from '@aramo/commerce-contracts';
 import { UsageOutboxRelay, UsageOutboxRelayWorker, type UsageOutboxSql } from '@aramo/usage-outbox';
 import { ORG_MICROSOFT_READER_V1, OrgEffectiveAuthorizationHttpClient } from '@aramo/org-connections';
 import {
@@ -61,7 +69,7 @@ import {
   type OrgUserDisplayNameReader,
 } from '@aramo/template-fill';
 import { MailerModule } from '@aramo/mailer';
-import { RegistryUpcomingLegalChangeSource, SubscriptionModule, UPCOMING_LEGAL_CHANGE_SOURCE } from '@aramo/subscription';
+import { SubscriptionModule } from '@aramo/subscription';
 import { AuthModule, EffectiveAuthorizationResolverModule } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 // D-7(b) (LOCKED) R-7 — sign-service imports nothing of @aramo/identity: the identity schema is org-service's. The

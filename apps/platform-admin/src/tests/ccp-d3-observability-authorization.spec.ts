@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialAlertQueryError } from '@aramo/subscription';
+import { CommercialAlertQueryError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialObservabilityController } from '../app/platform/platform-commercial-observability.controller.js';
 import { CCP_ALERTS } from '../app/platform/commerce-ccp.module.js';

@@ -2,16 +2,21 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  ApplyFailure,
+  CommercialApplyFailedError,
+  CommercialApplyRefusedError,
+  CommercialChangeRequestError,
+  WITHDRAW_LOCK_TIMEOUT_MS,
+  POLICY_LOCK_SQL,
+  commercialPolicyChecksum,
+} from '@aramo/commerce-contracts';
 
-import { ApplyFailure, CommercialApplyFailedError, recordApplyFailure } from '../lib/commercial/commercial-apply-records.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
+import { recordApplyFailure } from '../lib/commercial/commercial-apply-records.js';
 import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { CommercialChangeRequestError, WITHDRAW_LOCK_TIMEOUT_MS } from '../lib/commercial/commercial-change-request.service.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
-import { POLICY_LOCK_SQL } from '../lib/commercial/commercial-policy-activation.js';
 import { CommercialPolicyGovernanceService } from '../lib/commercial/commercial-policy-governance.service.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
-import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';

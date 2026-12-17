@@ -2,16 +2,8 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  BillingCommandError,
-  BillingCommandService,
-  BillingWebhookInboxQueryError,
-  FINANCE_AMOUNT_WITHHELD,
-  isFinancialCommandKind,
-  withholdMonetaryAmounts,
-  type BillingCommandRow,
-  type BillingWebhookInboxRow,
-} from '@aramo/subscription';
+import { BillingCommandService } from '@aramo/subscription';
+import { BillingCommandError, BillingWebhookInboxQueryError, FINANCE_AMOUNT_WITHHELD, isFinancialCommandKind, withholdMonetaryAmounts, type BillingCommandRow, type BillingWebhookInboxRow } from '@aramo/commerce-contracts';
 
 import { amountAccess } from './finance-amount-access.js';
 import {

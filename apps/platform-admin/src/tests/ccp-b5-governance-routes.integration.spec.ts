@@ -19,19 +19,8 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  CommercialApplyService,
-  CommercialAuditExportService,
-  CommercialAuditRepository,
-  CommercialChangeRequestService,
-  CommercialOperatorRepository,
-  CommercialOperatorRosterService,
-  CommercialPolicyApplyService,
-  CommercialPolicyGovernanceService,
-  CommercialPolicyRepository,
-  SubscriptionPrismaService,
-  commercialPolicyChecksum,
-} from '@aramo/subscription';
+import { CommercialApplyService, CommercialAuditExportService, CommercialAuditRepository, CommercialChangeRequestService, CommercialOperatorRepository, CommercialOperatorRosterService, CommercialPolicyApplyService, CommercialPolicyGovernanceService, CommercialPolicyRepository, SubscriptionPrismaService } from '@aramo/subscription';
+import { commercialPolicyChecksum } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';

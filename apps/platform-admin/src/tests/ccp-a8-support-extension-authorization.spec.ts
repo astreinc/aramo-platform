@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialChangeRequestError, CommercialPolicyUnavailableError } from '@aramo/subscription';
+import { CommercialChangeRequestError, CommercialPolicyUnavailableError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialSupportExtensionController } from '../app/platform/platform-commercial-support-extension.controller.js';
 import { CCP_SUPPORT_EXTENSION } from '../app/platform/commerce-ccp.module.js';

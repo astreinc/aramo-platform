@@ -5,12 +5,14 @@ import { describe, expect, it } from 'vitest';
 
 // CCP-R3-W item 5 ("no bypass") — a source scan + route enumeration proving that every serializer
 // of the W-2 / W-3 / item-3 fields goes through the shared projection in
-// libs/subscription/src/lib/billing/finance-amount-withholding.ts. A NEW serializer of any of these
+// libs/commerce-contracts/src/lib/commerce-model/billing/finance-amount-withholding.ts. A NEW serializer of any of these
 // fields, a NEW commercial route, a new audit-payload reader, a notification sender, or a log line
 // carrying requester text fails this spec until it is classified here (and routed through the helper).
 
 const APP = resolve(__dirname, '../app/platform');
 const LIB = resolve(__dirname, '../../../../libs/subscription/src/lib');
+// COMMERCE-OWNER-1 S6 (R-12) — the database-free halves (e.g. the audit CSV builder) live in @aramo/commerce-contracts.
+const MODEL = resolve(__dirname, '../../../../libs/commerce-contracts/src/lib/commerce-model');
 const read = (p: string): string => readFileSync(p, 'utf8');
 /** Comments removed (line and block), strings kept: the scan looks at code only. */
 const code = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
@@ -171,7 +173,7 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
       .map((f) => f.slice(LIB.length + 1))
       .sort();
     expect(readers).toEqual(['commercial/commercial-audit.repository.ts', 'commercial/commercial-change-request.service.ts', 'commercial/commercial-refund-report.service.ts', 'commercial/support-extension.service.ts']);
-    expect(code(read(resolve(LIB, 'commercial/commercial-audit-export.service.ts')))).toMatch(/withholdAuditPayloadAmounts\(\(r\.payload \?\? \{\}\) as Record<string, unknown>, names\.amount_access === true\)/);
+    expect(code(read(resolve(MODEL, 'commercial/commercial-audit-export.service.contract.ts')))).toMatch(/withholdAuditPayloadAmounts\(\(r\.payload \?\? \{\}\) as Record<string, unknown>, names\.amount_access === true\)/);
     expect(code(read(resolve(LIB, 'commercial/commercial-audit-export.service.ts')))).toContain('financeAmountAccess(actor.scopes)');
     // refund report: change_request_id only; support extension: clause / counters only (recordOfInts).
     expect(code(read(resolve(LIB, 'commercial/commercial-refund-report.service.ts')))).toMatch(/commercialAuditEvent\.findMany\(.*select: \{ change_request_id: true \} \}\)/);
@@ -194,12 +196,12 @@ describe('CCP-R3-W — no bypass: source scan and route enumeration', () => {
   });
 
   it('R3W-SCAN-6 notifications: no commercial source sends one (0 imports of the mailer, communications or outbox publisher in the subscription lib and the platform controllers)', () => {
-    const senders = [...walk(LIB), ...appFiles.map((f) => resolve(APP, f))].filter((f) => /from '@aramo\/(mailer|communications|outbox-publisher)'/.test(read(f)));
+    const senders = [...walk(LIB), ...walk(MODEL), ...appFiles.map((f) => resolve(APP, f))].filter((f) => /from '@aramo\/(mailer|communications|outbox-publisher)'/.test(read(f)));
     expect(senders).toEqual([]);
   });
 
   it('R3W-SCAN-7 logs: no commercial log line interpolates requester text, notes or contract terms', () => {
-    const files = [...walk(resolve(LIB, 'commercial')), ...walk(resolve(LIB, 'billing')), ...walk(resolve(LIB, 'observability')), ...appFiles.filter((f) => f.startsWith('platform-commercial-')).map((f) => resolve(APP, f)), COMMERCE_ALERT_SCANNER];
+    const files = [...walk(resolve(MODEL, 'commercial')), ...walk(resolve(MODEL, 'billing')), ...walk(resolve(MODEL, 'observability')), ...walk(resolve(LIB, 'commercial')), ...walk(resolve(LIB, 'billing')), ...walk(resolve(LIB, 'observability')), ...appFiles.filter((f) => f.startsWith('platform-commercial-')).map((f) => resolve(APP, f)), COMMERCE_ALERT_SCANNER];
     for (const f of files) {
       for (const m of code(read(f)).matchAll(/\b(?:log|logger)\.(?:warn|error|log|debug|verbose)\(([^;]*)\);/g)) {
         expect(m[1] as string, f).not.toMatch(/\.(reason|rejection_reason|comment|terms|recorded_terms|category)\b|\.basis\b/);

@@ -1,22 +1,19 @@
 import { describe, expect, it } from 'vitest';
-
-import { APPLY_EXPLANATIONS } from '../lib/commercial/commercial-apply-records.js';
-import { REFUND_POLICY_NOT_APPROVED } from '../lib/commercial/commercial-billing-adjustment.js';
-import { POLICY_EDITABLE_KEYS } from '../lib/commercial/commercial-policy-governance.service.js';
 import {
+  APPLY_EXPLANATIONS,
+  REFUND_POLICY_NOT_APPROVED,
+  POLICY_EDITABLE_KEYS,
   COMMERCIAL_POLICY_OPTIONAL_KEYS,
   CommercialPolicyUnavailableError,
   REFUND_POLICY_KEYS,
   type CommercialPolicyContent,
   parseCommercialPolicyContent,
-} from '../lib/commercial/commercial-policy.js';
-import {
   REFUND_EXECUTION_NOT_RELEASED,
   decideRefundExecution,
   enabledRefundPolicyIdentity,
   refundPolicyGate,
   refundPolicyRefBindingError,
-} from '../lib/commercial/refund-execution-gate.js';
+} from '@aramo/commerce-contracts';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 import { TEST_REFUND_KEYS, TEST_REFUND_POLICY_REF, TEST_REFUND_POLICY_SHA256 } from './support/ccp-dg.js';

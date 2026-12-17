@@ -3,10 +3,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BillingWebhookSignatureError, mapProviderStatus } from '@aramo/commerce-contracts';
+import { parsePlanPrices } from '@aramo/commerce-contracts';
 
-import { BillingWebhookSignatureError } from '../lib/billing/billing-provider.port.js';
-import { StripeBillingProvider, stripeEventSubscriptionRef, verifyStripeSignature } from '../lib/billing/stripe-billing.provider.js';
-import { mapProviderStatus, parsePlanPrices } from '../lib/billing/subscription-lifecycle.service.js';
+import { stripeEventSubscriptionRef, verifyStripeSignature } from '../lib/billing/stripe-billing.provider.js';
+import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
+
 
 // Aramo Sign launch — the Stripe adapter: webhook signatures (forged, stale,
 // tampered), status mapping, price config, and the REST calls (against a local

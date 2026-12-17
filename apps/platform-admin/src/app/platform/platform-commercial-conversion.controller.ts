@@ -2,12 +2,8 @@ import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuard
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  CommercialChangeRequestError,
-  CommercialConversionService,
-  ConversionApplyFailedError,
-  type ConversionView,
-} from '@aramo/subscription';
+import { CommercialConversionService } from '@aramo/subscription';
+import { CommercialChangeRequestError, ConversionApplyFailedError, type ConversionView } from '@aramo/commerce-contracts';
 
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';
 import type { ConversionDto } from './dto/commercial-conversion.dto.js';

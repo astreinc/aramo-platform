@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type PrismaService, SIGN_ID_VERIFICATION_ATTEMPT_METER, SIGN_KBA_ATTEMPT_METER, SIGN_USAGE_UNITS, type SignUsageRecord } from '@aramo/sign';
-import { METERED_UNIT_KEYS } from '@aramo/subscription';
+import { METERED_UNIT_KEYS } from '@aramo/commerce-contracts';
 
 import { SignMeteringUsageRecorder, usageSourceRef } from '../app/billing/sign-metering-usage-recorder.js';
 

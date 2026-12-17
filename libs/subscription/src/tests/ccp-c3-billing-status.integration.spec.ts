@@ -4,16 +4,16 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
 import {
   type BillingProviderReadPort,
   BillingProviderUnavailableError,
   type ProviderInvoiceState,
   type ProviderPortalConfigurationState,
   type ProviderSubscriptionState,
-} from '../lib/billing/billing-provider.port.js';
-import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
+} from '@aramo/commerce-contracts';
+
 import { STRIPE_READ_ADAPTER_METHODS } from '../lib/billing/stripe-billing-read.adapter.js';
+import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { applyCcpA6Schema } from './support/ccp-a3-database.js';

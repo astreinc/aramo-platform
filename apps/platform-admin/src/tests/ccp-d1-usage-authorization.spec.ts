@@ -18,8 +18,10 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { type UsageReconciliation } from '@aramo/subscription';
-import { ProductContextError } from '@aramo/commerce-contracts';
+import {
+  type UsageReconciliation,
+  ProductContextError,
+} from '@aramo/commerce-contracts';
 
 import { PlatformCommercialUsageController } from '../app/platform/platform-commercial-usage.controller.js';
 import { CCP_USAGE } from '../app/platform/commerce-ccp.module.js';

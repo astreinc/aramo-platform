@@ -6,12 +6,17 @@ import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LEGAL_DOCUMENTS, type LegalDocumentVersion } from '@aramo/commerce-contracts';
+import {
+  LEGAL_DOCUMENTS,
+  type LegalDocumentVersion,
+  type BillingProviderPort,
+  type ProviderSubscriptionState,
+  BillingRefusedError,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
-import type { BillingProviderPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
 import type { PlanEligibilityPort } from '../lib/billing/plan-eligibility.port.js';
-import { BillingRefusedError, SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../lib/capacity.service.js';
 import { openDevelopmentSubscription } from '../lib/development-subscription.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';

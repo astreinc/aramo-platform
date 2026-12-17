@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialAuditCursorError } from '@aramo/subscription';
+import { CommercialAuditCursorError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
 import { CCP_AUDIT } from '../app/platform/commerce-ccp.module.js';

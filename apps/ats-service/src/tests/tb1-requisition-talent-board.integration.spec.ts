@@ -336,7 +336,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     }
     // TB-chips — RTR is EXPLICITLY relaxed for a requisition (effective policy declares
     // rtr_present NOT_REQUIRED) — distinct from an ungoverned requisition with no policy.
-    // eslint-disable-next-line @typescript-eslint/require-await -- awaited by callers; kept async for call-site parity
+     
     async function seedRtrNotRequired(_tenant: string, req: string): Promise<void> {
       rtrNotRequiredReqs.add(req);
     }

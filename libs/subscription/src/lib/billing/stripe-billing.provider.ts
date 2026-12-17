@@ -1,7 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-
 import {
   type BillingAccountDetails,
   type BillingProviderAdjustmentPort,
@@ -18,7 +17,8 @@ import {
   type ProviderSubscriptionState,
   type SeatProrationBehavior,
   type VerifiedBillingEvent,
-} from './billing-provider.port.js';
+} from '@aramo/commerce-contracts';
+
 import type { MeterEventReport, UsageMeterReportPort } from './usage-meter.port.js';
 import {
   isWireSubscriptionEvent,

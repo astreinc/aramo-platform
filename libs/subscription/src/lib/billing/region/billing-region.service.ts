@@ -3,35 +3,26 @@
 // BILLING_REGION_CHANGE (applyChange, run inside the governed apply transaction by its caller).
 
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { PRICE_TAX_MODES, type BillingRegionView, type PriceTaxMode } from '@aramo/commerce-contracts';
+import {
+  PRICE_TAX_MODES,
+  type BillingRegionView,
+  type PriceTaxMode,
+  isWebBillingProvider,
+  BILLING_GATEWAY_CONFIGURED,
+  type BillingGatewayConfigured,
+  type BillingRegionChange,
+  type BillingSegment,
+  type RegionEnableRefusal,
+  type RegionSellRefusal,
+  billingRegionChangeErrors,
+  regionEnableRefusal,
+  BillingRegionChangeError,
+  BillingRegionIntegrityError,
+} from '@aramo/commerce-contracts';
 
-import { isWebBillingProvider } from '../billing-provider.port.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
-import { BILLING_GATEWAY_CONFIGURED, type BillingGatewayConfigured, type BillingRegionChange, type BillingSegment, type RegionEnableRefusal, type RegionSellRefusal } from './billing-region.view.js';
-import { billingRegionChangeErrors, regionEnableRefusal } from './region-guard.js';
-
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
-/** A BILLING_REGION_CHANGE that cannot be applied: an invalid shape, an unknown region, or a G-3 refusal. */
-export class BillingRegionChangeError extends Error {
-  constructor(
-    readonly reason: 'invalid_change' | 'region_not_supported' | RegionEnableRefusal,
-    message: string,
-    readonly details: string[] = [],
-  ) {
-    super(message);
-    this.name = 'BillingRegionChangeError';
-  }
-}
-
-/** A stored region row is outside the model (a CHECK the code relies on did not hold): fail closed. */
-export class BillingRegionIntegrityError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'BillingRegionIntegrityError';
-  }
-}
 
 interface RegionRow {
   country: string;

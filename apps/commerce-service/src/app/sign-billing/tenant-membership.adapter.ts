@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ORG_IDENTITY_DIRECTORY, listAllOrgTenantUsers, type OrgIdentityDirectory } from '@aramo/org-connections';
-import type { TenantMembershipPort } from '@aramo/subscription';
+import { type TenantMembershipPort } from '@aramo/commerce-contracts';
 
 // Aramo Sign Mobile M-A12 Amendment A1-2 (LOCKED) — in-app purchase needs the tenant to have exactly
 // one active member (the purchaser). Read from identity: an active, not deactivated membership whose

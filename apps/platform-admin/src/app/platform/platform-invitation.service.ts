@@ -1,7 +1,15 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AramoError } from '@aramo/common';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
-import { DEFAULT_TENANT_CAPABILITIES, type Capability, isCapability, COMMERCE_PLAN_ACCESS, type CommercePlanAccess } from '@aramo/commerce-contracts';
+import {
+  DEFAULT_TENANT_CAPABILITIES,
+  type Capability,
+  isCapability,
+  COMMERCE_PLAN_ACCESS,
+  type CommercePlanAccess,
+  COMMERCIAL_ROLE_CHANGE_ROLE_KEYS,
+  PLATFORM_OWNER_ROLE_KEY,
+} from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_PLATFORM_COMMANDS,
@@ -18,7 +26,7 @@ import {
   extractEmailDomain,
   normalizeEmail,
 } from '@aramo/identity-contracts';
-import { COMMERCIAL_ROLE_CHANGE_ROLE_KEYS, CommercialOperatorRepository, PLATFORM_OWNER_ROLE_KEY } from '@aramo/subscription';
+import { CommercialOperatorRepository } from '@aramo/subscription';
 
 import { CognitoAdminService } from './cognito/cognito-admin.service.js';
 import { TenantPolicyProvisioningService } from './tenant-policy-provisioning.service.js';

@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import {
+  type ProviderPaymentPicture,
+  type BillingStatusInvoice,
+  type TenantBillingStatus,
+  RefundRemainderRefusedError,
+  REFUNDABLE_PAYMENTS_INVOICE_LIMIT,
+  refundablePaymentRow,
+} from '@aramo/commerce-contracts';
 
-import type { ProviderPaymentPicture } from '../lib/billing/billing-provider.port.js';
-import type { BillingStatusInvoice, BillingStatusReadService, TenantBillingStatus } from '../lib/billing/billing-status-read.service.js';
-import { RefundRemainderRefusedError, type RefundRemainderGate } from '../lib/commercial/refund-remainder.gate.js';
-import { REFUNDABLE_PAYMENTS_INVOICE_LIMIT, RefundablePaymentsService, refundablePaymentRow } from '../lib/commercial/refundable-payments.service.js';
+import { type BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
+import { type RefundRemainderGate } from '../lib/commercial/refund-remainder.gate.js';
+import { RefundablePaymentsService } from '../lib/commercial/refundable-payments.service.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 
 // Aramo-CCP-Console-Refund-Request-Directive-v1_0-LOCKED §2 item 1 — the refundable-payments read

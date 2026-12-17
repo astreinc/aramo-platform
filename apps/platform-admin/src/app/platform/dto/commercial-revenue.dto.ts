@@ -1,7 +1,10 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { REVENUE_PIPELINE_MAX_MONTHS } from '@aramo/subscription';
-import { BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
+import {
+  REVENUE_PIPELINE_MAX_MONTHS,
+  BILLABLE_PRODUCT_KEYS,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 // CCP-D2 — GET /platform/commercial/finance/revenue (platform:billing:read): platform-wide revenue
 // reporting, derived from the commercial records (no ledger). READ-ONLY.

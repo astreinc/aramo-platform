@@ -1,13 +1,8 @@
 import type { Client } from 'pg';
+import { type BillingProviderCommandPort, BillingProviderUnavailableError, type ProviderCheckoutSessionState, type ProviderSubscriptionState } from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../../lib/allowance.service.js';
 import { BillingCommandService } from '../../lib/billing/billing-command.service.js';
-import {
-  type BillingProviderCommandPort,
-  BillingProviderUnavailableError,
-  type ProviderCheckoutSessionState,
-  type ProviderSubscriptionState,
-} from '../../lib/billing/billing-provider.port.js';
 import { BillingWebhookInboxService } from '../../lib/billing/billing-webhook-inbox.service.js';
 import { SubscriptionLifecycleService } from '../../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../../lib/capacity.service.js';

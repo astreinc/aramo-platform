@@ -3,7 +3,7 @@ import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
 // NOT `import type`: NestJS constructor injection needs the class as a runtime DI token.
-import { type WorkbenchSubscription } from '@aramo/subscription';
+import { type WorkbenchSubscription } from '@aramo/commerce-contracts';
 
 import type {
   CommercialSubscriptionSummaryDto,

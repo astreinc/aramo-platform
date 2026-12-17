@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import {
+  applyCatalogDraftEdits,
+  CatalogDraftEditError,
+  catalogTermsOf,
+  CommercialPayloadError,
+  validatePayload,
+  type PlanVersionContent,
+  PlanVersionContentError,
+  parsePlanVersionContent,
+  planVersionChecksum,
+  planVersionContentFromRows,
+  regionalPricesOf,
+  withRegionalPrices,
+} from '@aramo/commerce-contracts';
 
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
-import { applyCatalogDraftEdits, CatalogDraftEditError, catalogTermsOf } from '../lib/commercial/commercial-catalog.js';
-import { CommercialPayloadError, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { type PlanVersionContent, PlanVersionContentError, parsePlanVersionContent, planVersionChecksum, planVersionContentFromRows, regionalPricesOf, withRegionalPrices } from '../lib/plan-version.js';
 
 // Aramo Sign Mobile M-A12 §4 item 3 (R-2, A5) — the plans list is filtered to the caller's tenant kind
 // (Personal sees 0 BUSINESS plans; Business sees 0 PERSONAL plans). Amendment A1-3 — regional list

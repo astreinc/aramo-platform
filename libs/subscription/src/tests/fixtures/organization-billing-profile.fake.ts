@@ -1,8 +1,4 @@
-import type {
-  OrganizationBillingProfile,
-  OrganizationBillingProfilePort,
-  OrganizationProfileRefusal,
-} from '../../lib/billing/organization-billing-profile.port.js';
+import { type OrganizationBillingProfile, type OrganizationBillingProfilePort, type OrganizationProfileRefusal } from '@aramo/commerce-contracts';
 
 // Sign Signup Amendment A1 §2.6 — a test stand-in for the organization billing
 // profile port (sign-service binds the real one from the identity profile).

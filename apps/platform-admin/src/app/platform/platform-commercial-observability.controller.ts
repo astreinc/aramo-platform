@@ -2,7 +2,7 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialAlertQueryError, type CommercialAlertFamily, type CommercialAlertRow } from '@aramo/subscription';
+import { CommercialAlertQueryError, type CommercialAlertFamily, type CommercialAlertRow } from '@aramo/commerce-contracts';
 
 import {
   ApprovalAlertQueryDto,

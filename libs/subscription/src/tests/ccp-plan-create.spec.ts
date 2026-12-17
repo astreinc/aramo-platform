@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURE_AVAILABILITY, FEATURE_PREVIEW } from '@aramo/commerce-contracts';
-
 import {
+  FEATURE_AVAILABILITY,
+  FEATURE_PREVIEW,
   COMMERCIAL_ACTIONS,
   COMMERCIAL_ACTION_TYPES,
   CommercialPayloadError,
@@ -10,18 +10,17 @@ import {
   isCatalogApplicable,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import { COMMERCIAL_CHAIN_PANEL } from '../lib/commercial/commercial-operator-roster.service.js';
-import { type CommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
-import {
+  COMMERCIAL_CHAIN_PANEL,
+  type CommercialPolicyContent,
   PLAN_CREATE_PAYLOAD_KEYS,
   type PlanCreatePayload,
   planCreateAvailableKeys,
   planCreateContent,
   planCreatePayloadErrors,
   planRowOf,
-} from '../lib/commercial/commercial-plan-create.js';
-import { parsePlanVersionContent, planVersionChecksum } from '../lib/plan-version.js';
+  parsePlanVersionContent,
+  planVersionChecksum,
+} from '@aramo/commerce-contracts';
 
 import { VALID } from './support/ccp-plan-create.js';
 

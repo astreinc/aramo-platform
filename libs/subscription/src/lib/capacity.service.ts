@@ -1,8 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { assertMeteredKeyOf, openBaseSubscription, type BillableProductKey, type CapacityReserveResult, type CapacityStatus } from '@aramo/commerce-contracts';
+import {
+  assertMeteredKeyOf,
+  openBaseSubscription,
+  type BillableProductKey,
+  type CapacityReserveResult,
+  type CapacityStatus,
+  planVersionTerms,
+} from '@aramo/commerce-contracts';
 
-import { planVersionTerms } from './plan-version.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 // Commercial Plans Amendment A1 — per-tenant capacity limits (not periodic):

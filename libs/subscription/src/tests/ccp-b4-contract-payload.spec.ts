@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-
-import { CommercialPayloadError, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { changeCarriesContract } from '../lib/commercial/commercial-contract.js';
+import {
+  CommercialPayloadError,
+  validatePayload,
+  changeCarriesContract,
+} from '@aramo/commerce-contracts';
 
 // CCP-B4 — the pure payload schema of the contract blocks on the A6 actions (B4-U-*).
 

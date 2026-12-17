@@ -7,19 +7,16 @@ import {
   assertProductKey,
   openBaseSubscription,
   type BillableProductKey,
-} from '@aramo/commerce-contracts';
-
-import { addMonthsClamped, billingPeriodAt } from '../billing-period.js';
-import { isGovernedSubscription } from '../billing/governed-subscription.js';
-import { planVersionTerms } from '../plan-version.js';
-import type { PrismaService } from '../prisma/prisma.service.js';
-
-import { changedTerms } from './commercial-apply.service.js';
-import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { COMMERCIAL_ORG_DIRECTORY, requireCommercialOrg, type CommercialOrgDirectory } from './commercial-org-directory.port.js';
-import type { CommercialChangeApplicationRow } from './commercial-apply.service.js';
-import type { CommercialChangeRequestRow } from './commercial-change-request.service.js';
-import {
+  addMonthsClamped,
+  billingPeriodAt,
+  isGovernedSubscription,
+  planVersionTerms,
+  changedTerms,
+  COMMERCIAL_ORG_DIRECTORY,
+  requireCommercialOrg,
+  type CommercialOrgDirectory,
+  type CommercialChangeApplicationRow,
+  type CommercialChangeRequestRow,
   type ConversionFailureCode,
   type ConversionPayload,
   type ToGovernedPayload,
@@ -27,7 +24,16 @@ import {
   conversionPayloadErrors,
   isHeldResolution,
   releaseConsumable,
-} from './commercial-conversion.js';
+  ConversionReleaseRow,
+  ConversionFailure,
+  ActivationTarget,
+  ActivationReleaseVerdict,
+  conversionPayloadOf,
+} from '@aramo/commerce-contracts';
+
+import type { PrismaService } from '../prisma/prisma.service.js';
+
+import { CommercialAuditRepository } from './commercial-audit.repository.js';
 
 // CCP-C2 (PBD §5.2 row C2; Conversion Rule C-12, C-13, C-14, C-21, C-23) — the IN-TRANSACTION half of
 // the conversion. Every method runs inside the caller's transaction, which already holds the shared
@@ -48,60 +54,8 @@ import {
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 type ReadClient = Pick<Tx, 'commercialConversionRelease'>;
 
-export interface ConversionReleaseRow {
-  id: string;
-  change_request_id: string;
-  tenant_id: string;
-  product_key: string;
-  governed_subscription_id: string;
-  plan_id: string;
-  plan_version_id: string;
-  held_subscription_ref: string | null;
-  state: string;
-  expires_at: Date;
-  intent_id: string | null;
-  consumed_at: Date | null;
-  self_service_subscription_id: string | null;
-  converted_at: Date | null;
-  expired_at: Date | null;
-  created_by: string;
-  created_at: Date;
-  updated_at: Date;
-}
-
-/** A conversion step failed a re-check (rolled back by the apply path; recorded by the webhook path). */
-export class ConversionFailure extends Error {
-  constructor(
-    readonly code: ConversionFailureCode,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(`conversion failed (${code})`);
-    this.name = 'ConversionFailure';
-  }
-}
-
-export interface ActivationTarget {
-  plan_id: string;
-  plan_version_id: string | null;
-}
-
-export interface ActivationReleaseVerdict {
-  release: ConversionReleaseRow | null;
-  /** The release binds this activation and every C-12 condition holds. */
-  valid: boolean;
-  /** Why a release that exists does not apply (empty when valid or when there is none). */
-  reason: string;
-}
-
 const SYSTEM = { id: null, type: 'system' as const, role_keys: [] as string[] };
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
-
-export function conversionPayloadOf(req: { payload: unknown }): ConversionPayload {
-  const p = req.payload as Record<string, unknown> | null;
-  const errors = p === null || typeof p !== 'object' || Array.isArray(p) ? ['payload must be a JSON object'] : conversionPayloadErrors(p);
-  if (errors.length > 0) throw new ConversionFailure('INVALID_PAYLOAD', { errors });
-  return asConversionPayload(p as Record<string, unknown>);
-}
 
 // ---- shared re-checks (G3 / T2 / T8), read-only ----------------------------------------------
 

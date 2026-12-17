@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
 
 import { v7 as uuidv7 } from 'uuid';
+import {
+  type CommercialPlatformRoleWrite,
+  type CommercialPlatformRoles,
+  RoleChangeApplyError,
+  PlatformSubjectFacts,
+} from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../prisma/prisma.service.js';
-
-import type { CommercialPlatformRoleWrite, CommercialPlatformRoles } from './commercial-org-directory.port.js';
 
 // CCP-A9 (PBD §5.1 row A9; Inc-1 Closure Amendment A1 A1-3; T2-F1-H3 Amendment A1 A1-2,
 // A1-4) — the rules of a platform role change. D-7(b) R-6: the identity access itself is
@@ -24,54 +28,6 @@ import type { CommercialPlatformRoleWrite, CommercialPlatformRoles } from './com
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 type Client = PrismaService | Tx;
 
-export const PLATFORM_OWNER_ROLE_KEY = 'platform_owner';
-
-/** The DB marker raised by identity.ccp_a9_assert_platform_keeps_owner(). */
-export const PLATFORM_LAST_OWNER_DB_MARKER = 'platform_last_owner';
-
-// COMMERCE-OWNER-1 S4d: ROLE_CHANGE_REFUSED — org-service refused the governed platform role change for a reason
-// none of the others names (the reason it gave is in the detail).
-export type RoleChangeApplyReason = 'SUBJECT_NOT_PLATFORM_MEMBER' | 'ROLE_NOT_IN_CATALOG' | 'ROLE_ALREADY_HELD' | 'ROLE_NOT_HELD' | 'PLATFORM_LAST_OWNER' | 'ATTESTATION_CONFLICT' | 'ROLE_CHANGE_REFUSED';
-
-export class RoleChangeApplyError extends Error {
-  constructor(
-    readonly reason: RoleChangeApplyReason,
-    readonly detail: Record<string, unknown> = {},
-  ) {
-    super(`role change not applied (${reason})`);
-    this.name = 'RoleChangeApplyError';
-  }
-}
-
-function errorText(err: unknown): string {
-  const parts: string[] = [];
-  if (err instanceof Error) parts.push(err.message);
-  const e = err as { meta?: unknown; cause?: { message?: unknown } } | null;
-  try {
-    parts.push(JSON.stringify(e?.meta ?? {}));
-  } catch {
-    /* non-serialisable meta */
-  }
-  if (typeof e?.cause?.message === 'string') parts.push(e.cause.message);
-  return parts.join(' | ');
-}
-
-/** True when `err` is the DB last-effective-platform_owner refusal. */
-export function isPlatformLastOwnerViolation(err: unknown): boolean {
-  if (err === null || typeof err !== 'object' || err instanceof RoleChangeApplyError) return false;
-  return errorText(err).includes(PLATFORM_LAST_OWNER_DB_MARKER);
-}
-
-export interface PlatformSubjectFacts {
-  user_id: string;
-  /** An active User with an active membership in the platform sentinel tenant. */
-  is_platform_member: boolean;
-  membership_id: string | null;
-  role_keys: string[];
-  /** The active D9 attestation id, or null. */
-  attestation_id: string | null;
-}
-
 /**
  * The subject's live platform membership and roles (org-service's, through the platform-role port; `lock` holds the
  * membership row in the owner's in-process binding) and the subject's D9 attestation (subscription's).
@@ -85,12 +41,6 @@ export async function readPlatformSubject(roles: CommercialPlatformRoles, client
 /** Effective platform_owner holders (A1-4 definition): active User, active sentinel membership, platform_owner. */
 export async function effectivePlatformOwners(roles: CommercialPlatformRoles, client: Client, platform_tenant_id: string): Promise<string[]> {
   return roles.owners(platform_tenant_id, client);
-}
-
-/** A deterministic membership-role id (the bootstrap's "stable, deterministic id", A1-2(4)). */
-export function deterministicMembershipRoleId(seed: string): string {
-  const h = createHash('sha256').update(seed, 'utf8').digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 function written(out: CommercialPlatformRoleWrite, input: { user_id: string; role_key: string }): { membership_role_id: string } {

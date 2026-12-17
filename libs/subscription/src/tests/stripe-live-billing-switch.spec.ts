@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  type BillingProviderReadPort,
+  type ProviderSubscriptionState,
+  SIGN_USAGE_BILLING_FLAG,
+} from '@aramo/commerce-contracts';
 
 import { BillingCommandService } from '../lib/billing/billing-command.service.js';
-import type { BillingProviderReadPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
 import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
 import { SIGN_STRIPE_LIVE_BILLING_FLAG, liveStripeBillingEnabled, liveStripeBillingHeld } from '../lib/billing/live-billing-switch.js';
 import type { UsageMeterReportPort } from '../lib/billing/usage-meter.port.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 import { UsageProviderReportService } from '../lib/usage/usage-provider-report.service.js';
-import { SIGN_USAGE_BILLING_FLAG } from '../lib/usage/metered-units.js';
 import { liveStripeBillingEnabled as exported } from '../index.js';
 
 // Stripe API Upgrade directive v1.0 §4, ruling Q2 (PO 2026-11-14) — the ONE explicit live-billing switch

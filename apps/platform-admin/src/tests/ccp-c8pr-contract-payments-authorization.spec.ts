@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { type ContractPaymentsView } from '@aramo/subscription';
+import { type ContractPaymentsView } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialContractPaymentsController } from '../app/platform/platform-commercial-contract-payments.controller.js';
 import { CCP_CONTRACT_PAYMENTS } from '../app/platform/commerce-ccp.module.js';

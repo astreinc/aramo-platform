@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { IdentityCoreModule, OrgPlatformConsoleReadsService, inProcessCommercialPlatformRoles, type OperatorRosterClient } from '@aramo/identity';
-import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + R-7 — org-service is the owner of the identity
 // schema and hosts the commercial (CCP) work that runs in-process here (the role change and the platform-owner

@@ -1,10 +1,13 @@
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
-import type { UsageIngestEventV1 } from '@aramo/commerce-contracts';
+import {
+  type UsageIngestEventV1,
+  type UsageRecorder,
+  type UsageRecordResult,
+} from '@aramo/commerce-contracts';
 
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
 import { UsageIngestService } from '../lib/usage/usage-ingest.service.js';
-import type { UsageRecorder, UsageRecordResult } from '../lib/usage/usage-recorder.port.js';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) R-8 + F-2 (S5) — commerce's side of the product usage outboxes, against a
 // recording Prisma and a fake ledger. The ON CONFLICT / recorded_at semantics against real Postgres are the S7

@@ -1,15 +1,6 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AramoError, ERROR_CODES } from '@aramo/common';
-import {
-  COMMERCIAL_ORG_DIRECTORY,
-  COMMERCIAL_PLATFORM_ROLE_SYNC,
-  CommercialOrgDirectoryMethodUnavailableError,
-  PLATFORM_OWNER_ROLE_KEY,
-  commercialPlatformRoleSyncOverOrg,
-  type CommercialOrgDirectory,
-  type CommercialPlatformRoleSync,
-  type CommercialPlatformRoles,
-} from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, COMMERCIAL_PLATFORM_ROLE_SYNC, CommercialOrgDirectoryMethodUnavailableError, PLATFORM_OWNER_ROLE_KEY, commercialPlatformRoleSyncOverOrg, type CommercialOrgDirectory, type CommercialPlatformRoleSync, type CommercialPlatformRoles } from '@aramo/commerce-contracts';
 import {
   ORG_IDENTITY_COMMANDS,
   ORG_IDENTITY_DIRECTORY,

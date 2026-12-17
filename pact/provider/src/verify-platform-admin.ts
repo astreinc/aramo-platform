@@ -18,21 +18,8 @@ import { ARAMO_POSTGRES_TEST_IMAGE, FakePrivacyStore, InMemoryOrgService, fakeOr
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
 import { ORG_IDENTITY_COMMANDS, ORG_PLATFORM_COMMANDS, ORG_PLATFORM_CONSOLE, ORG_PRIVACY_REQUESTS } from '@aramo/org-connections';
 import { AppModule } from '@aramo/platform-admin';
-import {
-  BILLING_PROVIDER_ADJUSTMENT_PORT,
-  BILLING_PROVIDER_READ_PORT,
-  SubscriptionPrismaService,
-  UsageRollupService,
-  commercialPolicyChecksum,
-  type BillingProviderAdjustmentPort,
-  type BillingProviderReadPort,
-  type ProviderAdjustmentEffect,
-  type ProviderAdjustmentRequest,
-  type ProviderInvoiceState,
-  type ProviderPaymentPicture,
-  type ProviderPortalConfigurationState,
-  type ProviderSubscriptionState,
-} from '@aramo/subscription';
+import { SubscriptionPrismaService, UsageRollupService } from '@aramo/subscription';
+import { BILLING_PROVIDER_ADJUSTMENT_PORT, BILLING_PROVIDER_READ_PORT, commercialPolicyChecksum, type BillingProviderAdjustmentPort, type BillingProviderReadPort, type ProviderAdjustmentEffect, type ProviderAdjustmentRequest, type ProviderInvoiceState, type ProviderPaymentPicture, type ProviderPortalConfigurationState, type ProviderSubscriptionState } from '@aramo/commerce-contracts';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the CCP-A3 specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")
 import { CCP_BUNDLES, PLATFORM_TENANT, TENANT_1, TENANT_2, addOperator, applyCcpA6Schema } from '../../../libs/subscription/src/tests/support/ccp-a3-database.js';

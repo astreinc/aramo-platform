@@ -2,7 +2,7 @@ import { Controller, Get, Inject, Param, ParseUUIDPipe, UseGuards } from '@nestj
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { type ContractPaymentsView } from '@aramo/subscription';
+import { type ContractPaymentsView } from '@aramo/commerce-contracts';
 
 import type { ContractPaymentRecordDto, ContractPaymentsResponseDto } from './dto/commercial-contract-payments.dto.js';
 import { amountAccess } from './finance-amount-access.js';

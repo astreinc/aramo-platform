@@ -7,17 +7,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE, InMemoryOrgService } from '@aramo/common';
 import { MAILER_PORT } from '@aramo/mailer';
 import { ORG_IDENTITY_DIRECTORY, OrgIdentityDirectoryHttpClient } from '@aramo/org-connections';
-import {
-  LEGAL_CHANGE_NOTICE_TEMPLATE,
-  LegalChangeNoticeRefusedError,
-  LegalChangeNoticeRepository,
-  LegalChangeNoticeService,
-  SubscriptionPrismaService,
-  templateSha256,
-  type AccountHolderSource,
-  type LegalChangeNoticeRunOptions,
-  type LegalNoticeMailer,
-} from '@aramo/subscription';
+import { LegalChangeNoticeRepository, LegalChangeNoticeService, SubscriptionPrismaService, type AccountHolderSource, type LegalChangeNoticeRunOptions, type LegalNoticeMailer } from '@aramo/subscription';
+import { LEGAL_CHANGE_NOTICE_TEMPLATE, LegalChangeNoticeRefusedError, templateSha256 } from '@aramo/commerce-contracts';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 

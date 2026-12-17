@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { OrgPlatformConsole } from '@aramo/org-connections';
-import { CommercialOrgDirectoryMethodUnavailableError } from '@aramo/subscription';
+import { CommercialOrgDirectoryMethodUnavailableError } from '@aramo/commerce-contracts';
 
 import { commercialOrgDirectoryOf, platformRolesOf } from '../app/platform/org-platform-commands.module.js';
 

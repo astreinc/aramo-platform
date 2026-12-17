@@ -7,9 +7,9 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BillingRefusedError } from '@aramo/commerce-contracts';
 
 import { checkoutCutoverReport, formatCheckoutCutoverReport } from '../lib/billing/checkout-cutover-check.js';
-import { BillingRefusedError } from '../lib/billing/subscription-lifecycle.service.js';
 import { CommercialApplyFailedError } from '../lib/commercial/commercial-apply.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

@@ -1,15 +1,29 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProductContextError } from '@aramo/commerce-contracts';
+import {
+  ProductContextError,
+  BillingProviderUnavailableError,
+  CommercialPayloadError,
+  PLAN_TARGET_CHECKSUM_KEY,
+  validatePayload,
+  METERED_UNIT_KEYS,
+  isMeteredUnitKey,
+  meterEventNameOf,
+  productOfMeteredUnit,
+  usageBillingEnabled,
+  billingPeriodAt,
+  aggregateLedger,
+  normalizeUsageLines,
+  periodSegments,
+  reconcileUsageLines,
+  USAGE_MAX_AGE_MS,
+  USAGE_MAX_FUTURE_MS,
+  validateRecordInput,
+  validateUsageInput,
+  usageReportBackoffMs,
+} from '@aramo/commerce-contracts';
 
-import { BillingProviderUnavailableError } from '../lib/billing/billing-provider.port.js';
-import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 import { WIRE_METER_EVENTS_PATH, wireMeterEventParams, wireMeterEventRef } from '../lib/billing/stripe-wire.js';
-import { CommercialPayloadError, PLAN_TARGET_CHECKSUM_KEY, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { METERED_UNIT_KEYS, isMeteredUnitKey, meterEventNameOf, productOfMeteredUnit, usageBillingEnabled } from '../lib/usage/metered-units.js';
-import { billingPeriodAt } from '../lib/billing-period.js';
-import { aggregateLedger, normalizeUsageLines, periodSegments, reconcileUsageLines } from '../lib/usage/usage-reconciliation.js';
-import { USAGE_MAX_AGE_MS, USAGE_MAX_FUTURE_MS, validateRecordInput, validateUsageInput } from '../lib/usage/metered-usage.service.js';
-import { usageReportBackoffMs } from '../lib/usage/usage-provider-report.service.js';
+import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 import { UsagePeriodReconciliationService } from '../lib/usage/usage-period-reconciliation.service.js';
 
 // Sign usage / metered billing (Feature Parity D-2, A1) — the pure parts: the unit registry mirror,

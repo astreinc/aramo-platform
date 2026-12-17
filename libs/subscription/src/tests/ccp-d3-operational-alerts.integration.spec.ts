@@ -5,10 +5,14 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  type CommercialApplyFaultPoint,
+  commercialAlertThresholds,
+  type CommercialAlertThresholds,
+  CommercialAlertQueryError,
+} from '@aramo/commerce-contracts';
 
-import type { CommercialApplyFaultPoint } from '../lib/commercial/commercial-apply.service.js';
-import { commercialAlertThresholds, type CommercialAlertThresholds } from '../lib/observability/commercial-alert.js';
-import { CommercialAlertQueryError, CommercialAlertService } from '../lib/observability/commercial-alert.service.js';
+import { CommercialAlertService } from '../lib/observability/commercial-alert.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { addOperator, applyCcpA6Schema } from './support/ccp-a3-database.js';

@@ -3,7 +3,8 @@ import { createHmac } from 'node:crypto';
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
 import { OrgCommandRefusedError } from '@aramo/org-connections';
-import { BillingProviderUnavailableError, BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { BillingProviderUnavailableError, BillingRefusedError } from '@aramo/commerce-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EsignBillingController, billingHttpError } from '../app/sign-billing/esign-billing.controller.js';

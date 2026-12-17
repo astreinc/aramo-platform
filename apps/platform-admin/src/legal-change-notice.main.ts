@@ -1,7 +1,8 @@
 import { NestFactory } from '@nestjs/core';
 import { MAILER_PORT, loadMailerConfig, type MailerPort } from '@aramo/mailer';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory } from '@aramo/org-connections';
-import { LegalChangeNoticeRefusedError, LegalChangeNoticeRepository, LegalChangeNoticeService, type LegalNoticeMailer } from '@aramo/subscription';
+import { LegalChangeNoticeRepository, LegalChangeNoticeService, type LegalNoticeMailer } from '@aramo/subscription';
+import { LegalChangeNoticeRefusedError } from '@aramo/commerce-contracts';
 
 import { LegalChangeNoticeCliModule } from './app/legal-notice/legal-change-notice-cli.module.js';
 import { LEGAL_CHANGE_NOTICE_USAGE, LegalChangeNoticeUsageError, parseLegalChangeNoticeArgs } from './app/legal-notice/legal-change-notice.args.js';

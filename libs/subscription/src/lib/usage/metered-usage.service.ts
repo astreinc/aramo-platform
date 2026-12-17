@@ -1,22 +1,35 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
+import {
+  openBaseSubscription,
+  type BillableProductKey,
+  subscriptionSends,
+  billingPeriodAt,
+  planVersionTerms,
+  unitPriceOf,
+  METERED_UNIT_KEYS,
+  type MeteredUnitKey,
+  isMeteredUnitKey,
+  productOfMeteredUnit,
+  usageBillingEnabled,
+  type UsageCheckInput,
+  type UsageCheckResult,
+  type UsageRecordInput,
+  type UsageRecordResult,
+  type UsageRecorder,
+  type UsageRefusal,
+  type UsageRefusalReason,
+  USAGE_PERIOD_CLOSE_GRACE_MS,
+  UsageSummaryUnit,
+  UsageSummary,
+  refusal,
+  validateUsageInput,
+  validateRecordInput,
+  METERED_USAGE_OPTIONS,
+  MeteredUsageOptions,
+} from '@aramo/commerce-contracts';
 
-import { subscriptionSends } from '../allowance.service.js';
-import { billingPeriodAt } from '../billing-period.js';
-import { planVersionTerms, unitPriceOf } from '../plan-version.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-
-import { METERED_UNIT_KEYS, type MeteredUnitKey, isMeteredUnitKey, productOfMeteredUnit, usageBillingEnabled } from './metered-units.js';
-import type {
-  UsageCheckInput,
-  UsageCheckResult,
-  UsageRecordInput,
-  UsageRecordResult,
-  UsageRecorder,
-  UsageRefusal,
-  UsageRefusalReason,
-} from './usage-recorder.port.js';
 
 // Sign usage / metered billing (Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §3 item 2,
 // §5 D-2; Amendment A1 §A1.1; Amendment A3 D1/D3) — the UsageRecorder implementation, the period
@@ -48,72 +61,9 @@ import type {
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
-/** The provider accepts usage up to 35 days old; Aramo records within the same window. */
-export const USAGE_MAX_AGE_MS = 35 * 24 * 60 * 60 * 1000;
-/** Clock skew tolerated for an occurred_at in the future. */
-export const USAGE_MAX_FUTURE_MS = 5 * 60 * 1000;
-export const USAGE_MAX_QUANTITY = 100_000;
-/** A billing period closes this long after its end (the provider's invoice finalization grace). */
-export const USAGE_PERIOD_CLOSE_GRACE_MS = 60 * 60 * 1000;
-
-export interface UsageSummaryUnit {
-  readonly unit_key: string;
-  readonly name: string;
-  readonly quantity_label: string;
-  readonly quantity: number;
-  /** The unit price on the pinned version; null = not sold on it (usage may still show if it was sold earlier). */
-  readonly unit_price_minor: number | null;
-  /** The accumulated charge of the period (sum of the recorded event amounts, each at its own approved price). */
-  readonly amount_minor: number;
-}
-
-export interface UsageSummary {
-  readonly product_key: BillableProductKey;
-  readonly period_start: Date;
-  readonly period_end: Date;
-  readonly plan_version_id: string;
-  readonly currency: 'USD';
-  readonly units: readonly UsageSummaryUnit[];
-  readonly total_amount_minor: number;
-}
-
-function refusal(reason: UsageRefusalReason, message: string): UsageRefusal {
-  return { ok: false, reason, message };
-}
-
 function isUniqueViolation(e: unknown): boolean {
   const err = e as { code?: string; message?: string } | null;
   return err?.code === 'P2002' || String(err?.message ?? '').includes('duplicate key');
-}
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Input validation shared by check and record; returns a refusal or null. */
-export function validateUsageInput(input: { tenant_id: unknown; unit: unknown }): UsageRefusal | null {
-  if (typeof input.tenant_id !== 'string' || !UUID_RE.test(input.tenant_id)) return refusal('INVALID_INPUT', 'tenant_id must be a UUID');
-  if (!isMeteredUnitKey(input.unit)) return refusal('UNKNOWN_UNIT', `unit must be one of ${METERED_UNIT_KEYS.join(', ')}`);
-  return null;
-}
-
-export function validateRecordInput(input: UsageRecordInput, now: Date): UsageRefusal | null {
-  const base = validateUsageInput(input);
-  if (base !== null) return base;
-  if (!Number.isSafeInteger(input.quantity) || input.quantity < 1 || input.quantity > USAGE_MAX_QUANTITY) {
-    return refusal('INVALID_INPUT', `quantity must be an integer 1..${USAGE_MAX_QUANTITY}`);
-  }
-  if (typeof input.idempotency_key !== 'string' || input.idempotency_key.length < 1 || input.idempotency_key.length > 200) {
-    return refusal('INVALID_INPUT', 'idempotency_key must be 1..200 characters');
-  }
-  if (typeof input.source_ref !== 'string' || input.source_ref.length < 1 || input.source_ref.length > 300) {
-    return refusal('INVALID_INPUT', 'source_ref must be 1..300 characters');
-  }
-  if (input.occurred_at !== undefined) {
-    const t = input.occurred_at instanceof Date ? input.occurred_at.getTime() : Number.NaN;
-    if (!Number.isFinite(t)) return refusal('INVALID_INPUT', 'occurred_at must be a valid date');
-    if (t > now.getTime() + USAGE_MAX_FUTURE_MS) return refusal('INVALID_INPUT', 'occurred_at is in the future');
-    if (t < now.getTime() - USAGE_MAX_AGE_MS) return refusal('INVALID_INPUT', 'occurred_at is older than 35 days');
-  }
-  return null;
 }
 
 interface Priced {
@@ -139,13 +89,6 @@ export async function planVersionEffectiveAt(db: Db, sub: { id: string; plan_ver
     select: { from_plan_version_id: true },
   });
   return later?.from_plan_version_id ?? sub.plan_version_id;
-}
-
-/** Test seam: the env the flag is read from and the clock (production binds neither). */
-export const METERED_USAGE_OPTIONS = 'METERED_USAGE_OPTIONS';
-export interface MeteredUsageOptions {
-  readonly env?: NodeJS.ProcessEnv;
-  readonly clock?: () => Date;
 }
 
 @Injectable()

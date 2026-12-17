@@ -5,9 +5,13 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  CommercialAuditCursorError,
+  CommercialPolicyUnavailableError,
+  commercialPolicyChecksum,
+} from '@aramo/commerce-contracts';
 
-import { CommercialAuditCursorError, CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { CommercialPolicyUnavailableError, commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
+import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 

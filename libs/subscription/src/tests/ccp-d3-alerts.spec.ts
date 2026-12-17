@@ -2,17 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES_DEFAULT, CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES_DEFAULT, COMMERCIAL_ALERT_DEFINITIONS, COMMERCIAL_ALERT_TYPES, type DetectedCondition, commercialAlertThresholds, commercialAlertTypesOf, diffAlerts } from '@aramo/commerce-contracts';
 
-import {
-  CCP_ALERT_APPROVAL_EXPIRY_LEAD_MINUTES_DEFAULT,
-  CCP_ALERT_PENDING_PROVIDER_STUCK_MINUTES_DEFAULT,
-  COMMERCIAL_ALERT_DEFINITIONS,
-  COMMERCIAL_ALERT_TYPES,
-  type DetectedCondition,
-  commercialAlertThresholds,
-  commercialAlertTypesOf,
-  diffAlerts,
-} from '../lib/observability/commercial-alert.js';
 import { CommercialAlertService } from '../lib/observability/commercial-alert.service.js';
 import { SubscriptionModule } from '../lib/subscription.module.js';
 

@@ -17,10 +17,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import {
-  BillingAdjustmentRefusedError,
-  CommercialChangeRequestError,
-} from '@aramo/subscription';
+import { BillingAdjustmentRefusedError, CommercialChangeRequestError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialAuditController } from '../app/platform/platform-commercial-audit.controller.js';
 import { PlatformCommercialBillingAdjustmentController } from '../app/platform/platform-commercial-billing-adjustment.controller.js';

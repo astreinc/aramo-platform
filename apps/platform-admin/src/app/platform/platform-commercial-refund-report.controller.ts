@@ -2,12 +2,7 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  RefundReportQueryError,
-  evidenceVisible,
-  type FinanceReader,
-  type RefundReportRow,
-} from '@aramo/subscription';
+import { RefundReportQueryError, evidenceVisible, type FinanceReader, type RefundReportRow } from '@aramo/commerce-contracts';
 
 import { financeReader } from './finance-amount-access.js';
 import { RefundReportQueryDto, type RefundReportResponseDto, type RefundReportRowDto } from './dto/commercial-refund-report.dto.js';

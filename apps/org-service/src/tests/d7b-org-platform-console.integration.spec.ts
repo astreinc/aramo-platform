@@ -12,7 +12,7 @@ import {
   OrgPlatformConsoleHttpClient,
   type OrgS2sCaller,
 } from '@aramo/org-connections';
-import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';

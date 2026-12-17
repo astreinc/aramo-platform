@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { type RevenueReport } from '@aramo/subscription';
+import { type RevenueReport } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialRevenueController } from '../app/platform/platform-commercial-revenue.controller.js';
 import { CCP_REVENUE } from '../app/platform/commerce-ccp.module.js';

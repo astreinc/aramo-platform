@@ -23,13 +23,8 @@ import type {
   OrgUserCreatedV1,
   OrgUserCreateRequestV1,
 } from '@aramo/org-connections';
-import {
-  COMMERCIAL_ORG_DIRECTORY,
-  PlatformOwnerBootstrapRefusedError,
-  SubscriptionPrismaService,
-  runPlatformOwnerBootstrap,
-  type CommercialOrgDirectory,
-} from '@aramo/subscription';
+import { SubscriptionPrismaService, runPlatformOwnerBootstrap } from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, PlatformOwnerBootstrapRefusedError, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) — org-service's handler of the
 // commands platform-admin (caller `platform`) changes organization data through. Each command runs the

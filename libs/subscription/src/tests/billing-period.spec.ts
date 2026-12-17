@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-
-import { addMonthsClamped, billingPeriodAt } from '../lib/billing-period.js';
-import { thresholdOf } from '../lib/allowance.service.js';
-import { assertNotProduction } from '../lib/development-subscription.js';
+import {
+  addMonthsClamped,
+  billingPeriodAt,
+  thresholdOf,
+  assertNotProduction,
+} from '@aramo/commerce-contracts';
 
 const iso = (d: Date) => d.toISOString();
 

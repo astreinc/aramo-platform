@@ -2,12 +2,7 @@ import { Controller, Get, Inject, Param, ParseUUIDPipe, Query, UseGuards } from 
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  withholdContractTerms,
-  type ContractDetailView,
-  type ContractPerson,
-  type ContractSummaryView,
-} from '@aramo/subscription';
+import { withholdContractTerms, type ContractDetailView, type ContractPerson, type ContractSummaryView } from '@aramo/commerce-contracts';
 
 import type {
   CommercialContractAmendmentDto,

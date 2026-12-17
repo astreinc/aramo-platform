@@ -1,18 +1,25 @@
 import { randomUUID } from 'node:crypto';
 
 import type { Client } from 'pg';
+import {
+  type BillingProviderPort,
+  type ProviderSubscriptionState,
+  BillingProviderUnavailableError,
+  type CommercialApplyFaultHook,
+  type CommercialCatalogApplyFaultHook,
+  type CommercialPolicyApplyFaultHook,
+  type CommercialActor,
+} from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../../lib/allowance.service.js';
-import type { BillingProviderPort, ProviderSubscriptionState } from '../../lib/billing/billing-provider.port.js';
-import { BillingProviderUnavailableError } from '../../lib/billing/billing-provider.port.js';
 import { SubscriptionLifecycleService } from '../../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../../lib/capacity.service.js';
-import { CommercialApplyService, type CommercialApplyFaultHook } from '../../lib/commercial/commercial-apply.service.js';
-import { CommercialCatalogApplyService, type CommercialCatalogApplyFaultHook } from '../../lib/commercial/commercial-catalog-apply.service.js';
-import { CommercialPolicyApplyService, type CommercialPolicyApplyFaultHook } from '../../lib/commercial/commercial-policy-apply.service.js';
+import { CommercialApplyService } from '../../lib/commercial/commercial-apply.service.js';
+import { CommercialCatalogApplyService } from '../../lib/commercial/commercial-catalog-apply.service.js';
+import { CommercialPolicyApplyService } from '../../lib/commercial/commercial-policy-apply.service.js';
 import { PlanVersionRepository } from '../../lib/plan-version.repository.js';
 import { CommercialAuditRepository } from '../../lib/commercial/commercial-audit.repository.js';
-import { type CommercialActor, CommercialChangeRequestService } from '../../lib/commercial/commercial-change-request.service.js';
+import { CommercialChangeRequestService } from '../../lib/commercial/commercial-change-request.service.js';
 import { CommercialOperatorRepository } from '../../lib/commercial/commercial-operator.repository.js';
 import { CommercialPolicyRepository } from '../../lib/commercial/commercial-policy.repository.js';
 import { SupportExtensionService } from '../../lib/commercial/support-extension.service.js';

@@ -22,7 +22,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { CommercialCatalogError, CommercialPolicyUnavailableError } from '@aramo/subscription';
+import { CommercialCatalogError, CommercialPolicyUnavailableError } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialCatalogController } from '../app/platform/platform-commercial-catalog.controller.js';
 import { CCP_BILLING_PRODUCTS, CCP_CATALOG } from '../app/platform/commerce-ccp.module.js';

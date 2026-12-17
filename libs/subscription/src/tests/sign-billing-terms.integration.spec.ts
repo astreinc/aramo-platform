@@ -5,8 +5,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-import { parsePlanVersionContent, planVersionChecksum, withBillingTerms } from '../lib/plan-version.js';
+import { parsePlanVersionContent, planVersionChecksum, withBillingTerms } from '@aramo/commerce-contracts';
 
 // Aramo Sign Monthly and Annual-Commitment Pricing Directive v1.0 (LOCKED 2026-11-15) — migration
 // 20261115100000_sign_billing_terms on real Postgres 17, over the full metering + subscription chain:

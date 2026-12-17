@@ -3,12 +3,12 @@
 // billing region). Moved verbatim from libs/subscription (no re-export there), so commerce-service and every
 // contract caller share one definition.
 
-// moved from libs/subscription/src/lib/billing/billing-provider.port.ts
+// moved from libs/commerce-contracts/src/lib/commerce-model/billing/billing-provider.port.ts
 export const WEB_BILLING_PROVIDERS = ['STRIPE', 'RAZORPAY'] as const;
 
 export type WebBillingProviderKey = (typeof WEB_BILLING_PROVIDERS)[number];
 
-// moved from libs/subscription/src/lib/plan-version.ts
+// moved from libs/commerce-contracts/src/lib/commerce-model/plan-version.ts
 export const BILLING_TERMS = ['MONTHLY', 'ANNUAL_COMMIT'] as const;
 
 export type BillingTerm = (typeof BILLING_TERMS)[number];
@@ -16,7 +16,7 @@ export type BillingTerm = (typeof BILLING_TERMS)[number];
 /** Per-seat pricing — the price unit of a version as the APIs present it. */
 export type PlanPriceUnit = 'ACCOUNT' | 'SEAT';
 
-// moved from libs/subscription/src/lib/billing/tax-availability.ts
+// moved from libs/commerce-contracts/src/lib/commerce-model/billing/tax-availability.ts
 export const TAX_NOT_ENABLED_REASON = 'STRIPE_TAX_NOT_REGISTERED' as const;
 
 export interface TaxAvailability {
@@ -97,7 +97,7 @@ export type EnsureFreeResult =
   | { readonly ok: true; readonly opened: boolean; readonly subscription_id: string; readonly source: string }
   | { readonly ok: false; readonly reason: FreeSubscriptionRefusal };
 
-// moved from libs/subscription/src/lib/billing/region/billing-region.view.ts
+// moved from libs/commerce-contracts/src/lib/commerce-model/billing/region/billing-region.view.ts
 export const PRICE_TAX_MODES = ['UNSET', 'INCLUSIVE', 'EXCLUSIVE'] as const;
 
 /** Whether a configured price already includes tax. Recorded only; nothing computes tax (CCP-C5). */

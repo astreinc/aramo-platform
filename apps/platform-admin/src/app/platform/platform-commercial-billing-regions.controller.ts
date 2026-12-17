@@ -2,7 +2,7 @@ import { Controller, Get, Inject, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { type BillingRegionConsoleDetail } from '@aramo/subscription';
+import { type BillingRegionConsoleDetail } from '@aramo/commerce-contracts';
 
 import type { BillingRegionDto, BillingRegionListDto } from './dto/commercial-billing-regions.dto.js';
 import { CCP_BILLING_REGIONS, type CcpBillingRegionsPort } from './commerce-ccp.module.js';

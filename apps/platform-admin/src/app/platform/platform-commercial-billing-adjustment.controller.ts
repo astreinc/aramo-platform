@@ -2,14 +2,7 @@ import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuard
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  BillingAdjustmentRefusedError,
-  CommercialChangeRequestError,
-  explanationOf,
-  type BillingAdjustmentView,
-  type CommercialChangeRequestRow,
-  type FinanceReader,
-} from '@aramo/subscription';
+import { BillingAdjustmentRefusedError, CommercialChangeRequestError, explanationOf, type BillingAdjustmentView, type CommercialChangeRequestRow, type FinanceReader } from '@aramo/commerce-contracts';
 
 import type { BillingAdjustmentDto } from './dto/commercial-billing-adjustment.dto.js';
 import type { CommercialChangeRequestDto } from './dto/commercial-change-request.dto.js';

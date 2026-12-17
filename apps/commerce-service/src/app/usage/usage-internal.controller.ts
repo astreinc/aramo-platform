@@ -9,8 +9,9 @@ import {
   encodeCommerceWire,
   usageIngestEventProblem,
   type UsageIngestEventV1,
+  type UsageIngestSource,
 } from '@aramo/commerce-contracts';
-import { UsageIngestService, type UsageIngestSource } from '@aramo/subscription';
+import { UsageIngestService } from '@aramo/subscription';
 
 import { CommerceS2sRequestGuard, verifiedCommerceS2sCaller } from '../s2s/commerce-s2s-request.guard.js';
 

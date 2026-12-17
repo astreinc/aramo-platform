@@ -2,17 +2,17 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-
-import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
-import { CommercialApplyRefusedError } from '../lib/commercial/commercial-approval-eligibility.js';
 import {
+  CommercialApplyRefusedError,
   CommercialApprovalRefusedError,
   type CommercialActor,
   CommercialChangeRequestError,
-  CommercialChangeRequestService,
   CommercialNotBootstrappedError,
-} from '../lib/commercial/commercial-change-request.service.js';
-import { commercialPolicyChecksum } from '../lib/commercial/commercial-policy.js';
+  commercialPolicyChecksum,
+} from '@aramo/commerce-contracts';
+
+import { CommercialChangeRequestService } from '../lib/commercial/commercial-change-request.service.js';
+import { CommercialAuditRepository } from '../lib/commercial/commercial-audit.repository.js';
 import { CommercialPolicyRepository } from '../lib/commercial/commercial-policy.repository.js';
 import { CommercialOperatorRepository } from '../lib/commercial/commercial-operator.repository.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';

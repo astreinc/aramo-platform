@@ -1,14 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { OrgCommandRefusedError, OrgCommandUnavailableError, ORG_ROLES_REPLACE_PLATFORM_ROLE_POLICY_V1, type OrgRolesReplaceRequestV1 } from '@aramo/org-connections';
-import {
-  COMMERCIAL_ROLE_CHANGE_ROLE_KEYS,
-  RoleChangeApplyError,
-  commercialPlatformRoleSyncOverOrg,
-  commercialRoleSyncBackoffMs,
-  type CommercialChangeRequestService,
-  type CommercialPlatformRoleSyncInput,
-} from '@aramo/subscription';
+import { type CommercialChangeRequestService } from '@aramo/subscription';
+import { COMMERCIAL_ROLE_CHANGE_ROLE_KEYS, RoleChangeApplyError, commercialPlatformRoleSyncOverOrg, commercialRoleSyncBackoffMs, type CommercialPlatformRoleSyncInput } from '@aramo/commerce-contracts';
 
 import { commerceOrgCommandRefused, commerceOrgDirectoryUnavailable } from '../app/org/commerce-org-directory.module.js';
 import { CCP_ROLE_SYNC_DEFAULT_INTERVAL_MS, RoleSyncWorker, roleSyncEnabled, roleSyncIntervalMs } from '../app/ccp-workers/role-sync-worker.service.js';

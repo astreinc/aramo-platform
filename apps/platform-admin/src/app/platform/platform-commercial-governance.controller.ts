@@ -2,14 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, P
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, PLATFORM_TENANT_SENTINEL_ID, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  COMMERCIAL_AUDIT_EXPORT_MAX_ROWS,
-  CommercialAuditExportTooLargeError,
-  type CommercialActor,
-  type CommercialCallContext,
-  type CommercialPolicyVersionRow,
-  type PolicyVersionView,
-} from '@aramo/subscription';
+import { COMMERCIAL_AUDIT_EXPORT_MAX_ROWS, CommercialAuditExportTooLargeError, type CommercialActor, type CommercialCallContext, type CommercialPolicyVersionRow, type PolicyVersionView } from '@aramo/commerce-contracts';
 
 import type { CommercialAuditExportResponseDto, CommercialPolicyContentDto, CommercialPolicyListDto, CommercialPolicyVersionDto, CommercialRosterDto } from './dto/commercial-governance.dto.js';
 import { CommercialAuditExportDto, CreatePolicyDraftDto, UpdatePolicyDraftDto } from './dto/commercial-governance.dto.js';

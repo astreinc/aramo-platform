@@ -1,7 +1,10 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { BILLING_STATUS_MAX_INVOICE_LIMIT } from '@aramo/subscription';
-import { BILLABLE_PRODUCT_KEYS, type BillableProductKey } from '@aramo/commerce-contracts';
+import {
+  BILLING_STATUS_MAX_INVOICE_LIMIT,
+  BILLABLE_PRODUCT_KEYS,
+  type BillableProductKey,
+} from '@aramo/commerce-contracts';
 
 // CCP-C3 — GET /platform/commercial/tenants/{tenant_id}/billing-status and
 // GET /platform/commercial/billing-portal-configuration (platform:billing:read): READ-THROUGH

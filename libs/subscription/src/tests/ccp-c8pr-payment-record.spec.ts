@@ -2,19 +2,23 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-import type { RosterEntry } from '../lib/commercial/commercial-approval-eligibility.js';
 import {
+  type RosterEntry,
   COMMERCIAL_ACTIONS,
   COMMERCIAL_ACTION_TYPES,
   CommercialPayloadError,
   canTransitionFor,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import { resolvePaymentRecordChain } from '../lib/commercial/commercial-payment-record.js';
-import { addCalendarDays, calendarDateIn, isIanaTimeZone, obligationPaymentStatus, paymentStatusFlags } from '../lib/commercial/commercial-payment-terms.js';
-import { MONETARY_ACTION_TYPES, withholdChangeRequestAmounts } from '../lib/billing/finance-amount-withholding.js';
+  resolvePaymentRecordChain,
+  addCalendarDays,
+  calendarDateIn,
+  isIanaTimeZone,
+  obligationPaymentStatus,
+  paymentStatusFlags,
+  MONETARY_ACTION_TYPES,
+  withholdChangeRequestAmounts,
+} from '@aramo/commerce-contracts';
 
 // CCP-C8-PR (Aramo-CCP-Program-Build-Directive-Amendment-A2-Payment-Record-v1_0-LOCKED) — the pure half:
 // catalog row 16, the payload schema (PR-5, PR-9), the payment terms (PR-1), the PR-3 chain resolution,
@@ -182,8 +186,10 @@ describe('CCP-C8-PR PAYMENT_RECORD (pure)', () => {
   });
 
   it('C8PR-U-10 TenantSubscription.status is never written by the payment module (static scan; PR-10 "payment status is not access status")', () => {
-    for (const f of ['commercial-payment-record.ts', 'commercial-payment-terms.ts']) {
-      const src = readFileSync(resolve(__dirname, '../lib/commercial', f), 'utf8');
+    // COMMERCE-OWNER-1 S6 (R-12) — the database-free parts live in @aramo/commerce-contracts.
+    const MODEL = '../../../commerce-contracts/src/lib/commerce-model/commercial';
+    for (const f of ['../lib/commercial/commercial-payment-record.ts', `${MODEL}/commercial-payment-record.contract.ts`, `${MODEL}/commercial-payment-terms.ts`]) {
+      const src = readFileSync(resolve(__dirname, f), 'utf8');
       expect(src, f).not.toMatch(/tenantSubscription\.(update|create|upsert|delete)|UPDATE subscription\."TenantSubscription"|INSERT INTO subscription\."TenantSubscription"/);
     }
   });

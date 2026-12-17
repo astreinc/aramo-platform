@@ -11,14 +11,7 @@ import { Client } from 'pg';
 import request from 'supertest';
 import { ARAMO_POSTGRES_TEST_IMAGE, type InMemoryOrgService } from '@aramo/common';
 import { REQUIRED_SCOPES_KEY } from '@aramo/authorization';
-import {
-  BILLING_PROVIDER_READ_PORT,
-  COMMERCIAL_CLOCK,
-  type BillingProviderReadPort,
-  type ProviderInvoiceState,
-  type ProviderPortalConfigurationState,
-  type ProviderSubscriptionState,
-} from '@aramo/subscription';
+import { BILLING_PROVIDER_READ_PORT, COMMERCIAL_CLOCK, type BillingProviderReadPort, type ProviderInvoiceState, type ProviderPortalConfigurationState, type ProviderSubscriptionState } from '@aramo/commerce-contracts';
 
 import { AppModule } from '../../app/app.module.js';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- test-only real-Postgres support shared with the libs/subscription CCP specs (TD-A3-19 precedent; CLAUDE.md "one shared test helper")

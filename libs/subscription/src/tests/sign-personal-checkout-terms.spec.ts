@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LEGAL_DOCUMENTS } from '@aramo/commerce-contracts';
-
-import { CHECKOUT_SUBMIT_MESSAGE_MAX, businessCheckoutDisclosure, checkoutTermsDocument, personalCheckoutDisclosure, planMatchesTenantKind } from '../lib/billing/subscription-lifecycle.service.js';
+import {
+  LEGAL_DOCUMENTS,
+  CHECKOUT_SUBMIT_MESSAGE_MAX,
+  businessCheckoutDisclosure,
+  checkoutTermsDocument,
+  personalCheckoutDisclosure,
+  planMatchesTenantKind,
+} from '@aramo/commerce-contracts';
 
 // Sign Catalog v2 §4.3 (P-4) — the pure checkout rules: Personal-only eligibility in both
 // directions (fail closed on an unmarked plan for a PERSONAL tenant), the terms document per

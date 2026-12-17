@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-
 import {
   type BillingProviderReadPort,
   BillingProviderUnavailableError,
   type ProviderInvoiceState,
   type ProviderPortalConfigurationState,
   type ProviderSubscriptionState,
-} from './billing-provider.port.js';
+} from '@aramo/commerce-contracts';
+
 import { STRIPE_API_VERSION, stripeSubscriptionState } from './stripe-billing.provider.js';
 import {
   wireInvoiceListPath,

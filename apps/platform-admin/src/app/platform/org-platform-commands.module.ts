@@ -12,13 +12,7 @@ import {
   type OrgPlatformCommands,
   type OrgPlatformConsole,
 } from '@aramo/org-connections';
-import {
-  COMMERCIAL_ORG_DIRECTORY,
-  CommercialOrgDirectoryMethodUnavailableError,
-  PLATFORM_OWNER_ROLE_KEY,
-  type CommercialOrgDirectory,
-  type CommercialPlatformRoles,
-} from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, PLATFORM_OWNER_ROLE_KEY, type CommercialOrgDirectory, type CommercialPlatformRoles } from '@aramo/commerce-contracts';
 
 // Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-4 + D-7 (a) (no operator exception) — every
 // organization write of the operator console is an org-service command (signed aramo-org-s2s-v2 as `platform`,

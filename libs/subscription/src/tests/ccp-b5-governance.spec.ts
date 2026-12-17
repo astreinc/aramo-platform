@@ -2,14 +2,18 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-
-import { buildAuditCsv, csvField } from '../lib/commercial/commercial-audit-export.service.js';
-import type { CommercialAuditEventRow } from '../lib/commercial/commercial-audit.repository.js';
-import type { RosterEntry } from '../lib/commercial/commercial-approval-eligibility.js';
-import { CommercialPayloadError, validatePayload } from '../lib/commercial/commercial-change-request.js';
-import { chainFulfillability } from '../lib/commercial/commercial-operator-roster.service.js';
-import { POLICY_EDIT_RANGES, policyRangeErrors } from '../lib/commercial/commercial-policy-governance.service.js';
-import { parseCommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
+import {
+  buildAuditCsv,
+  csvField,
+  type CommercialAuditEventRow,
+  type RosterEntry,
+  CommercialPayloadError,
+  validatePayload,
+  chainFulfillability,
+  POLICY_EDIT_RANGES,
+  policyRangeErrors,
+  parseCommercialPolicyContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-B5 — the pure parts: the POLICY_ACTIVATE payload (snapshot key), the audit CSV, the
 // policy edit ranges and the chain-fulfillability panel. Test IDs are cited by

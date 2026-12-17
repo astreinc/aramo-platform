@@ -142,7 +142,7 @@ export class SkillReviewQueueService {
         : Promise.resolve([]),
     ]);
     if (talentAgg.length >= SCAN_LIMIT || requisitionAgg.length >= SCAN_LIMIT) {
-      // eslint-disable-next-line no-console
+       
       console.warn(
         JSON.stringify({
           event: 'skill_review_queue_scan_truncated',

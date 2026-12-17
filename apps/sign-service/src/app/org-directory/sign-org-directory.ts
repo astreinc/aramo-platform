@@ -1,7 +1,7 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { AUTH_SIGN_IN_LINKS, AuthSignInLinksHttpClient, type AuthSignInLinks } from '@aramo/auth-connections';
 import { AramoError, ERROR_CODES } from '@aramo/common';
-import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, type CommercialOrgDirectory } from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 import type { TenantDto } from '@aramo/identity-contracts';
 import {
   ORG_IDENTITY_COMMANDS,

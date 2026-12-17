@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-
 import {
   APPROVAL_REFUSALS,
   CommercialApplyRefusedError,
@@ -9,8 +8,6 @@ import {
   assertChainStillSatisfiableAtApply,
   checkApprovalEligibility,
   checkChainSatisfiable,
-} from '../lib/commercial/commercial-approval-eligibility.js';
-import {
   COMMERCIAL_A3_TRANSITIONS,
   COMMERCIAL_TRANSITIONS,
   COMMERCIAL_ACTIONS,
@@ -24,9 +21,10 @@ import {
   payloadChecksum,
   resolveRequiredChain,
   validatePayload,
-} from '../lib/commercial/commercial-change-request.js';
-import { approvalExpiresAt } from '../lib/commercial/commercial-policy-boundaries.js';
-import { type CommercialPolicyContent, parseCommercialPolicyContent } from '../lib/commercial/commercial-policy.js';
+  approvalExpiresAt,
+  type CommercialPolicyContent,
+  parseCommercialPolicyContent,
+} from '@aramo/commerce-contracts';
 
 import { seededPolicyV1 } from './fixtures/commercial-policy-seed.js';
 

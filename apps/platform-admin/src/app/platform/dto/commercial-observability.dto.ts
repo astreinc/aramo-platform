@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { COMMERCIAL_ALERT_STATUSES, commercialAlertTypesOf, type CommercialAlertStatus } from '@aramo/subscription';
+import { COMMERCIAL_ALERT_STATUSES, commercialAlertTypesOf, type CommercialAlertStatus } from '@aramo/commerce-contracts';
 
 // CCP-D3 — GET /platform/commercial/alerts/{billing,approvals} and
 // GET /platform/commercial/metrics/{billing,approvals}. READ-ONLY. The query DTOs are the 400-shape

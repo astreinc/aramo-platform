@@ -1,29 +1,15 @@
 import { v7 as uuidv7 } from 'uuid';
-import { BASE_COMPOSITION, assertProductKey, openBaseSubscription, type BillableProductKey } from '@aramo/commerce-contracts';
+import {
+  BASE_COMPOSITION,
+  assertProductKey,
+  openBaseSubscription,
+  type BillableProductKey,
+  AramoSignIncludedPlanKey,
+  assertNotProduction,
+} from '@aramo/commerce-contracts';
 
 import { currentPublishedVersion } from './plan-version.repository.js';
 import type { PrismaService } from './prisma/prisma.service.js';
-
-// Multi-Provider directive §B — the governed development/test entitlement path.
-// It opens a DEVELOPMENT-source subscription for a local or test tenant so the
-// allowance can be exercised end to end. It refuses to run anywhere that looks
-// like production: commercial access is never granted silently.
-
-export const AramoSignIncludedPlanKey = 'aramo-sign-included-v1';
-// Commercial Plans Amendment A1 — the self-service catalog plans.
-export const AramoSignStandardBusinessPlanKey = 'aramo-sign-standard-business-v1';
-export const AramoSignStandardProfessionalPlanKey = 'aramo-sign-standard-professional-v1';
-
-export function assertNotProduction(env: NodeJS.ProcessEnv): void {
-  const node = (env['NODE_ENV'] ?? '').toLowerCase();
-  const aramo = (env['ARAMO_ENV'] ?? '').toLowerCase();
-  if (node === 'production' || aramo === 'prod' || aramo === 'production') {
-    throw new Error('development subscriptions are refused in production (NODE_ENV/ARAMO_ENV)');
-  }
-  if (aramo !== 'local' && aramo !== 'test') {
-    throw new Error('development subscriptions need ARAMO_ENV=local or ARAMO_ENV=test');
-  }
-}
 
 /**
  * Idempotent: an existing open subscription of the product is left as it is.

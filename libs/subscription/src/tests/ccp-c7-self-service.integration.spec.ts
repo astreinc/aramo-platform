@@ -6,9 +6,15 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type LegalDocumentVersion, legalRef, BILLABLE_PRODUCT_KEYS } from '@aramo/commerce-contracts';
+import {
+  type LegalDocumentVersion,
+  legalRef,
+  BILLABLE_PRODUCT_KEYS,
+  SELF_SERVICE_PRODUCTS,
+  SelfServiceRefusedError,
+} from '@aramo/commerce-contracts';
 
-import { SELF_SERVICE_PRODUCTS, SelfServiceBillingService, SelfServiceRefusedError } from '../lib/billing/self-service-billing.service.js';
+import { SelfServiceBillingService } from '../lib/billing/self-service-billing.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { publishTestPlanV1, publishedVersionOf } from './fixtures/ccp-a5.js';

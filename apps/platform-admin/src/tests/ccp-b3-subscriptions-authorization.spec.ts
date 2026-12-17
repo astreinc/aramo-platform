@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { type TenantCommercialOverview, type WorkbenchRow, type WorkbenchSubscription } from '@aramo/subscription';
+import { type TenantCommercialOverview, type WorkbenchRow, type WorkbenchSubscription } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialSubscriptionsController } from '../app/platform/platform-commercial-subscriptions.controller.js';
 import { CCP_SUBSCRIPTIONS } from '../app/platform/commerce-ccp.module.js';

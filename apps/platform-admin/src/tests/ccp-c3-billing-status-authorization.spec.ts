@@ -18,7 +18,7 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { BillingStatusQueryError, type BillingPortalConfigurationStatus, type TenantBillingStatus } from '@aramo/subscription';
+import { BillingStatusQueryError, type BillingPortalConfigurationStatus, type TenantBillingStatus } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialBillingStatusController } from '../app/platform/platform-commercial-billing-status.controller.js';
 import { CCP_BILLING_PRODUCTS_REPORT, CCP_BILLING_STATUS, CCP_REFUNDABLE, CCP_STORE_PRICES } from '../app/platform/commerce-ccp.module.js';

@@ -2,7 +2,7 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import { CommercialAuditCursorError, type CommercialAuditEventRow, withholdAuditPayloadAmounts } from '@aramo/subscription';
+import { CommercialAuditCursorError, type CommercialAuditEventRow, withholdAuditPayloadAmounts } from '@aramo/commerce-contracts';
 
 import type { CommercialAuditEventDto, CommercialAuditListResponseDto } from './dto/commercial-audit.dto.js';
 import { CommercialAuditQueryDto } from './dto/commercial-audit.dto.js';

@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
-import { UsageProviderReportService, usageBillingEnabled } from '@aramo/subscription';
+import { UsageProviderReportService } from '@aramo/subscription';
+import { usageBillingEnabled } from '@aramo/commerce-contracts';
 
 // Sign usage / metered billing (Aramo-Sign-Feature-Parity-Program-Directive-v1_0-LOCKED §5 D-2;
 // Amendment A1 §A1.1) — reports recorded usage (the UsageLedgerEntry outbox) to the billing

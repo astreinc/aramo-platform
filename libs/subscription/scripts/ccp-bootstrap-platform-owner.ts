@@ -22,12 +22,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname, userInfo } from 'node:os';
 
 import { OrgPlatformCommandsHttpClient, orgS2sKey } from '@aramo/org-connections';
-
-import {
-  PlatformOwnerBootstrapRefusedError,
-  assertBootstrapArguments,
-  parseBootstrapArgs,
-} from '../src/lib/commercial/commercial-platform-owner-bootstrap.js';
+import { PlatformOwnerBootstrapRefusedError, assertBootstrapArguments, parseBootstrapArgs } from '@aramo/commerce-contracts';
 
 // Through deploy/jiti-tsconfig-runner.mjs (the `npm run` path) the entry file is argv[2];
 // directly, argv[1]. The arguments are everything after this file's own entry (D5-DEF-3: a bare

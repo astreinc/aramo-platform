@@ -14,8 +14,8 @@ import {
   type BillingStatusInvoice,
   type TenantBillingStatus,
   type RefundablePayments,
-} from '@aramo/subscription';
-import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
+  SIGN_PRODUCT_KEY,
+} from '@aramo/commerce-contracts';
 
 import {
   BillingPortalConfigurationQueryDto,

@@ -7,8 +7,6 @@ import {
   upcomingLegalNotices,
   type UpcomingLegalChangeSource,
   type UpcomingLegalNotice,
-} from '@aramo/subscription';
-import {
   LEGAL_DOCUMENTS,
   LEGAL_DOCUMENT_REGISTRY,
   type LegalDocumentVersion,

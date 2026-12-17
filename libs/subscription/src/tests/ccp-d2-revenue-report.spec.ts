@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-
-import { REVENUE_EXCLUSION_REASONS, classifyRevenueRow, computeRevenue, monthKey, type RevenueSourceRow } from '../lib/billing/billing-revenue-report.service.js';
-import { planVersionChecksum, type PlanVersionContent } from '../lib/plan-version.js';
+import {
+  REVENUE_EXCLUSION_REASONS,
+  classifyRevenueRow,
+  computeRevenue,
+  monthKey,
+  type RevenueSourceRow,
+  planVersionChecksum,
+  type PlanVersionContent,
+} from '@aramo/commerce-contracts';
 
 // CCP-D2 — unit tests of the pure revenue computation: MRR = Σ pinned USD monthly list prices of the
 // open, revenue-bearing commercial rows; ARR = MRR × 12; every other commercial row is excluded with

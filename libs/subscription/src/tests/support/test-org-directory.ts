@@ -1,4 +1,4 @@
-import type { CommercialOrgDirectory, CommercialPlatformRoles, CommercialTenantFacts } from '../../lib/commercial/commercial-org-directory.port.js';
+import { type CommercialOrgDirectory, type CommercialPlatformRoles, type CommercialTenantFacts } from '@aramo/commerce-contracts';
 
 // TEST SUPPORT ONLY — Aramo-D7b-Identity-Behind-Org-Contracts-Directive-v1_0-LOCKED R-6 + R-7.
 //

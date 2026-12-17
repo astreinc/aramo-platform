@@ -5,10 +5,15 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  DAY_WINDOW_MS,
+  FreePersonalPlanKey,
+  personalSignupMode,
+} from '@aramo/commerce-contracts';
 
-import { AllowanceService, DAY_WINDOW_MS } from '../lib/allowance.service.js';
+import { AllowanceService } from '../lib/allowance.service.js';
 import { openDevelopmentSubscription } from '../lib/development-subscription.js';
-import { FreePersonalPlanKey, FreePersonalSubscriptionService, personalSignupMode } from '../lib/free-personal-subscription.js';
+import { FreePersonalSubscriptionService } from '../lib/free-personal-subscription.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 
 import { CCP_A4_MIGRATION } from './fixtures/ccp-a4.js';

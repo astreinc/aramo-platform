@@ -2,17 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+import { billingProductsRuleErrors, billingProductsShapeErrors, defaultProductId, eligibleProviders, planSlug, storeListingErrors, type BillingProductsPayload } from '@aramo/commerce-contracts';
 
 import { APPLE_TERRITORIES } from '../lib/billing/sync/apple-territories.js';
-import {
-  billingProductsRuleErrors,
-  billingProductsShapeErrors,
-  defaultProductId,
-  eligibleProviders,
-  planSlug,
-  storeListingErrors,
-  type BillingProductsPayload,
-} from '../lib/billing/sync/billing-product.js';
 import { unconfirmedDrops } from '../lib/billing/sync/billing-sync.port.js';
 
 // CCP Billing Products Directive v1.0 (LOCKED) — the pure model: payload shape, BP-2 eligibility,

@@ -1,6 +1,7 @@
 import { AramoError } from '@aramo/common';
 import type { AuthContextType } from '@aramo/auth';
-import { BillingRefusedError, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { BillingRefusedError } from '@aramo/commerce-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EsignBillingController, billingHttpError } from '../app/sign-billing/esign-billing.controller.js';

@@ -1,14 +1,17 @@
 import { createHmac } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { WEB_BILLING_PROVIDERS } from '@aramo/commerce-contracts';
+import {
+  WEB_BILLING_PROVIDERS,
+  BillingProviderUnavailableError,
+  BillingWebhookSignatureError,
+  isWebBillingProvider,
+  mapProviderStatus,
+} from '@aramo/commerce-contracts';
 
-import { BillingProviderUnavailableError, BillingWebhookSignatureError, isWebBillingProvider } from '../lib/billing/billing-provider.port.js';
-import { BILLING_GATEWAY_REGISTRY, StaticBillingGatewayRegistry, UnboundBillingGatewayError } from '../lib/billing/gateway-registry.js';
 import {
   RAZORPAY_STATUS_MAP,
   RAZORPAY_SUBSCRIPTION_TOTAL_COUNT,
-  RazorpayBillingProvider,
   razorpayApiBase,
   razorpayCheckoutSessionState,
   razorpayCredentials,
@@ -16,8 +19,10 @@ import {
   razorpayProviderStatus,
   razorpaySubscriptionState,
 } from '../lib/billing/razorpay-billing.provider.js';
+import { BILLING_GATEWAY_REGISTRY, StaticBillingGatewayRegistry, UnboundBillingGatewayError } from '../lib/billing/gateway-registry.js';
+import { RazorpayBillingProvider } from '../lib/billing/razorpay-billing.provider.js';
 import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
-import { mapProviderStatus } from '../lib/billing/subscription-lifecycle.service.js';
+
 
 // India Billing Regions + Razorpay (Implementation Directive v1.0 LOCKED §4.3, §4.5, §6 G-2) — the
 // Razorpay adapter against a fake fetch (no network, no real key): credentials and G-2, checkout

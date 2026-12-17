@@ -1,28 +1,23 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { v7 as uuidv7 } from 'uuid';
-import { BASE_COMPOSITION, assertProductKey, type BillableProductKey } from '@aramo/commerce-contracts';
-
-import { BillingCommandService, type BillingCommandRow } from '../billing/billing-command.service.js';
-import { BILLING_COMMAND_UNCONFIRMED_STATES, type BillingCommandState } from '../billing/billing-provider-command.js';
-import { takeBillingLock } from '../billing/governed-subscription.js';
-import { SubscriptionLifecycleService } from '../billing/subscription-lifecycle.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-
-import type { CommercialChangeApplicationRow } from './commercial-apply.service.js';
-import { applyExpiredNow, explanationOf } from './commercial-apply-records.js';
-import { CommercialAuditRepository } from './commercial-audit.repository.js';
-import { CommercialApplyRefusedError } from './commercial-approval-eligibility.js';
-import { COMMERCIAL_ACTIONS } from './commercial-change-request.js';
 import {
+  BASE_COMPOSITION,
+  assertProductKey,
+  type BillableProductKey,
+  type BillingCommandRow,
+  BILLING_COMMAND_UNCONFIRMED_STATES,
+  type BillingCommandState,
+  type CommercialChangeApplicationRow,
+  applyExpiredNow,
+  explanationOf,
+  CommercialApplyRefusedError,
+  COMMERCIAL_ACTIONS,
   COMMERCIAL_CLOCK,
   type CommercialActor,
   type CommercialCallContext,
   type CommercialClock,
   CommercialChangeRequestError,
   type CommercialChangeRequestRow,
-  CommercialChangeRequestService,
-} from './commercial-change-request.service.js';
-import {
   CONVERSION_RELEASE_MAX_WINDOW_MS,
   CONVERSION_STEP_CANCEL_HELD,
   CONVERSION_STEP_END_SELF_SERVICE,
@@ -33,19 +28,23 @@ import {
   type ToSelfServicePayload,
   effectiveReleaseState,
   isHeldResolution,
-} from './commercial-conversion.js';
-import {
-  CommercialConversionLedger,
   ConversionFailure,
   type ConversionReleaseRow,
-  assertUsageDefined,
   conversionPayloadOf,
-  governedRow,
-  heldActivation,
-  pinnedGovernedVersion,
-  releasablePlanVersion,
-} from './commercial-conversion.ledger.js';
+  ConversionStatus,
+  ConversionView,
+  ConversionApplyResult,
+} from '@aramo/commerce-contracts';
+
+import { PrismaService } from '../prisma/prisma.service.js';
+import { SubscriptionLifecycleService } from '../billing/subscription-lifecycle.service.js';
+import { takeBillingLock } from '../billing/governed-subscription.js';
+import { BillingCommandService } from '../billing/billing-command.service.js';
+
 import { CommercialOperatorRepository } from './commercial-operator.repository.js';
+import { CommercialConversionLedger, assertUsageDefined, governedRow, heldActivation, pinnedGovernedVersion, releasablePlanVersion } from './commercial-conversion.ledger.js';
+import { CommercialChangeRequestService } from './commercial-change-request.service.js';
+import { CommercialAuditRepository } from './commercial-audit.repository.js';
 
 // CCP-C2 (Aramo-CCP-Program-Build-Directive-v1_0-LOCKED §5.2 row C2, §7.2; Conversion Rule C-11…C-15,
 // C-21…C-23, C-29; Charter Amendment A1-Apply-Deadline) — the apply of an APPROVED CONVERSION change
@@ -80,33 +79,6 @@ import { CommercialOperatorRepository } from './commercial-operator.repository.j
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 const TX_OPTIONS = { timeout: 15_000, maxWait: 10_000 } as const;
 const SUBJECT = (id: string): string => `commercial_change_request:${id}`;
-
-/** The conversion as an operator reads it (the console is B3's). */
-export type ConversionStatus =
-  | 'NOT_APPLIED' // DRAFT / PENDING_APPROVAL / APPROVED / REJECTED / EXPIRED / WITHDRAWN
-  | 'APPLY_FAILED'
-  | 'RELEASED' // TO_SELF_SERVICE: an unconsumed release
-  | 'CHECKOUT_STARTED' // TO_SELF_SERVICE: consumed by its one checkout, awaiting the provider-confirmed activation
-  | 'RELEASE_EXPIRED'
-  | 'CONVERTED' // TO_SELF_SERVICE: the governed row ended and the SELF_SERVICE row opened (webhook)
-  | 'PENDING_PROVIDER' // TO_GOVERNED: the provider command is not confirmed yet (C-23)
-  | 'COMPLETED'; // TO_GOVERNED: the provider end was confirmed and the governed row is open (or kept)
-
-export interface ConversionView {
-  request: CommercialChangeRequestRow;
-  direction: ConversionDirection | null;
-  status: ConversionStatus;
-  /** C-23 / TD-C1-9: true while a Stripe-owned operation of this request is not provider-confirmed. */
-  pending_provider: boolean;
-  release: (ConversionReleaseRow & { effective_state: ConversionReleaseState }) | null;
-  commands: BillingCommandRow[];
-  application: CommercialChangeApplicationRow | null;
-}
-
-export interface ConversionApplyResult extends ConversionView {
-  /** The request was already applied or already pending-provider: nothing was written by this call. */
-  replayed: boolean;
-}
 
 @Injectable()
 export class CommercialConversionService {

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-
-import { CatalogDraftEditError, applyCatalogDraftEdits, catalogTermsOf, isContractPriced } from '../lib/commercial/commercial-catalog.js';
-import { type PlanVersionContent, PlanVersionContentError, parsePlanVersionContent, planVersionChecksum, planVersionTerms, unitPriceOf, withUnitPrices } from '../lib/plan-version.js';
+import {
+  CatalogDraftEditError,
+  applyCatalogDraftEdits,
+  catalogTermsOf,
+  isContractPriced,
+  type PlanVersionContent,
+  PlanVersionContentError,
+  parsePlanVersionContent,
+  planVersionChecksum,
+  planVersionTerms,
+  unitPriceOf,
+  withUnitPrices,
+} from '@aramo/commerce-contracts';
 
 // CCP-B2 — the pure catalog model: the editor terms read from a format-1 content document, and
 // the only draft edits the console can make (price, envelopes per month, storage), fail closed.

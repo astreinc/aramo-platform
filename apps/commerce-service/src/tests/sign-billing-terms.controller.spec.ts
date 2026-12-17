@@ -1,5 +1,6 @@
 import type { AuthContextType } from '@aramo/auth';
-import { BillingRefusedError, SeatChangeRefusedError, type SeatBillingService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { type SeatBillingService, StripeBillingProvider, type SubscriptionLifecycleService } from '@aramo/subscription';
+import { BillingRefusedError, SeatChangeRefusedError } from '@aramo/commerce-contracts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EsignBillingReconcileWorker } from '../app/sign-billing/esign-billing-reconcile.worker.js';

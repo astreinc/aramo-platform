@@ -6,13 +6,15 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
+import {
+  SIGN_PRODUCT_KEY,
+  BillingProviderUnavailableError,
+  planVersionTerms,
+  METERED_UNIT_KEYS,
+} from '@aramo/commerce-contracts';
 
-import { BillingProviderUnavailableError } from '../lib/billing/billing-provider.port.js';
 import type { MeterEventReport, UsageMeterReportPort } from '../lib/billing/usage-meter.port.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
-import { planVersionTerms } from '../lib/plan-version.js';
-import { METERED_UNIT_KEYS } from '../lib/usage/metered-units.js';
 import { MeteredUsageService } from '../lib/usage/metered-usage.service.js';
 import { UsagePeriodReconciliationService } from '../lib/usage/usage-period-reconciliation.service.js';
 import { UsageProviderReportService } from '../lib/usage/usage-provider-report.service.js';

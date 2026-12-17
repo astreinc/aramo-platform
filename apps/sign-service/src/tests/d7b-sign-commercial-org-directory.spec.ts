@@ -1,14 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ORG_IDENTITY_DIRECTORY, type OrgIdentityDirectory, type OrgTenantV1 } from '@aramo/org-connections';
-import {
-  COMMERCIAL_ORG_DIRECTORY,
-  CommercialConversionLedger,
-  CommercialOrgDirectoryMethodUnavailableError,
-  CommercialOrgDirectoryUnboundError,
-  type CommercialAuditRepository,
-  type CommercialOrgDirectory,
-} from '@aramo/subscription';
+import { CommercialConversionLedger, type CommercialAuditRepository } from '@aramo/subscription';
+import { COMMERCIAL_ORG_DIRECTORY, CommercialOrgDirectoryMethodUnavailableError, CommercialOrgDirectoryUnboundError, type CommercialOrgDirectory } from '@aramo/commerce-contracts';
 
 import { SignOrgDirectoryModule, signCommercialOrgDirectory } from '../app/org-directory/sign-org-directory.js';
 

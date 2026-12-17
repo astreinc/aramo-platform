@@ -8,35 +8,9 @@ import {
   commerceCcpFamilyClient,
   type CommerceCcpFamily,
   type CommerceS2sCaller,
-} from '@aramo/commerce-contracts';
-import {
   CCP_WIRE_ERRORS,
-  type BillingCommandService,
-  type BillingFinanceReportService,
-  type BillingProductsService,
-  type BillingRevenueReportService,
-  type BillingStatusReadService,
-  type BillingWebhookInboxService,
-  type CommercialAlertService,
-  type CommercialApplyService,
-  type CommercialAuditExportService,
-  type CommercialAuditRepository,
-  type CommercialBillingAdjustmentService,
-  type CommercialBillingRegionReadService,
-  type CommercialCatalogService,
-  type CommercialChangeRequestService,
-  type CommercialConversionService,
-  type CommercialOperatorRosterService,
-  type CommercialPolicyGovernanceService,
-  type CommercialRefundReportService,
-  type CommercialSubscriptionReadService,
-  type ContractPaymentReadService,
-  type ContractRepository,
-  type RefundablePaymentsService,
-  type StoreBillingService,
-  type SupportExtensionService,
-  type UsageRollupService,
-} from '@aramo/subscription';
+} from '@aramo/commerce-contracts';
+import { type BillingCommandService, type BillingFinanceReportService, type BillingProductsService, type BillingRevenueReportService, type BillingStatusReadService, type BillingWebhookInboxService, type CommercialAlertService, type CommercialApplyService, type CommercialAuditExportService, type CommercialAuditRepository, type CommercialBillingAdjustmentService, type CommercialBillingRegionReadService, type CommercialCatalogService, type CommercialChangeRequestService, type CommercialConversionService, type CommercialOperatorRosterService, type CommercialPolicyGovernanceService, type CommercialRefundReportService, type CommercialSubscriptionReadService, type ContractPaymentReadService, type ContractRepository, type RefundablePaymentsService, type StoreBillingService, type SupportExtensionService, type UsageRollupService } from '@aramo/subscription';
 
 // COMMERCE-OWNER-1 (LOCKED bddec0fe) S4c / R-7, PO ruling RQ-2 — the commercial control plane's services are
 // commerce-service's: each CCP controller field is a port with the IDENTICAL signature of the libs/subscription

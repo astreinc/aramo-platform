@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { InMemoryOrgService } from '@aramo/common';
 import { fakeOrgPlatformConsole } from '@aramo/common';
-import { RoleChangeApplyError, type CommercialOrgDirectory, type CommercialPlatformRoleSync } from '@aramo/subscription';
+import { RoleChangeApplyError, type CommercialOrgDirectory, type CommercialPlatformRoleSync } from '@aramo/commerce-contracts';
 import type { Client } from 'pg';
 
 import { commercialOrgDirectoryOf } from '../../app/platform/org-platform-commands.module.js';

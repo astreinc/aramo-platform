@@ -21,8 +21,9 @@ import {
 } from '@aramo/org-connections';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PLATFORM_OWNER_BOOTSTRAP_EVENT, PlatformOwnerBootstrapRefusedError } from '@aramo/commerce-contracts';
 
-import { PLATFORM_OWNER_BOOTSTRAP_EVENT, PlatformOwnerBootstrapRefusedError, runPlatformOwnerBootstrap } from '../lib/commercial/commercial-platform-owner-bootstrap.js';
+import { runPlatformOwnerBootstrap } from '../lib/commercial/commercial-platform-owner-bootstrap.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { ccpFactCheck, formatFactCheck } from '../lib/commercial/ccp-fact-check.js';
 import { formatBackfillPlan, planPreCcpBackfill } from '../lib/commercial/pre-ccp-backfill.js';

@@ -21,7 +21,8 @@ import {
 } from '@aramo/auth';
 import { AuthorizationModule } from '@aramo/authorization';
 import { filterScopesForConsumer } from '@aramo/identity-contracts';
-import { SubscriptionPrismaService, commercialPolicyChecksum } from '@aramo/subscription';
+import { SubscriptionPrismaService } from '@aramo/subscription';
+import { commercialPolicyChecksum } from '@aramo/commerce-contracts';
 
 import { PlatformCommercialApplyController } from '../app/platform/platform-commercial-apply.controller.js';
 import { PlatformCommercialChangeRequestController } from '../app/platform/platform-commercial-change-request.controller.js';

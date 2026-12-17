@@ -14,10 +14,11 @@ import {
   isProductKey,
   productOfMeteredKey,
   type BillableProductKey,
+  type BillingProviderPort,
+  type ProviderSubscriptionState,
 } from '@aramo/commerce-contracts';
 
 import { AllowanceService } from '../lib/allowance.service.js';
-import type { BillingProviderPort, ProviderSubscriptionState } from '../lib/billing/billing-provider.port.js';
 import type { PlanEligibilityPort } from '../lib/billing/plan-eligibility.port.js';
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
 import { CapacityService } from '../lib/capacity.service.js';

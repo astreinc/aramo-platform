@@ -2,14 +2,7 @@ import { Controller, Get, Inject, Query, UseGuards } from '@nestjs/common';
 import { AramoError, RequestId } from '@aramo/common';
 import { AuthContext, JwtAuthGuard, type AuthContextType } from '@aramo/auth';
 import { RequireScopes, RolesGuard } from '@aramo/authorization';
-import {
-  FINANCE_AMOUNT_WITHHELD,
-  type HeldActivation,
-  type OutstandingItem,
-  type PriceFigure,
-  type ReconciledSubscription,
-  type RenewalItem,
-} from '@aramo/subscription';
+import { FINANCE_AMOUNT_WITHHELD, type HeldActivation, type OutstandingItem, type PriceFigure, type ReconciledSubscription, type RenewalItem } from '@aramo/commerce-contracts';
 
 import {
   FinanceRenewalsQueryDto,

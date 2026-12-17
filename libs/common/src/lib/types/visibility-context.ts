@@ -35,7 +35,7 @@ export interface VisibilityContextShape {
 // the typed Request without importing @aramo/visibility (the D4b Gate-5
 // Ruling 1 cycle-avoidance).
 declare module 'express-serve-static-core' {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+   
   interface Request {
     resolveVisibility?: () => Promise<VisibilityContextShape>;
     resolveVisibleRequisitionIds?: () => Promise<ReadonlySet<string> | null>;

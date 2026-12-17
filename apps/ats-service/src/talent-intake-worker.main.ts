@@ -41,7 +41,7 @@ async function bootstrap(): Promise<void> {
 }
 
 bootstrap().catch((err: unknown) => {
-  // eslint-disable-next-line no-console
+   
   console.error('talent-intake-worker failed to start', err);
   process.exit(1);
 });

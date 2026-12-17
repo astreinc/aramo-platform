@@ -2,24 +2,25 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TAX_NOT_ENABLED_REASON } from '@aramo/commerce-contracts';
-
-import type { AllowanceService } from '../lib/allowance.service.js';
 import {
+  TAX_NOT_ENABLED_REASON,
   BillingProviderUnavailableError,
   type BillingProviderPort,
   type BillingProviderReadPort,
   type ProviderSubscriptionState,
-} from '../lib/billing/billing-provider.port.js';
+  type ProviderAdjustmentRequest,
+  taxAvailability,
+} from '@aramo/commerce-contracts';
+
+import { STRIPE_READ_ADAPTER_METHODS } from '../lib/billing/stripe-billing-read.adapter.js';
+import { wireAccountParams, wireInvoiceState } from '../lib/billing/stripe-wire.js';
+import type { AllowanceService } from '../lib/allowance.service.js';
 import { BillingFinanceReportService } from '../lib/billing/billing-finance-report.service.js';
-import type { ProviderAdjustmentRequest } from '../lib/billing/billing-provider.port.js';
 import { BillingStatusReadService } from '../lib/billing/billing-status-read.service.js';
-import { STRIPE_READ_ADAPTER_METHODS, StripeBillingReadAdapter } from '../lib/billing/stripe-billing-read.adapter.js';
+import { StripeBillingReadAdapter } from '../lib/billing/stripe-billing-read.adapter.js';
 import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
 import { RazorpayBillingProvider } from '../lib/billing/razorpay-billing.provider.js';
-import { wireAccountParams, wireInvoiceState } from '../lib/billing/stripe-wire.js';
 import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
-import { taxAvailability } from '../lib/billing/tax-availability.js';
 import type { CapacityService } from '../lib/capacity.service.js';
 import { CommercialSubscriptionReadService } from '../lib/commercial/commercial-subscription-read.service.js';
 import type { PrismaService } from '../lib/prisma/prisma.service.js';
@@ -38,6 +39,8 @@ import { fixedOrgDirectory } from './support/test-org-directory.js';
 const DISABLED = { enabled: false, reason: 'STRIPE_TAX_NOT_REGISTERED' } as const;
 const REPO = resolve(__dirname, '../../../..');
 const BILLING = resolve(__dirname, '../lib/billing');
+// COMMERCE-OWNER-1 S6 (R-12) — the database-free billing model lives in @aramo/commerce-contracts.
+const MODEL_BILLING = resolve(__dirname, '../../../commerce-contracts/src/lib/commerce-model/billing');
 
 // Every environment name a future change might plausibly use to switch tax on. Set to "on" values
 // while the state and the provider requests are observed: none may change anything.
@@ -69,7 +72,7 @@ function sources(root: string): string[] {
 
 // The roots that hold billing code: the subscription lib and the two services that serve billing, plus the
 // Sign signup (it writes the billing region; org-service since D-7(b) D-5, formerly under platform-admin).
-const BILLING_ROOTS = ['libs/subscription/src/lib', 'apps/sign-service/src/app', 'apps/platform-admin/src/app', 'apps/org-service/src/app/signup'].map((r) => resolve(REPO, r));
+const BILLING_ROOTS = ['libs/subscription/src/lib', 'libs/commerce-contracts/src/lib/commerce-model', 'apps/sign-service/src/app', 'apps/platform-admin/src/app', 'apps/org-service/src/app/signup'].map((r) => resolve(REPO, r));
 
 describe('CCP-C5 the tax state', () => {
   const env = { ...process.env };
@@ -92,10 +95,10 @@ describe('CCP-C5 the tax state', () => {
   });
 
   it('C5-T-3 source: the state module is a constant (no env, settings or database read; no enabled=true anywhere)', () => {
-    const src = readFileSync(resolve(BILLING, 'tax-availability.ts'), 'utf8');
+    const src = readFileSync(resolve(MODEL_BILLING, 'tax-availability.ts'), 'utf8');
     // COMMERCE-OWNER-1 (LOCKED) S3 — the one import allowed is the pure contract constant and type (no read).
     const imports = src.match(/^import\s.*$/gm) ?? [];
-    expect(imports).toEqual(["import { TAX_NOT_ENABLED_REASON, type TaxAvailability } from '@aramo/commerce-contracts';"]);
+    expect(imports).toEqual(["import { TAX_NOT_ENABLED_REASON, type TaxAvailability } from '../../subscription/subscription-views.js';"]);
     expect(src).not.toMatch(/process\.env|require\(|readFileSync|prisma/i);
     expect(src).not.toMatch(/enabled:\s*true/);
     expect(src.match(/enabled:\s*false/g)?.length).toBe(1);
@@ -371,7 +374,7 @@ describe('CCP-C5 the no-tax-call guard — fake provider client on every provide
   });
 
   it('C5-G-7 the organization registration number never reaches the provider: the billing-profile port and the account params carry no tax field', () => {
-    const port = readFileSync(resolve(BILLING, 'organization-billing-profile.port.ts'), 'utf8');
+    const port = readFileSync(resolve(MODEL_BILLING, 'organization-billing-profile.port.ts'), 'utf8');
     expect(port).not.toMatch(/tax/i);
     const details = { tenant_id: 't-c5', legal_name: 'Acme LLC', billing_email: 'b@acme.test', address: { line1: '1', line2: null, city: 'Austin', state: 'TX', postal_code: '78701', country: 'US' }, tax_id: '12-3456789' };
     const params = wireAccountParams(details);

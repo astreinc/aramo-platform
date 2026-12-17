@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import type { BillingProviderSeatPort, ProviderSubscriptionState, SeatProrationBehavior } from '../lib/billing/billing-provider.port.js';
-import { effectiveProviderPrice } from '../lib/billing/provider-price.js';
-import { SeatBillingService, SeatChangeRefusedError, effectivePurchasedSeats } from '../lib/billing/seat-billing.service.js';
-import { StripeBillingProvider, stripeSubscriptionState } from '../lib/billing/stripe-billing.provider.js';
-import { BillingRefusedError, SubscriptionLifecycleService, seatColumnsAfterProviderState } from '../lib/billing/subscription-lifecycle.service.js';
-import { CatalogDraftEditError, applyCatalogDraftEdits, catalogTermsOf } from '../lib/commercial/commercial-catalog.js';
 import {
+  type BillingProviderSeatPort,
+  type ProviderSubscriptionState,
+  type SeatProrationBehavior,
+  SeatChangeRefusedError,
+  effectivePurchasedSeats,
+  BillingRefusedError,
+  seatColumnsAfterProviderState,
+  CatalogDraftEditError,
+  applyCatalogDraftEdits,
+  catalogTermsOf,
   type PlanVersionContent,
   PlanVersionContentError,
   parsePlanVersionContent,
@@ -15,7 +18,13 @@ import {
   planVersionTerms,
   priceUnitOf,
   withPriceUnit,
-} from '../lib/plan-version.js';
+} from '@aramo/commerce-contracts';
+
+import { stripeSubscriptionState } from '../lib/billing/stripe-billing.provider.js';
+import { SubscriptionLifecycleService } from '../lib/billing/subscription-lifecycle.service.js';
+import { StripeBillingProvider } from '../lib/billing/stripe-billing.provider.js';
+import { SeatBillingService } from '../lib/billing/seat-billing.service.js';
+import { effectiveProviderPrice } from '../lib/billing/provider-price.js';
 
 // Aramo Sign Business Per-Seat Pricing, Implementation Directive v1.0 (LOCKED) §3.1, §3.3, with Amendment
 // A1 (No Existing Subscribers): the optional format-1 `price_unit` key, the catalog draft edit, the seat

@@ -2,17 +2,8 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { PLATFORM_TENANT_SENTINEL_ID } from '@aramo/auth';
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { IdentityAuditRepository, OrgIdentityCommandsService, PrismaService as IdentityPrismaService, sqlCommercialOrgDirectory } from '@aramo/identity';
-import {
-  CommercialAuditRepository,
-  CommercialChangeRequestService,
-  CommercialOperatorRepository,
-  CommercialPolicyRepository,
-  SubscriptionPrismaService,
-  commercialPlatformRoleSyncOverOrg,
-  type CommercialActor,
-  type CommercialPlatformRoleSync,
-  type CommercialPlatformRoleSyncInput,
-} from '@aramo/subscription';
+import { CommercialAuditRepository, CommercialChangeRequestService, CommercialOperatorRepository, CommercialPolicyRepository, SubscriptionPrismaService } from '@aramo/subscription';
+import { commercialPlatformRoleSyncOverOrg, type CommercialActor, type CommercialPlatformRoleSync, type CommercialPlatformRoleSyncInput } from '@aramo/commerce-contracts';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 

@@ -5,13 +5,18 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { ARAMO_POSTGRES_TEST_IMAGE } from '@aramo/common';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BILLABLE_PRODUCT_KEYS, ProductContextError, SIGN_PRODUCT_KEY } from '@aramo/commerce-contracts';
+import {
+  BILLABLE_PRODUCT_KEYS,
+  ProductContextError,
+  SIGN_PRODUCT_KEY,
+  type UsageReconciliation,
+} from '@aramo/commerce-contracts';
 
 import { ESIGN_ENVELOPE_ALLOWANCE, ESIGN_ENVELOPE_SENT_EVENT } from '../index.js';
 import { AllowanceService } from '../lib/allowance.service.js';
 import { PrismaService } from '../lib/prisma/prisma.service.js';
 import { USAGE_METRICS, usageMetricOf, usageMetricsOf } from '../lib/usage/usage-metrics.js';
-import { UsageRollupService, type UsageReconciliation } from '../lib/usage/usage-rollup.service.js';
+import { UsageRollupService } from '../lib/usage/usage-rollup.service.js';
 
 import { CCP_A4_MIGRATION } from './fixtures/ccp-a4.js';
 import { seedCorpus, SUBS, T } from './fixtures/ccp-a4-sign-corpus.js';
