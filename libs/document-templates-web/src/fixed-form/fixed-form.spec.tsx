@@ -301,3 +301,72 @@ describe('FIELD-PARITY-2 B-7 — "Show only when…" in the console Studio', () 
     expect(body.fields.find((f) => f['field_key'] === 'checkbox_1')).toEqual(fields[0]);
   });
 });
+
+// PDF-ATTACH-1 Amendment A1 §6a — the fixed-form editor and a field on a "Gets a copy" role (the
+// W-4 in prod, 2026-12-18): ED-1 (T-A13), ED-2 (T-A14), ED-3 (T-A15).
+describe('PDF-ATTACH-1 A1 — a field stuck on a copy role', () => {
+  const field = (o: Record<string, unknown>) => ({ binding_key: null, signer_role: 'employee', required: true, page_number: 0, x: 72, y: 600, width: 200, height: 20, ordinal: 0, ...o });
+  const withCopyRole = (fields: Record<string, unknown>[], extra: Partial<FixedFormVersionView> = {}) =>
+    view({
+      content: { ...view().content, signing: { roles: [{ role_key: 'employee', label: 'Talent', kind: 'SIGNER', order: 1 }, { role_key: 'employer', label: 'Employer', kind: 'CC', order: 2 }], routing_mode: 'SEQUENTIAL' } },
+      fields: fields as FixedFormVersionView['fields'],
+      ...extra,
+    });
+
+  it('T-A13 (ED-1): Filled by shows "No role" for a field on a copy role, and choosing Talent really moves it', async () => {
+    const ds = source({ view: vi.fn(async () => withCopyRole([field({ field_key: 'ein', field_type: 'TEXT', signer_role: 'employer' })])) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    fireEvent.pointerDown(await screen.findByTestId('ffs-field-ein'));
+    const select = screen.getByTestId('ffs-assignee-select') as HTMLSelectElement;
+    expect(select.value).toBe('role:');
+    expect(select.selectedOptions[0]?.textContent).toBe('No role');
+    fireEvent.change(select, { target: { value: 'role:employee' } });
+    await waitFor(() => expect(ds.saveLayout).toHaveBeenCalled(), { timeout: 3000 });
+    const body = (ds.saveLayout as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1] as { fields: Record<string, unknown>[] };
+    expect(body.fields.find((f) => f['field_key'] === 'ein')).toMatchObject({ signer_role: 'employee' });
+  });
+
+  it('T-A13 (ED-1): a role key that no longer exists reads as "No role" too; a listed role shows its own name', async () => {
+    const ds = source({ view: vi.fn(async () => withCopyRole([field({ field_key: 'gone', field_type: 'TEXT', signer_role: 'deleted_role' }), field({ field_key: 'ok', field_type: 'TEXT', ordinal: 1, y: 500 })])) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    fireEvent.pointerDown(await screen.findByTestId('ffs-field-gone'));
+    expect((screen.getByTestId('ffs-assignee-select') as HTMLSelectElement).value).toBe('role:');
+    fireEvent.pointerDown(screen.getByTestId('ffs-field-ok'));
+    expect((screen.getByTestId('ffs-assignee-select') as HTMLSelectElement).selectedOptions[0]?.textContent).toBe('Talent');
+  });
+
+  it('T-A14 (ED-2): a signing role with fields can’t become "Gets a copy"; one without fields can', async () => {
+    const ds = source({
+      view: vi.fn(async () =>
+        view({
+          content: { ...view().content, signing: { roles: [{ role_key: 'employee', label: 'Talent', kind: 'SIGNER', order: 1 }, { role_key: 'manager', label: 'Manager', kind: 'SIGNER', order: 2 }], routing_mode: 'SEQUENTIAL' } },
+          fields: [field({ field_key: 'name', field_type: 'TEXT' })] as FixedFormVersionView['fields'],
+        }),
+      ),
+    });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    await screen.findByTestId('ffs-field-name');
+    const used = screen.getByLabelText('Role 1 kind') as HTMLSelectElement;
+    const unused = screen.getByLabelText('Role 2 kind') as HTMLSelectElement;
+    expect(used.querySelector('option[value="CC"]')).toBeDisabled();
+    expect(used.title).toBe('Move or delete its fields first');
+    expect(unused.querySelector('option[value="CC"]')).not.toBeDisabled();
+    expect(unused.title).toBe('');
+  });
+
+  it('T-A15 (ED-3): a field you fill before sending says who sees it, read-only or not; other fields say nothing', async () => {
+    const fields = [
+      field({ field_key: 'ein', field_type: 'TEXT', sender_filled: true, read_only: true }),
+      field({ field_key: 'start', field_type: 'TEXT', ordinal: 1, y: 560, sender_filled: true, read_only: false }),
+      field({ field_key: 'name', field_type: 'TEXT', ordinal: 2, y: 520 }),
+    ];
+    const ds = source({ view: vi.fn(async () => withCopyRole(fields, { sender_filled_fields_enabled: true })) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    fireEvent.pointerDown(await screen.findByTestId('ffs-field-ein'));
+    expect(screen.getByTestId('ffs-sender-filled-note')).toHaveTextContent('You fill this before sending; Talent sees it read-only.');
+    fireEvent.pointerDown(screen.getByTestId('ffs-field-start'));
+    expect(screen.getByTestId('ffs-sender-filled-note')).toHaveTextContent('You fill this before sending; Talent can change it.');
+    fireEvent.pointerDown(screen.getByTestId('ffs-field-name'));
+    expect(screen.queryByTestId('ffs-sender-filled-note')).toBeNull();
+  });
+});

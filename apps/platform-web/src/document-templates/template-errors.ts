@@ -31,7 +31,8 @@ export function templateErrorMessage(e: unknown, fallback: string): string {
   }
   // A refused PDF: the one copy in @aramo/sign-fields (sign-web and the Sign app show the same words).
   // PDF-ATTACH-1 ATT-10 — the console's only PDF upload is the form Studio, which offers the import option.
-  if (e.details?.['pdf_problem'] !== undefined) return pdfProblemText(e.details['pdf_problem'], { importOption: true });
+  // A1 ATT-11a — a refused PDF that still has a fillable form: point to the import (details.fillable_form).
+  if (e.details?.['pdf_problem'] !== undefined) return pdfProblemText(e.details['pdf_problem'], { importOption: true, fillableForm: e.details['fillable_form'] === true });
   const reason = e.details?.['reason'];
   const reasonSuffix = typeof reason === 'string' && reason.length > 0 ? ` (${reason})` : '';
   return `${e.message}${reasonSuffix}`;

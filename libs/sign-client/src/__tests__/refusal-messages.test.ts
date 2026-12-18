@@ -1,6 +1,6 @@
 // Client Rule Consolidation C3 — runs under vitest and mobile Jest (globals only).
 // Audit rows 8 and 29: one refusal → copy map; the server's text is never shown.
-import { ENVELOPE_CHANGED, FALLBACK_MESSAGE, NO_PERMISSION, PDF_PROBLEM_COPY, PDF_REFUSED_FALLBACK, PDF_SCRIPTS_WITH_IMPORT_COPY, REFUSAL_COPY, UPLOAD_OPTION_COPY, STORAGE_FULL, WORD_COPY, attachmentsRemovedNotice, pdfProblemText, refusalMessage, type RefusalInput } from '../index.js';
+import { ENVELOPE_CHANGED, FALLBACK_MESSAGE, NO_PERMISSION, PDF_FILLABLE_WITH_IMPORT_COPY, PDF_PROBLEM_COPY, PDF_REFUSED_FALLBACK, PDF_SCRIPTS_WITH_IMPORT_COPY, REFUSAL_COPY, UPLOAD_OPTION_COPY, STORAGE_FULL, WORD_COPY, attachmentsRemovedNotice, pdfProblemText, refusalMessage, type RefusalInput } from '../index.js';
 
 const fmt = { time: (iso: string) => `T(${iso})`, date: (iso: string) => `D(${iso})` };
 
@@ -88,6 +88,17 @@ describe('refused PDF copy (one classification, every UI)', () => {
     expect(pdfProblemText('scripts', { importOption: true })).toBe(PDF_SCRIPTS_WITH_IMPORT_COPY);
     expect(PDF_SCRIPTS_WITH_IMPORT_COPY).toContain(UPLOAD_OPTION_COPY.import_fields.label);
     expect(pdfProblemText('attachments', { importOption: true })).toBe(PDF_PROBLEM_COPY.attachments);
+  });
+
+  // PDF-ATTACH-1 A1 ATT-11a (T-A10) — the console points a refused fillable form to the import;
+  // only the console (importOption) and only when the server says a form exists.
+  it('a refused fillable form points to the import on the console only', () => {
+    expect(PDF_FILLABLE_WITH_IMPORT_COPY).toBe('This PDF has fillable fields. Tick “Import fields from a fillable PDF” and upload it again.');
+    expect(pdfProblemText('attachments', { importOption: true, fillableForm: true })).toBe(PDF_FILLABLE_WITH_IMPORT_COPY);
+    expect(pdfProblemText('scripts', { importOption: true, fillableForm: true })).toBe(PDF_FILLABLE_WITH_IMPORT_COPY);
+    expect(pdfProblemText('attachments', { fillableForm: true })).toBe(PDF_PROBLEM_COPY.attachments);
+    expect(pdfProblemText('password', { importOption: true, fillableForm: true })).toBe(PDF_PROBLEM_COPY.password);
+    expect(refusalMessage({ code: 'VALIDATION_ERROR', details: { reason: 'unsafe_pdf', pdf_problem: 'attachments', fillable_form: true } }, fmt)).toBe(PDF_PROBLEM_COPY.attachments);
   });
 });
 

@@ -1308,10 +1308,13 @@ export class SenderEnvelopeService {
     // PDF-ATTACH-1 ATT-2 — attached files are removed before the gate; the count is reported
     // (ATT-6 / ATT-7).
     let attachments_removed = 0;
+    // PDF-ATTACH-1 A1 §5 — what else the gate removed (a fillable form's scripts, usage rights).
+    const stripped = new Set<string>();
     const gate = async (b: Uint8Array): Promise<Uint8Array> => {
       try {
         const out = await this.safePdf.acceptRemovingAttachments(b);
         attachments_removed += out.attachments_removed;
+        for (const k of out.stripped ?? []) stripped.add(k);
         return out.bytes;
       } catch (e) {
         if (e instanceof UnsafePdfError) throw bad(requestId, `This file can't be used: ${e.message}`, { reason: 'unsafe_pdf', pdf_problem: e.problem });
@@ -1348,6 +1351,7 @@ export class SenderEnvelopeService {
         source_sha256: stored.source_sha256,
         pages,
         ...(attachments_removed > 0 ? { attachments_removed } : {}),
+        ...(stripped.size > 0 ? { stripped: [...stripped] } : {}),
         ...(expected !== undefined ? { expected_revision: expected } : {}),
       });
     } catch (e) {

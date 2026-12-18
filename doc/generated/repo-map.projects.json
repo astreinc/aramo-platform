@@ -1299,6 +1299,7 @@
       "stampFixedFormValues",
       "stampTextInBox",
       "stampTextUnbounded",
+      "stripFormActiveContent",
       "wordsOfRun",
       "wrapTextToWidth"
     ],
@@ -3465,6 +3466,7 @@
       "PAGE_SIZES",
       "PARTY_DELETABLE_STATUSES",
       "PAYMENT_FIELD_TYPE",
+      "PDF_FILLABLE_WITH_IMPORT_COPY",
       "PDF_MIME",
       "PDF_PICKER_TYPES",
       "PDF_PROBLEM_COPY",
@@ -3924,6 +3926,7 @@
       "NUMBER_DECIMALS_MAX",
       "NUMBER_FORMATS",
       "OPTION_KEYS_BY_TYPE",
+      "PDF_FILLABLE_WITH_IMPORT_COPY",
       "PDF_FORM_FIELD_KINDS",
       "PDF_FORM_FIELD_MAPPING",
       "PDF_PROBLEM_COPY",
@@ -6170,6 +6173,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/pdf-attach-1-upload.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/pdf-attach-a1-upload.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },

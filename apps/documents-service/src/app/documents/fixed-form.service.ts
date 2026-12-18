@@ -328,9 +328,10 @@ export class FixedFormService {
    * §7.1 — validate, store under the platform prefix, record the asset, point the draft at it.
    * FIELD-PARITY-1 P2-5 / P2-6 — with `import_fields` / `apply_text_tags` (default false) the
    * stored PDF is the stripped / flattened / tag-covered one and the found fields are added
-   * to the draft's fields (prepareFixedFormPdf). A form field has no signer role (the author
-   * assigns it in the Studio); a tag's role is matched case-insensitively to a role key or
-   * label, and left unassigned (warning) when none matches.
+   * to the draft's fields (prepareFixedFormPdf). A form field takes the form's only SIGNER role
+   * when there is exactly one (PDF-ATTACH-1 A1 ATT-12), else none (the author assigns it in the
+   * Studio); a tag's role is matched case-insensitively to a role key or label, and left
+   * unassigned (warning) when none matches.
    */
   async uploadPdf(input: { version_id: string; bytes: Uint8Array; actor: string; requestId: string; import?: FixedFormImportOptions }): Promise<{ field_import: FixedFormFieldImport | null; attachments_removed: number }> {
     const { version, template } = await this.platformVersion(input.version_id, input.requestId);
@@ -365,8 +366,12 @@ export class FixedFormService {
     }
     const roles = content.signing.roles.filter((r) => r.kind === 'SIGNER').map((r) => ({ id: r.role_key, names: [r.role_key, r.label] }));
     const keys = new Set(existing.map((f) => f.field_key));
+    // PDF-ATTACH-1 A1 ATT-12 (PO ruling Q-1) — with exactly one SIGNER role, a PDF form field
+    // (which names no role) takes it; a text tag's role is still matched as before, and with 0
+    // or 2+ SIGNER roles the field stays without one (today's "No role").
+    const onlySigner = roles.length === 1 ? (roles[0]?.id ?? null) : null;
     const created = prepared.fields.slice(0, room).map((f, i) => {
-      const signer_role = f.role === null ? null : matchTagRole(f.role, roles);
+      const signer_role = f.role === null ? (f.source === 'pdf_form' ? onlySigner : null) : matchTagRole(f.role, roles);
       if (f.role !== null && signer_role === null) {
         warnings.push({ code: 'text_tag_role_unknown', message: `{{${f.name}}}: no signer role is "${f.role}"; the field has no role yet.`, name: f.name, page_number: f.page_number });
       }

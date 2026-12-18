@@ -9,6 +9,7 @@ import {
   type PdfProblem,
   extractTextLayer,
   flattenPdfForm,
+  formWidgetCount,
   importPdfForm,
   readPageFrames,
   removeAndCoverTextTags,
@@ -49,8 +50,13 @@ export interface AcceptedFixedFormPdf {
 
 // details.pdf_problem is the classification every UI words from @aramo/sign-fields
 // PDF_PROBLEM_COPY (the same one sign-service sends); the message itself is for logs.
-function refuse(reason: 'pdf_too_large' | 'pdf_unsafe' | 'pdf_invalid' | 'xfa_only_form', message: string, requestId: string, problem?: PdfProblem): AramoError {
-  return new AramoError('VALIDATION_ERROR', message, 422, { requestId, details: { reason, ...(problem !== undefined ? { pdf_problem: problem } : {}) } });
+// PDF-ATTACH-1 A1 ATT-11a — `fillable_form: true` rides along when the refused PDF still has a
+// live fillable form, so the console can point to "Import fields from a fillable PDF".
+function refuse(reason: 'pdf_too_large' | 'pdf_unsafe' | 'pdf_invalid' | 'xfa_only_form', message: string, requestId: string, problem?: PdfProblem, fillableForm = false): AramoError {
+  return new AramoError('VALIDATION_ERROR', message, 422, {
+    requestId,
+    details: { reason, ...(problem !== undefined ? { pdf_problem: problem } : {}), ...(fillableForm ? { fillable_form: true } : {}) },
+  });
 }
 
 const nameOf = (n: PDFName): string => n.asString().replace(/^\//, '');
@@ -79,6 +85,12 @@ function activeIn(obj: PDFObject | undefined, depth: number, seen: Set<PDFObject
   return null;
 }
 
+// A1 ATT-11a — read-only: does a refused upload still carry a live fillable form? (After the
+// opt-in import it never does: the import removed the form first.)
+async function hasLiveForm(upload: Uint8Array): Promise<boolean> {
+  return (await formWidgetCount(upload)).widgets > 0;
+}
+
 /** §7.1 — accept an official PDF or refuse it (422 VALIDATION_ERROR, details.reason). */
 export async function acceptFixedFormPdf(upload: Uint8Array, requestId: string): Promise<AcceptedFixedFormPdf> {
   if (upload.byteLength === 0) throw refuse('pdf_invalid', 'The file is empty.', requestId, 'not_pdf');
@@ -92,7 +104,8 @@ export async function acceptFixedFormPdf(upload: Uint8Array, requestId: string):
   } catch (e) {
     if (e instanceof UnsafePdfError) {
       const reason = e.problem === 'scripts' || e.problem === 'attachments' || e.problem === 'password' ? 'pdf_unsafe' : e.problem === 'too_large' ? 'pdf_too_large' : 'pdf_invalid';
-      throw refuse(reason, `This PDF can't be used: ${e.reason}`, requestId, e.problem);
+      const fillable = e.problem === 'scripts' || e.problem === 'attachments' ? await hasLiveForm(upload) : false;
+      throw refuse(reason, `This PDF can't be used: ${e.reason}`, requestId, e.problem, fillable);
     }
     throw e;
   }
@@ -105,10 +118,10 @@ export async function acceptFixedFormPdf(upload: Uint8Array, requestId: string):
   const seen = new Set<PDFObject>();
   for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     const found = activeIn(obj, 0, seen);
-    if (found !== null) throw refuse('pdf_unsafe', `This PDF can't be used: active content not allowed: ${found}`, requestId, 'scripts');
+    if (found !== null) throw refuse('pdf_unsafe', `This PDF can't be used: active content not allowed: ${found}`, requestId, 'scripts', await hasLiveForm(upload));
   }
   const trailerActive = activeIn(doc.catalog, 0, new Set());
-  if (trailerActive !== null) throw refuse('pdf_unsafe', `This PDF can't be used: active content not allowed: ${trailerActive}`, requestId, 'scripts');
+  if (trailerActive !== null) throw refuse('pdf_unsafe', `This PDF can't be used: active content not allowed: ${trailerActive}`, requestId, 'scripts', await hasLiveForm(upload));
   const pages = doc.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() }));
   if (pages.length === 0) throw refuse('pdf_invalid', 'The PDF has no pages.', requestId, 'damaged');
   return {

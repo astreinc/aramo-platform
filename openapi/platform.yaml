@@ -4899,6 +4899,11 @@ paths:
         portfolio) are removed, not refused: the stored PDF is the one without them and the response says
         how many (`attachments_removed`). A digitally signed PDF with attached files is refused (`pdf_unsafe`,
         details.pdf_problem `attachments`), since removing them would break its signature.
+        PDF-ATTACH-1 A1 — an Adobe Reader usage-rights signature (catalog /Perms /UR, /UR3) is not a
+        signature by a person: it is removed with the attached files. A fillable form's own scripts are
+        removed at upload even without `import_fields` (the form is flattened, as the upload does anyway); a
+        PDF without a form keeps the `scripts` refusal. A refusal (`scripts` or `attachments`) on a PDF that
+        still has a live fillable form adds details.fillable_form `true`.
         Stored once as a PlatformTemplateAsset under the platform prefix of the documents bucket; the
         draft points at it and the preview gate re-arms. DRAFT only. Requires `platform:document_template:manage`.
 
@@ -4907,7 +4912,8 @@ paths:
         `import_fields` — the PDF's form fields (AcroForm) become fields (text → TEXT, multi-line →
         MULTILINE_TEXT, dropdown → DROPDOWN with its choices when 1 to 50 fit, otherwise TEXT, list box →
         TEXT, check box → CHECKBOX, radio group → a RADIO group (one RADIO per option), signature →
-        SIGNATURE; no signer role yet), the form's active content (field / widget / page / document
+        SIGNATURE; the form's only SIGNER role when it has exactly one, else no signer role yet — PDF-ATTACH-1
+        A1 ATT-12), the form's active content (field / widget / page / document
         actions, document JavaScript, a JavaScript open action, XFA) is stripped and the form flattened
         before the gate above decides; an XFA-only form is refused 422 details.reason `xfa_only_form`.
         `apply_text_tags` — `{{type:role[:required|optional][:label=…]}}` tags become fields sized to the

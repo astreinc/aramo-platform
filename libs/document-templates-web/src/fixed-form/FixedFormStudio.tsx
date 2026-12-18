@@ -405,10 +405,15 @@ export function FixedFormStudio({
             className="ffs-select"
             value={r.kind}
             disabled={!editable}
+            // PDF-ATTACH-1 A1 ED-2 — a role with fields can't silently become a copy role (its
+            // fields would be left on a role that can't fill them): move or delete them first.
+            title={r.kind === 'SIGNER' && placed.some((f) => f.assignee === r.role_key) ? 'Move or delete its fields first' : undefined}
             onChange={(e) => setRolesEdited(roles.map((x) => (x.role_key === r.role_key ? { ...x, kind: e.target.value as 'SIGNER' | 'CC' } : x)))}
           >
             <option value="SIGNER">Signs</option>
-            <option value="CC">Gets a copy</option>
+            <option value="CC" disabled={r.kind === 'SIGNER' && placed.some((f) => f.assignee === r.role_key)}>
+              Gets a copy
+            </option>
           </select>
           {editable ? (
             <button

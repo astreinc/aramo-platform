@@ -45,14 +45,48 @@ describe('FF-3 — the fixed-form upload without import', () => {
     expect(Buffer.from(out.bytes)).toEqual(Buffer.from(plain));
   });
 
-  it('the gate still refuses active content first (the flatten never turns a refusal into an acceptance)', async () => {
+  // PDF-ATTACH-1 A1 ATT-2a supersedes "the gate decides exactly as before" for a form's OWN
+  // scripts: a widget's JavaScript action is removed with the form (accepted, flattened). Script
+  // that is not the form's own is still refused first.
+  it('a form widget’s own script is removed at upload (A1 ATT-2a); other active content is still refused', async () => {
     const doc = await PDFDocument.create();
     const page = doc.addPage([612, 792]);
     const f = doc.getForm().createTextField('x');
     f.addToPage(page, { x: 50, y: 680, width: 220, height: 20 });
     const widget = f.acroField.getWidgets()[0]!;
     widget.dict.set(N('AA'), doc.context.obj({ K: doc.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }) }));
-    await expect(prepareFixedFormPdf(await doc.save(), OFF, new Set(), 'r')).rejects.toMatchObject({ context: { details: { reason: 'pdf_unsafe' } } });
+    const out = await prepareFixedFormPdf(await doc.save(), OFF, new Set(), 'r');
+    expect(await live(out.bytes)).toBe(false);
+    expect(Buffer.from(out.bytes).toString('latin1')).not.toContain('app.alert');
+
+    const launch = await PDFDocument.create();
+    const p2 = launch.addPage([612, 792]);
+    launch.getForm().createTextField('y').addToPage(p2, { x: 50, y: 680, width: 220, height: 20 });
+    p2.node.Annots()!.push(launch.context.register(launch.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [1, 1, 20, 20], A: { S: 'Launch', F: PDFString.of('calc.exe') } })));
+    await expect(prepareFixedFormPdf(await launch.save(), OFF, new Set(), 'r')).rejects.toMatchObject({ context: { details: { reason: 'pdf_unsafe' } } });
+  });
+
+  // A1 ATT-11a (T-A10) — a refusal on a PDF that still has a live fillable form says so
+  // (details.fillable_form), so the console can point to the import. A signed form keeps its
+  // form (never rewritten), so its document script is refused with the flag.
+  it('a refused PDF with a live fillable form carries details.fillable_form; one without a form does not', async () => {
+    const signed = await PDFDocument.create();
+    const page = signed.addPage([612, 792]);
+    signed.getForm().createTextField('x').addToPage(page, { x: 50, y: 680, width: 220, height: 20 });
+    const sig = signed.context.obj({ FT: 'Sig', T: PDFString.of('sig'), Type: 'Annot', Subtype: 'Widget', Rect: [50, 100, 250, 140], F: 4, P: page.ref });
+    sig.set(N('V'), signed.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite' }));
+    const ref = signed.context.register(sig);
+    signed.catalog.lookup(N('AcroForm'), PDFDict).lookup(N('Fields'), PDFArray).push(ref);
+    page.node.Annots()!.push(ref);
+    signed.catalog.set(N('OpenAction'), signed.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
+    await expect(prepareFixedFormPdf(await signed.save(), OFF, new Set(), 'r')).rejects.toMatchObject({ context: { details: { pdf_problem: 'scripts', fillable_form: true } } });
+
+    const plain = await PDFDocument.create();
+    plain.addPage([612, 792]);
+    plain.catalog.set(N('OpenAction'), plain.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
+    const err = await prepareFixedFormPdf(await plain.save(), OFF, new Set(), 'r').catch((e: unknown) => e as { context: { details: Record<string, unknown> } });
+    expect(err.context.details['pdf_problem']).toBe('scripts');
+    expect(err.context.details).not.toHaveProperty('fillable_form');
   });
 
   it('a form carrying a digital signature is kept as uploaded', async () => {
