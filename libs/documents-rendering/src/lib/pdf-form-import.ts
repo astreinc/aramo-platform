@@ -18,6 +18,8 @@ import {
   type PDFPage,
 } from 'pdf-lib';
 
+import { isNavigationOpenAction } from './pdf-open-action.js';
+
 // FIELD-PARITY-1 (Aramo-Sign-Field-Placement-Enterprise-Parity-Directive-v1_0-LOCKED) §5 —
 // the PDF half of P2-5 (fillable-PDF import) and P2-6 (covering text tags, ruling R-5). The
 // catalog half (which form field becomes which catalog field; the tag syntax) is
@@ -32,10 +34,11 @@ import {
 //      a choice field's /Opt list, FIELD-PARITY-2 A-5).
 //   2. Strip the form's active content: the whole /AcroForm (with /XFA, /CO calculation
 //      order, and every field's /A and /AA actions), the catalog's /AA, a JavaScript
-//      /OpenAction, the document JavaScript name tree (/Names /JavaScript) and each page's /AA.
-//      Anything else (a link's Launch action, rich media, a non-JavaScript /OpenAction) is left
-//      in place for the existing safe-upload gates to refuse, as today; attached files are
-//      removed by the gate's own step (PDF-ATTACH-1 acceptRemovingAttachments).
+//      /OpenAction, a navigation-only /OpenAction (PDF-ATTACH-1 A2 ATT-13), the document
+//      JavaScript name tree (/Names /JavaScript) and each page's /AA. Anything else (a link's
+//      Launch action, rich media, any other /OpenAction) is left in place for the existing
+//      safe-upload gates to refuse, as today; attached files are removed by the gate's own step
+//      (PDF-ATTACH-1 acceptRemovingAttachments).
 //   3. Flatten: each visible widget's normal appearance is drawn into the page content as a
 //      form XObject (ISO 32000-1 §12.5.5 mapping of the appearance's BBox / Matrix onto the
 //      widget Rect); every widget annotation is removed.
@@ -466,7 +469,8 @@ export async function importPdfForm(bytes: Uint8Array): Promise<PdfFormImport> {
     catalog.delete(N('AA'));
     stripped.add('/AA');
   }
-  if (isJavaScriptAction(ctx, catalog.get(N('OpenAction')))) {
+  // PDF-ATTACH-1 A2 ATT-13 — a navigation-only open action goes too (one rule with the upload).
+  if (isJavaScriptAction(ctx, catalog.get(N('OpenAction'))) || isNavigationOpenAction(ctx, catalog.get(N('OpenAction')))) {
     catalog.delete(N('OpenAction'));
     stripped.add('/OpenAction');
   }

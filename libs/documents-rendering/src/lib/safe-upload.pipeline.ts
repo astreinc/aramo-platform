@@ -24,6 +24,8 @@ const DEFAULT_LIMITS: SafePdfLimits = {
 // by acceptRemovingAttachments before this gate; an attachment still present is refused as
 // 'attachments' (step 6), never 'scripts'. PDF-ATTACH-1 A1 ATT-2a: a fillable form's OWN scripts
 // are stripped there too (stripFormActiveContent); every other script is still refused here.
+// PDF-ATTACH-1 A2 ATT-13: a navigation-only /OpenAction is removed there too
+// (removeNavigationOpenAction); every other /OpenAction is still refused here.
 const ACTIVE_CONTENT_TOKENS = ['/JavaScript', '/JS', '/Launch', '/OpenAction', '/AA', '/RichMedia'];
 
 // PDF whitespace (NUL, HT, LF, FF, CR, SP) and delimiters ( ) < > [ ] { } / %
@@ -100,9 +102,9 @@ export class SafePdfPipeline {
    * PDF-ATTACH-1 ATT-2 then the gate — the upload entry point for user-supplied PDFs (Sign
    * send, the Sign API, console fixed forms). PDF-ATTACH-1 A1 ATT-2a: a fillable form's own
    * scripts are removed first (the form is flattened, as the upload does after the gate anyway);
-   * then attached files, with a usage-rights-only signature (A1 ATT-4). A file with neither a
-   * form nor attachments is passed through byte-for-byte (ATT-3). `stripped` lists what A1
-   * removed, for the audit (A1 §5). The e-stamp certificate path keeps `accept` (a third-party
+   * then attached files, with a usage-rights-only signature (A1 ATT-4); then a navigation-only
+   * /OpenAction (A2 ATT-13). A file with none of these is passed through byte-for-byte (ATT-3).
+   * `stripped` lists what was removed, for the audit (A1 §5, A2 ATT-15). The e-stamp certificate path keeps `accept` (a third-party
    * legal document is never rewritten; ruling R3).
    */
   async acceptRemovingAttachments(bytes: Uint8Array): Promise<PdfAttachmentRemoval> {
@@ -114,8 +116,11 @@ export class SafePdfPipeline {
       const form = await stripFormActiveContent(bytes);
       const { removePdfAttachments } = await import('./pdf-attachments.js');
       const att = await removePdfAttachments(form.bytes);
-      const stripped = [...form.stripped, ...(att.stripped ?? [])];
-      removal = { bytes: att.bytes, attachments_removed: att.attachments_removed, ...(stripped.length > 0 ? { stripped } : {}) };
+      // PDF-ATTACH-1 A2 ATT-13 — a navigation-only /OpenAction is removed, not refused.
+      const { removeNavigationOpenAction } = await import('./pdf-open-action.js');
+      const nav = await removeNavigationOpenAction(att.bytes);
+      const stripped = [...new Set([...form.stripped, ...(att.stripped ?? []), ...(nav.changed ? ['/OpenAction'] : [])])];
+      removal = { bytes: nav.bytes, attachments_removed: att.attachments_removed, ...(stripped.length > 0 ? { stripped } : {}) };
     }
     const accepted = await this.accept(removal.bytes);
     return { bytes: accepted, attachments_removed: removal.attachments_removed, ...(removal.stripped !== undefined ? { stripped: removal.stripped } : {}) };

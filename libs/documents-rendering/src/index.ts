@@ -81,3 +81,5 @@ export {
 export { flattenPdfForm, formWidgetCount, type FlattenedPdfForm } from './lib/pdf-form-flatten.js';
 // PDF-ATTACH-1 A1 ATT-2a — a fillable form's own scripts removed at upload (the gate's first step).
 export { stripFormActiveContent, type StrippedFormActiveContent } from './lib/pdf-form-flatten.js';
+// PDF-ATTACH-1 A2 ATT-13 — a navigation-only /OpenAction is removed at upload, not refused.
+export { removeNavigationOpenAction, isNavigationOpenAction, type NavigationOpenActionRemoval } from './lib/pdf-open-action.js';
