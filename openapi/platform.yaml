@@ -4904,6 +4904,8 @@ paths:
         removed at upload even without `import_fields` (the form is flattened, as the upload does anyway); a
         PDF without a form keeps the `scripts` refusal. A refusal (`scripts` or `attachments`) on a PDF that
         still has a live fillable form adds details.fillable_form `true`.
+        PDF-ATTACH-1 A2 — an open action that only navigates (open at a page or a named destination; a
+        GoTo without /Next) is removed, not refused; every other open action is still refused (`scripts`).
         Stored once as a PlatformTemplateAsset under the platform prefix of the documents bucket; the
         draft points at it and the preview gate re-arms. DRAFT only. Requires `platform:document_template:manage`.
 
@@ -4914,7 +4916,7 @@ paths:
         TEXT, check box → CHECKBOX, radio group → a RADIO group (one RADIO per option), signature →
         SIGNATURE; the form's only SIGNER role when it has exactly one, else no signer role yet — PDF-ATTACH-1
         A1 ATT-12), the form's active content (field / widget / page / document
-        actions, document JavaScript, a JavaScript open action, XFA) is stripped and the form flattened
+        actions, document JavaScript, a JavaScript or navigation-only open action, XFA) is stripped and the form flattened
         before the gate above decides; an XFA-only form is refused 422 details.reason `xfa_only_form`.
         `apply_text_tags` — `{{type:role[:required|optional][:label=…]}}` tags become fields sized to the
         tag, bound to the signer role whose key or label matches (case-insensitive), and each used tag's

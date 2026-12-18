@@ -1287,6 +1287,7 @@
       "importPdfForm",
       "inlineFieldMaxWidth",
       "isFieldRun",
+      "isNavigationOpenAction",
       "layoutRoleSignatureBlock",
       "layoutRuns",
       "layoutSignatureBlock",
@@ -1294,6 +1295,7 @@
       "manifestProjection",
       "readPageFrames",
       "removeAndCoverTextTags",
+      "removeNavigationOpenAction",
       "removePdfAttachments",
       "sanitizeWinAnsi",
       "stampFixedFormValues",
@@ -6179,6 +6181,12 @@
       {
         "excludedBy": "src/tests/**/*",
         "from": "apps/sign-service/src/tests/pdf-attach-a1-upload.spec.ts",
+        "project": "sign-service",
+        "status": "excluded"
+      },
+      {
+        "excludedBy": "src/tests/**/*",
+        "from": "apps/sign-service/src/tests/pdf-attach-a2-upload.spec.ts",
         "project": "sign-service",
         "status": "excluded"
       },
