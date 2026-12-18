@@ -88,21 +88,44 @@ export function findPdfAttachment(doc: PDFDocument): string | null {
   return null;
 }
 
-// ATT-4 — a PDF carrying a digital signature: any signature dictionary (/ByteRange).
-function isDigitallySigned(doc: PDFDocument): boolean {
+// ATT-4 — every signature dictionary in the file (any dictionary carrying /ByteRange), direct
+// or indirect.
+function signatureDicts(doc: PDFDocument): PDFDict[] {
   const ctx = doc.context;
-  const has = (o: PDFObject | undefined, depth: number): boolean => {
-    if (o === undefined || o instanceof PDFRef || depth > 32) return false;
+  const out: PDFDict[] = [];
+  const visit = (o: PDFObject | undefined, depth: number): void => {
+    if (o === undefined || o instanceof PDFRef || depth > 32) return;
     const d = o instanceof PDFStream ? o.dict : o instanceof PDFDict ? o : null;
     if (d !== null) {
-      if (d.get(N('ByteRange')) !== undefined) return true;
-      for (const [, v] of d.entries()) if (has(v, depth + 1)) return true;
-      return false;
+      if (d.get(N('ByteRange')) !== undefined) out.push(d);
+      for (const [, v] of d.entries()) visit(v, depth + 1);
+    } else if (o instanceof PDFArray) {
+      for (const v of o.asArray()) visit(v, depth + 1);
     }
-    return o instanceof PDFArray ? o.asArray().some((v) => has(v, depth + 1)) : false;
   };
-  for (const [, obj] of ctx.enumerateIndirectObjects()) if (has(obj, 0)) return true;
-  return false;
+  for (const [, obj] of ctx.enumerateIndirectObjects()) visit(obj, 0);
+  return out;
+}
+
+// PDF-ATTACH-1 A1 ATT-4 (replaced) — usage rights are not a signature. Adobe stamps a form with
+// a usage-rights signature (catalog /Perms /UR or /UR3) so that free Adobe Reader allows
+// fill-and-save; nobody signed anything. The keys to remove when that is the ONLY signature in
+// the file: /Perms holds nothing but /UR and/or /UR3, and every /ByteRange dictionary is one of
+// them. null when the file carries a real signature (a signed field, a /DocMDP certification
+// or any other signature dictionary), which is never rewritten.
+const USAGE_RIGHTS_KEYS = ['UR', 'UR3'];
+function usageRightsOnly(doc: PDFDocument, sigs: readonly PDFDict[]): string[] | null {
+  const ctx = doc.context;
+  const perms = dictOf(ctx, doc.catalog.get(N('Perms')));
+  if (perms === undefined) return null;
+  const keys = perms.keys().map((k) => k.asString().replace(/^\//, ''));
+  if (keys.length === 0 || keys.some((k) => !USAGE_RIGHTS_KEYS.includes(k))) return null;
+  const ur = new Set<PDFDict>();
+  for (const k of keys) {
+    const d = dictOf(ctx, perms.get(N(k)));
+    if (d !== undefined) ur.add(d);
+  }
+  return sigs.every((d) => ur.has(d)) ? keys : null;
 }
 
 // The embedded-file streams reachable in the file: each stream typed /EmbeddedFile, and each
@@ -150,14 +173,21 @@ export interface PdfAttachmentRemoval {
   bytes: Uint8Array;
   /** How many attached files were removed (0 when none). */
   attachments_removed: number;
+  /**
+   * PDF-ATTACH-1 A1 §5 — what else the upload removed, by PDF key: a fillable form's scripts
+   * (ATT-2a) and a usage-rights entry ("/UR3", "/UR"; ATT-4). Present only when non-empty, so a
+   * clean file's result keeps its exact shape (ATT-3).
+   */
+  stripped?: string[];
 }
 
 /**
  * ATT-2 / ATT-3 / ATT-4 — removes every attached file (ATT-1) and saves a fresh file.
  * A PDF without attachments, or one pdf-lib cannot load, is returned byte-for-byte as given
  * (the gate decides exactly as before). A digitally signed PDF that has attachments is never
- * rewritten (that would break its signature): UnsafePdfError 'attachments'. Nothing else is
- * stripped here: scripts, actions and the rest keep the gate's handling.
+ * rewritten (that would break its signature): UnsafePdfError 'attachments' — except a
+ * usage-rights-only signature (A1 ATT-4), which is removed with the attachments. Nothing else
+ * is stripped here: scripts, actions and the rest keep the gate's handling.
  */
 export async function removePdfAttachments(bytes: Uint8Array): Promise<PdfAttachmentRemoval> {
   const unchanged: PdfAttachmentRemoval = { bytes, attachments_removed: 0 };
@@ -175,9 +205,22 @@ export async function removePdfAttachments(bytes: Uint8Array): Promise<PdfAttach
     return unchanged;
   }
   if (found === null) return unchanged;
-  if (isDigitallySigned(doc)) throw new UnsafePdfError('a digitally signed PDF with attached files', 'attachments');
-
   const ctx = doc.context;
+  const stripped: string[] = [];
+  const sigs = signatureDicts(doc);
+  if (sigs.length > 0) {
+    const ur = usageRightsOnly(doc, sigs);
+    if (ur === null) throw new UnsafePdfError('a digitally signed PDF with attached files', 'attachments');
+    // A1 ATT-4 — the usage-rights entries go; dropUnreachable (below) removes their now
+    // orphaned signature dictionaries, so nothing with /ByteRange is written out.
+    const perms = dictOf(ctx, doc.catalog.get(N('Perms')));
+    for (const k of ur) {
+      perms?.delete(N(k));
+      stripped.push(`/${k}`);
+    }
+    if (perms !== undefined && perms.entries().length === 0) doc.catalog.delete(N('Perms'));
+  }
+
   const before = embeddedStreams(ctx);
   const catalog = doc.catalog;
   const names = dictOf(ctx, catalog.get(N('Names')));
@@ -206,5 +249,5 @@ export async function removePdfAttachments(bytes: Uint8Array): Promise<PdfAttach
   const removedStreams = [...before].filter((t) => !after.has(t)).length;
   const out = await doc.save({ useObjectStreams: false });
   // A file specification without an embedded stream still counts as one attached file.
-  return { bytes: out, attachments_removed: Math.max(1, removedStreams, annotations) };
+  return { bytes: out, attachments_removed: Math.max(1, removedStreams, annotations), ...(stripped.length > 0 ? { stripped } : {}) };
 }

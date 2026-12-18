@@ -28,6 +28,8 @@ export const FIXED_FORM_EDITOR_COPY: PlacementCopy = {
   inspectorTitle: 'Field',
   noSelection: 'Select a field on the form.',
   unassigned: 'No role',
+  // PDF-ATTACH-1 A1 ED-3 (PO ruling Q-2) — a field the sender fills still sits on a signer's copy.
+  senderFilledNote: { readOnly: 'You fill this before sending; {role} sees it read-only.', editable: 'You fill this before sending; {role} can change it.' },
 };
 
 /** Wire → editor. A field without a position is kept (hidden) so it round-trips unchanged. */

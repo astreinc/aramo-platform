@@ -93,6 +93,11 @@ export interface PlacementCopy {
   readonly unassigned: string;
   readonly prefilledPrefix: string;
   readonly pagesTitle: string;
+  /**
+   * PDF-ATTACH-1 A1 ED-3 — shown under the assignee select when "You fill this before sending" is
+   * ticked; `{role}` is the field's role. Unset (no note) unless a surface sets it (the fixed form).
+   */
+  readonly senderFilledNote?: { readonly readOnly: string; readonly editable: string };
 }
 
 export const DEFAULT_PLACEMENT_COPY: PlacementCopy = {
@@ -329,6 +334,8 @@ export function PlacementEditor(props: PlacementEditorProps) {
     setRepeatPitchText(null);
   }, [selectionKey]);
   const assigneeOf = useCallback((id: string | null) => assignees.find((a) => a.id === id), [assignees]);
+  // PDF-ATTACH-1 A1 ED-1 — the assignee when it is one of the listed ones, else null ("No role").
+  const listedAssignee = (id: string | null): string | null => (id !== null && assignees.some((a) => a.id === id) ? id : null);
   const canPlace = !readOnly && slots.length > 0 && (allowUnassigned || active !== null);
   const paletteTypes = useMemo(() => palette.map((t) => t.type as string), [palette]);
   const ghosts = useMemo(
@@ -981,7 +988,10 @@ export function PlacementEditor(props: PlacementEditorProps) {
     );
 
   // P2-2 — the inspector for two or more fields: reassign, arrange, copy, delete together.
-  const assignedTo = new Set(editableSelection.map((f) => (f.binding !== null ? `var:${f.binding}` : `role:${f.assignee ?? ''}`)));
+  // PDF-ATTACH-1 A1 ED-1 — a field whose assignee is not a listed one (a copy role, a role that
+  // no longer exists) counts as unassigned, so the selects show "No role" and any listed
+  // choice really changes it (it used to show the first option and do nothing).
+  const assignedTo = new Set(editableSelection.map((f) => (f.binding !== null ? `var:${f.binding}` : `role:${listedAssignee(f.assignee) ?? ''}`)));
   // One shared recipient / role is shown; a mix (or a prefill binding) shows "Mixed".
   const only = assignedTo.size === 1 ? [...assignedTo][0]! : '';
   const commonAssignee = only.startsWith('role:') ? only : '';
@@ -1362,14 +1372,14 @@ export function PlacementEditor(props: PlacementEditorProps) {
                       <span className="fpe-label">{copy.assigneeLabel}</span>
                       <select
                         className="fpe-select"
-                        value={selected.binding !== null ? `var:${selected.binding}` : `role:${selected.assignee ?? ''}`}
+                        value={selected.binding !== null ? `var:${selected.binding}` : `role:${listedAssignee(selected.assignee) ?? ''}`}
                         onChange={(e) => {
                           const v = e.target.value;
                           dispatch({ type: 'exec', command: assignField(selected.id, v.startsWith('var:') ? { assignee: null, binding: v.slice(4) } : { assignee: v.slice(5) || null, binding: null }) });
                         }}
                         data-testid={`${p}-assignee-select`}
                       >
-                        {selected.assignee === null && selected.binding === null ? <option value="role:">{copy.unassigned}</option> : null}
+                        {listedAssignee(selected.assignee) === null && selected.binding === null ? <option value="role:">{copy.unassigned}</option> : null}
                         {assignees.map((a) => (
                           <option key={a.id} value={`role:${a.id}`}>
                             {a.label}
@@ -1385,6 +1395,11 @@ export function PlacementEditor(props: PlacementEditorProps) {
                           : null}
                       </select>
                     </label>
+                    {copy.senderFilledNote !== undefined && selected.binding === null && selected.settings.senderFilled ? (
+                      <p className="fpe-note" data-testid={`${p}-sender-filled-note`}>
+                        {(selected.settings.readOnly ? copy.senderFilledNote.readOnly : copy.senderFilledNote.editable).replace('{role}', assigneeOf(selected.assignee)?.label ?? copy.unassigned)}
+                      </p>
+                    ) : null}
                     <label className="fpe-check">
                       <input
                         type="checkbox"

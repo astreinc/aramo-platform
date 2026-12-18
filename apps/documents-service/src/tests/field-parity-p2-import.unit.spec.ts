@@ -108,7 +108,12 @@ describe('FIELD-PARITY-1 P2-5 / P2-6 — prepareFixedFormPdf', () => {
     expect((await PDFDocument.load(out.bytes)).catalog.get(N('AcroForm'))).toBeUndefined();
     expect(out.accepted).toEqual(await acceptFixedFormPdf(out.bytes, 'r'));
     expect(out.fields).toEqual([]);
-    expect(await reason(prepareFixedFormPdf(await formPdf({ active: true }), NONE, new Set(), 'r'))).toBe('pdf_unsafe');
+    // PDF-ATTACH-1 A1 ATT-2a — a fillable form's OWN scripts (field /AA, a JavaScript /OpenAction,
+    // the document JavaScript tree) are removed at upload without the import, too: accepted,
+    // flattened, no script left, nothing imported. (Before A1 this was refused 'pdf_unsafe'.)
+    const scripted = await prepareFixedFormPdf(await formPdf({ active: true }), NONE, new Set(), 'r');
+    expect(scripted.fields).toEqual([]);
+    expect(Buffer.from(scripted.bytes).toString('latin1')).not.toMatch(/\/(JavaScript|JS|AA|OpenAction)[\s/<>[\]()]/);
   });
 
   it('import_fields: strips field / document JavaScript, flattens, and maps every field', async () => {
@@ -189,7 +194,8 @@ describe('FIELD-PARITY-1 P2-5 / P2-6 — prepareFixedFormPdf', () => {
 });
 
 describe('FIELD-PARITY-1 P2-5 / P2-6 — FixedFormService.uploadPdf', () => {
-  function service(existing: Array<Record<string, unknown>> = []) {
+  const ONE_SIGNER = [{ role_key: 'employee', label: 'Employee', kind: 'SIGNER', order: 1 }];
+  function service(existing: Array<Record<string, unknown>> = [], roles: Array<Record<string, unknown>> = ONE_SIGNER) {
     const version = {
       id: VERSION,
       template_id: TEMPLATE,
@@ -199,7 +205,7 @@ describe('FIELD-PARITY-1 P2-5 / P2-6 — FixedFormService.uploadPdf', () => {
         render_schema_version: FIXED_FORM_SCHEMA_V1,
         title: 'Offer',
         pdf: null,
-        signing: { roles: [{ role_key: 'employee', label: 'Employee', kind: 'SIGNER', order: 1 }], routing_mode: 'PARALLEL' },
+        signing: { roles, routing_mode: 'PARALLEL' },
       },
       previewed_fingerprint: null,
       content_fingerprint: 'fp',
@@ -249,23 +255,37 @@ describe('FIELD-PARITY-1 P2-5 / P2-6 — FixedFormService.uploadPdf', () => {
     expect(out.field_import?.warnings.map((w) => w.code).sort()).toEqual(['text_tag_role_unknown', 'text_tag_type_unknown']);
   });
 
-  it('import_fields: form fields arrive without a role (the author assigns them)', async () => {
+  // PDF-ATTACH-1 A1 ATT-12 (PO ruling Q-1) — with exactly one SIGNER role the form fields take it.
+  it('import_fields: with one SIGNER role, form fields arrive with that role (A1 ATT-12)', async () => {
     const { svc, forms } = service();
     const out = await svc.uploadPdf({ version_id: VERSION, bytes: await formPdf({ active: true }), actor: ACTOR, requestId: 'r', import: { import_fields: true, apply_text_tags: false } });
     const write = forms.writePlatformDraft.mock.calls[0]?.[0] as { fields: Array<{ field_key: string; signer_role: string | null; group_key: string | null; field_type: string; options: unknown }> };
     expect(write.fields.map((f) => [f.field_key, f.signer_role, f.group_key])).toEqual([
-      ['employee_name', null, null],
-      ['agree', null, null],
-      ['status', null, 'status'],
-      ['status_2', null, 'status'],
-      ['dept', null, null],
-      ['employee_signature', null, null],
+      ['employee_name', 'employee', null],
+      ['agree', 'employee', null],
+      ['status', 'employee', 'status'],
+      ['status_2', 'employee', 'status'],
+      ['dept', 'employee', null],
+      ['employee_signature', 'employee', null],
     ]);
     // FIELD-PARITY-2 A-5 — the dropdown is stored and answered with its choices.
     const dept = write.fields.find((f) => f.field_key === 'dept');
     expect(dept).toMatchObject({ field_type: 'DROPDOWN', options: { choices: [{ value: 'HR', label: 'HR' }, { value: 'IT', label: 'IT' }] } });
     expect(out.field_import?.fields.find((f) => f.field_key === 'dept')?.options).toEqual(dept?.options);
     expect(out.field_import?.stripped).toContain('/AcroForm');
+  });
+
+  // A1 ATT-12 (T-A11) — 2+ SIGNER roles (a copy role does not count): the author assigns them, as before.
+  it('import_fields: with two SIGNER roles, form fields arrive without a role; a copy role is not a signer', async () => {
+    const two = service([], [...ONE_SIGNER, { role_key: 'manager', label: 'Manager', kind: 'SIGNER', order: 2 }]);
+    await two.svc.uploadPdf({ version_id: VERSION, bytes: await formPdf(), actor: ACTOR, requestId: 'r', import: { import_fields: true, apply_text_tags: false } });
+    const w2 = two.forms.writePlatformDraft.mock.calls[0]?.[0] as { fields: Array<{ signer_role: string | null }> };
+    expect(new Set(w2.fields.map((f) => f.signer_role))).toEqual(new Set([null]));
+
+    const withCopy = service([], [...ONE_SIGNER, { role_key: 'employer', label: 'Employer', kind: 'CC', order: 2 }]);
+    await withCopy.svc.uploadPdf({ version_id: VERSION, bytes: await formPdf(), actor: ACTOR, requestId: 'r', import: { import_fields: true, apply_text_tags: false } });
+    const wc = withCopy.forms.writePlatformDraft.mock.calls[0]?.[0] as { fields: Array<{ signer_role: string | null }> };
+    expect(new Set(wc.fields.map((f) => f.signer_role))).toEqual(new Set(['employee']));
   });
 });
 

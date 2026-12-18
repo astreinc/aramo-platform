@@ -488,10 +488,13 @@ export class SignApiService {
     if (typeof body?.content_base64 !== 'string' || body.content_base64.length === 0) throw bad(requestId, 'content_base64 (a PDF) is required', { field: 'content_base64' });
     let accepted: Uint8Array;
     let attachments_removed = 0;
+    // PDF-ATTACH-1 A1 §5 — what else the gate removed (a fillable form's scripts, usage rights).
+    let stripped: string[] = [];
     try {
       const out = await this.safePdf.acceptRemovingAttachments(new Uint8Array(Buffer.from(body.content_base64, 'base64')));
       accepted = out.bytes;
       attachments_removed = out.attachments_removed;
+      stripped = out.stripped ?? [];
     } catch (e) {
       if (e instanceof UnsafePdfError) throw bad(requestId, `the document can't be used: ${e.message}`, { reason: 'unsafe_pdf', pdf_problem: e.problem });
       throw e;
@@ -516,6 +519,7 @@ export class SignApiService {
         source_sha256: stored.source_sha256,
         pages: pdf.getPages().map((p) => ({ width: p.getWidth(), height: p.getHeight() })),
         ...(attachments_removed > 0 ? { attachments_removed } : {}),
+        ...(stripped.length > 0 ? { stripped } : {}),
       });
       return { envelope_document_id: row.id, title, page_count: pdf.getPageCount(), ...(attachments_removed > 0 ? { attachments_removed } : {}) };
     } catch (e) {

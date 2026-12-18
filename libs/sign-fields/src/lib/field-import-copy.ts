@@ -40,14 +40,22 @@ export const PDF_PROBLEM_COPY = {
 /** PDF-ATTACH-1 ATT-10 — `scripts` on a surface that offers the import option (the console form Studio). */
 export const PDF_SCRIPTS_WITH_IMPORT_COPY = `This PDF has built-in scripts, which Aramo doesn’t accept. Fillable forms (like the I-9 or W-4) often do. Turn on “${UPLOAD_OPTION_COPY.import_fields.label}” and upload it again: the scripts are removed and its fields come in. Or print it to a new PDF and upload that copy.`;
 
+/**
+ * PDF-ATTACH-1 A1 ATT-11a — `scripts` or `attachments` on the console form Studio when the refused
+ * PDF still has a fillable form (the server's details.fillable_form): importing it works.
+ */
+export const PDF_FILLABLE_WITH_IMPORT_COPY = `This PDF has fillable fields. Tick “${UPLOAD_OPTION_COPY.import_fields.label}” and upload it again.`;
+
 /** A refused PDF whose problem the server did not say (an older server). */
 export const PDF_REFUSED_FALLBACK = 'This PDF can’t be used. Try another file.';
 
 /**
  * The copy for a refused PDF from its details.pdf_problem. `importOption` is true only on a
- * surface that offers "Import fields from a fillable PDF" (ATT-10).
+ * surface that offers "Import fields from a fillable PDF" (ATT-10); `fillableForm` is the
+ * server's details.fillable_form (A1 ATT-11a).
  */
-export function pdfProblemText(problem: unknown, opts: { importOption?: boolean } = {}): string {
+export function pdfProblemText(problem: unknown, opts: { importOption?: boolean; fillableForm?: boolean } = {}): string {
+  if ((problem === 'scripts' || problem === 'attachments') && opts.importOption === true && opts.fillableForm === true) return PDF_FILLABLE_WITH_IMPORT_COPY;
   if (problem === 'scripts' && opts.importOption === true) return PDF_SCRIPTS_WITH_IMPORT_COPY;
   return typeof problem === 'string' && problem in PDF_PROBLEM_COPY ? PDF_PROBLEM_COPY[problem as keyof typeof PDF_PROBLEM_COPY] : PDF_REFUSED_FALLBACK;
 }

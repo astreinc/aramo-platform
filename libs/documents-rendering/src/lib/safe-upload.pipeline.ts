@@ -20,8 +20,10 @@ const DEFAULT_LIMITS: SafePdfLimits = {
 };
 
 // Dangerous active-content tokens. Presence => reject. PDF-ATTACH-1 (DOC-2 R-2-6 "reject/strip"):
-// attached files are the one kind that is stripped, by acceptRemovingAttachments before this
-// gate; an attachment still present is refused as 'attachments' (step 6), never 'scripts'.
+// the policy is "strip attachments, reject other active content" — attached files are stripped
+// by acceptRemovingAttachments before this gate; an attachment still present is refused as
+// 'attachments' (step 6), never 'scripts'. PDF-ATTACH-1 A1 ATT-2a: a fillable form's OWN scripts
+// are stripped there too (stripFormActiveContent); every other script is still refused here.
 const ACTIVE_CONTENT_TOKENS = ['/JavaScript', '/JS', '/Launch', '/OpenAction', '/AA', '/RichMedia'];
 
 // PDF whitespace (NUL, HT, LF, FF, CR, SP) and delimiters ( ) < > [ ] { } / %
@@ -96,18 +98,26 @@ export class SafePdfPipeline {
 
   /**
    * PDF-ATTACH-1 ATT-2 then the gate — the upload entry point for user-supplied PDFs (Sign
-   * send, the Sign API, console fixed forms). Attached files are removed first; a file without
-   * any is passed through byte-for-byte (ATT-3). The e-stamp certificate path keeps `accept`
-   * (a third-party legal document is never rewritten; ruling R3).
+   * send, the Sign API, console fixed forms). PDF-ATTACH-1 A1 ATT-2a: a fillable form's own
+   * scripts are removed first (the form is flattened, as the upload does after the gate anyway);
+   * then attached files, with a usage-rights-only signature (A1 ATT-4). A file with neither a
+   * form nor attachments is passed through byte-for-byte (ATT-3). `stripped` lists what A1
+   * removed, for the audit (A1 §5). The e-stamp certificate path keeps `accept` (a third-party
+   * legal document is never rewritten; ruling R3).
    */
   async acceptRemovingAttachments(bytes: Uint8Array): Promise<PdfAttachmentRemoval> {
     let removal: PdfAttachmentRemoval = { bytes, attachments_removed: 0 };
     // The cheap gates first: nothing too large, not a PDF, or encrypted is ever parsed here.
     const head = Buffer.from(bytes.slice(0, 5)).toString('latin1');
     if (bytes.byteLength > 0 && bytes.byteLength <= this.limits.maxBytes && head === '%PDF-' && !/\/Encrypt\b/.test(Buffer.from(bytes).toString('latin1'))) {
+      const { stripFormActiveContent } = await import('./pdf-form-flatten.js');
+      const form = await stripFormActiveContent(bytes);
       const { removePdfAttachments } = await import('./pdf-attachments.js');
-      removal = await removePdfAttachments(bytes);
+      const att = await removePdfAttachments(form.bytes);
+      const stripped = [...form.stripped, ...(att.stripped ?? [])];
+      removal = { bytes: att.bytes, attachments_removed: att.attachments_removed, ...(stripped.length > 0 ? { stripped } : {}) };
     }
-    return { bytes: await this.accept(removal.bytes), attachments_removed: removal.attachments_removed };
+    const accepted = await this.accept(removal.bytes);
+    return { bytes: accepted, attachments_removed: removal.attachments_removed, ...(removal.stripped !== undefined ? { stripped: removal.stripped } : {}) };
   }
 }
