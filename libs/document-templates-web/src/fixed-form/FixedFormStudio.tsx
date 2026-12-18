@@ -14,6 +14,9 @@ import { FIELD_GROUP_KEY_MAX, FIELD_LABEL_MAX, attachmentsRemovedNotice } from '
 
 import { ProductTagsSelect, templateProductsLine, type TemplateProductKey } from '../template-products';
 import { loadPdf as defaultLoadPdf, type LoadedPdf } from '../pdf';
+import { withdrawalStateOf } from '../studio/data-source';
+import { formatDate } from '../studio/format-date';
+import { CancelWithdrawalDialog, WithdrawDialog } from '../studio/studio-dialogs';
 
 import { FIXED_FORM_DOC_ID, FIXED_FORM_EDITOR_COPY, FIXED_FORM_PALETTE, fixedFormFieldsToWire, fixedFormSettings, fixedFormFieldsToPlaced } from './fixed-form-placement';
 import {
@@ -41,8 +44,14 @@ import './fixed-form.css';
 // FIELD-PARITY-1 P1-5 (ruling R-8) — the palette, page column, field panel, keyboard map, undo
 // and the P0-1 viewport behaviour are the ONE shared placement editor (@aramo/field-placement-web,
 // the same one sign-web Prepare uses). This Studio keeps its chrome (top bar: Save, Check,
-// Publish, Discard, Withdraw; form setup; checks) and its data source calls; the layout also
+// Publish, Discard; form setup with the Withdrawal section; checks) and its data source calls; the layout also
 // saves automatically 600ms after an edit (the same rule as Prepare), through saveLayout.
+//
+// FIXED-FORM-WITHDRAW-1 (LOCKED 04ccfde1) — withdrawal works as in the template Studio: Withdraw
+// opens the shared WithdrawDialog (notice period + required reason, FFW-1) from the setup
+// panel's Withdrawal section, not the top bar; a pending withdrawal can be cancelled through
+// the shared CancelWithdrawalDialog (FFW-2); New version stays available until a withdrawal
+// takes effect (FFW-3). The dialogs and withdrawalStateOf are the template Studio's (FFW-4).
 //
 // The host supplies the data source (platform-web: /platform/document-templates*). The server
 // is authoritative for every rule; the Studio shows its issue list and refusals.
@@ -82,6 +91,8 @@ export interface FixedFormStudioDataSource {
   discardDraft?(versionId: string): Promise<void>;
   updateProducts?(templateId: string, products: readonly string[]): Promise<unknown>;
   withdraw?(templateId: string, body: { notice_days: number; reason: string | null }): Promise<unknown>;
+  /** FIXED-FORM-WITHDRAW-1 FFW-2 — cancel a pending withdrawal (POST :id/withdraw/cancel). */
+  cancelWithdrawal?(templateId: string): Promise<unknown>;
 }
 
 export interface FixedFormStudioProps {
@@ -132,6 +143,10 @@ export function FixedFormStudio({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkIssues, setCheckIssues] = useState<FixedFormIssue[] | null>(null);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [cancelWdOpen, setCancelWdOpen] = useState(false);
+  const [wdBusy, setWdBusy] = useState(false);
+  const [wdError, setWdError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   // FIELD-PARITY-1 P2-5 / P2-6 — the upload options (off by default) and the last import's result.
@@ -245,6 +260,19 @@ export function FixedFormStudio({
     }
   }
 
+  // FIXED-FORM-WITHDRAW-1 — the dialogs show their own busy state and refusal.
+  async function runWithdrawal(fn: () => Promise<void>, fallback: string) {
+    setWdBusy(true);
+    setWdError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setWdError(formatError(e, fallback));
+    } finally {
+      setWdBusy(false);
+    }
+  }
+
   const edited = () => {
     setDirty(true);
     setCheckIssues(null);
@@ -320,6 +348,25 @@ export function FixedFormStudio({
     view === null
       ? 'No version yet'
       : `v${view.version_number} · ${view.status === 'DRAFT' ? 'Draft' : view.status === 'ACTIVE' ? 'Published' : 'Retired'}`;
+
+  // FIXED-FORM-WITHDRAW-1 — display only; the server is authoritative.
+  const withdrawal = withdrawalStateOf(template);
+  const canWithdraw = canManage && published && withdrawal === 'NONE' && ds.withdraw !== undefined;
+  const canCancelWithdrawal = canManage && withdrawal === 'PENDING' && ds.cancelWithdrawal !== undefined;
+  const withdrawalLine =
+    withdrawal === 'NONE'
+      ? 'Available to tenants'
+      : withdrawal === 'PENDING'
+        ? `Withdrawal pending · takes effect ${formatDate(template.withdraw_effective_at)}`
+        : `Withdrawn ${formatDate(template.withdraw_effective_at)}`;
+  const openWithdraw = () => {
+    setWdError(null);
+    setWithdrawOpen(true);
+  };
+  const openCancelWithdrawal = () => {
+    setWdError(null);
+    setCancelWdOpen(true);
+  };
 
   const empty =
     view === null ? (
@@ -459,6 +506,24 @@ export function FixedFormStudio({
           <option value="SEQUENTIAL">In role order</option>
         </select>
       </div>
+      {published || withdrawal !== 'NONE' ? (
+        <section className="ffs-wd" data-testid="ffs-withdrawal">
+          <h2>Withdrawal</h2>
+          <p className="ffs-note" data-testid="ffs-withdrawal-line">
+            {withdrawalLine}
+          </p>
+          {canWithdraw ? (
+            <button type="button" className="ffs-btn ffs-btn--danger" disabled={busy !== null} onClick={openWithdraw}>
+              Withdraw…
+            </button>
+          ) : null}
+          {canCancelWithdrawal ? (
+            <button type="button" className="ffs-btn" disabled={busy !== null} onClick={openCancelWithdrawal}>
+              Cancel withdrawal…
+            </button>
+          ) : null}
+        </section>
+      ) : null}
     </>
   );
 
@@ -492,14 +557,18 @@ export function FixedFormStudio({
         </a>
         <span className="ffs-top__title">{template.name}</span>
         <span className="ffs-top__meta">Fixed form · {statusLine}</span>
-        {template.withdraw_effective_at !== null ? <span className="ffs-top__meta">Withdrawal published</span> : null}
+        {withdrawal === 'PENDING' ? (
+          <span className="ffs-top__meta">Withdrawal takes effect {formatDate(template.withdraw_effective_at)}</span>
+        ) : withdrawal === 'IN_EFFECT' ? (
+          <span className="ffs-top__meta">Withdrawn {formatDate(template.withdraw_effective_at)}</span>
+        ) : null}
         <span className="ffs-top__spacer" />
         {canManage && view === null ? (
           <button type="button" className="ffs-btn ffs-btn--primary" disabled={busy !== null} onClick={() => void act('draft', async () => { adopt(await ds.createDraft(template.id)); await reload(); })}>
             Start the first version
           </button>
         ) : null}
-        {canManage && view !== null && view.status !== 'DRAFT' && template.draft_version_id === null && template.withdraw_effective_at === null ? (
+        {canManage && view !== null && view.status !== 'DRAFT' && template.draft_version_id === null && withdrawal !== 'IN_EFFECT' ? (
           <button type="button" className="ffs-btn" disabled={busy !== null} onClick={() => void act('draft', async () => { await ds.createDraft(template.id); await reload(); })}>
             New version
           </button>
@@ -556,24 +625,19 @@ export function FixedFormStudio({
             ) : null}
           </>
         ) : null}
-        {canManage && published && template.withdraw_effective_at === null && ds.withdraw !== undefined ? (
-          <button
-            type="button"
-            className="ffs-btn ffs-btn--danger"
-            disabled={busy !== null}
-            onClick={() => {
-              if (typeof window !== 'undefined' && !window.confirm('Withdraw this form? Tenants stop seeing it in 7 days.')) return;
-              void act('withdraw', async () => {
-                await ds.withdraw!(template.id, { notice_days: 7, reason: null });
-                await reload();
-              });
-            }}
-          >
-            Withdraw…
-          </button>
-        ) : null}
         {renderAccount?.()}
       </header>
+
+      {withdrawal === 'PENDING' ? (
+        <div role="status" className="ffs-wd-bar" data-testid="ffs-withdrawal-bar">
+          <b>Withdrawal pending.</b> Takes effect {formatDate(template.withdraw_effective_at)}.
+          {canCancelWithdrawal ? (
+            <button type="button" className="ffs-btn" disabled={busy !== null} onClick={openCancelWithdrawal}>
+              Cancel withdrawal
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {error !== null ? (
         <p className="ffs-error" role="alert" style={{ padding: '0 16px' }}>
@@ -619,6 +683,36 @@ export function FixedFormStudio({
         empty={empty}
         showFieldKey
         {...(editable && loadSuggestions !== undefined ? { loadSuggestions } : {})}
+      />
+
+      <WithdrawDialog
+        open={withdrawOpen}
+        onOpenChange={setWithdrawOpen}
+        name={template.name}
+        busy={wdBusy}
+        error={wdError}
+        onWithdraw={(days, reason) =>
+          void runWithdrawal(async () => {
+            if (ds.withdraw === undefined) throw new Error('Withdrawal is unavailable.');
+            await ds.withdraw(template.id, { notice_days: days, reason });
+            setWithdrawOpen(false);
+            await reload();
+          }, 'Could not publish the withdrawal.')
+        }
+      />
+      <CancelWithdrawalDialog
+        open={cancelWdOpen}
+        onOpenChange={setCancelWdOpen}
+        busy={wdBusy}
+        error={wdError}
+        onConfirm={() =>
+          void runWithdrawal(async () => {
+            if (ds.cancelWithdrawal === undefined) throw new Error('Withdrawal is unavailable.');
+            await ds.cancelWithdrawal(template.id);
+            setCancelWdOpen(false);
+            await reload();
+          }, 'Could not cancel the withdrawal.')
+        }
       />
     </div>
   );

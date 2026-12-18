@@ -2070,6 +2070,7 @@
     "apps/platform-web/e2e/journeys/fixed-form-p3-types.spec.ts",
     "apps/platform-web/e2e/journeys/fixed-form-repeat-align.spec.ts",
     "apps/platform-web/e2e/journeys/fixed-form-scroll.spec.ts",
+    "apps/platform-web/e2e/journeys/fixed-form-withdraw.spec.ts",
     "apps/platform-web/e2e/keyboard/ccp-b5-journeys.spec.ts",
     "apps/platform-web/e2e/keyboard/ccp-catalog-journeys.spec.ts",
     "apps/platform-web/e2e/keyboard/ccp-contracts.spec.ts",

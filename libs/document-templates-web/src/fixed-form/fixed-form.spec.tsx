@@ -1,5 +1,5 @@
 import { FIELD_CATALOG, FIELD_DEFAULTS, fieldTypesFor } from '@aramo/sign-fields';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { clampBox, toPdf, toTopLeft, type LoadedPdf } from '../pdf';
@@ -368,5 +368,92 @@ describe('PDF-ATTACH-1 A1 — a field stuck on a copy role', () => {
     expect(screen.getByTestId('ffs-sender-filled-note')).toHaveTextContent('You fill this before sending; Talent can change it.');
     fireEvent.pointerDown(screen.getByTestId('ffs-field-name'));
     expect(screen.queryByTestId('ffs-sender-filled-note')).toBeNull();
+  });
+});
+
+// FIXED-FORM-WITHDRAW-1 (LOCKED 04ccfde1) — withdrawal in the fixed-form Studio works as in the
+// template Studio: the shared dialogs, Cancel while pending, New version until it takes effect.
+describe('FIXED-FORM-WITHDRAW-1 — withdraw and cancel in the fixed-form Studio', () => {
+  const DAY = 86_400_000;
+  const PUBLISHED: FixedFormStudioTemplate = { ...TEMPLATE, status: 'ACTIVE', current_version: { id: 'v1', version_number: 1, status: 'ACTIVE' }, draft_version_id: null };
+  const publishedView = () => view({ status: 'ACTIVE', issues: [], previewed: true });
+  const pending = (): FixedFormStudioTemplate => ({ ...PUBLISHED, withdraw_effective_at: new Date(Date.now() + 7 * DAY).toISOString() });
+  const inEffect = (): FixedFormStudioTemplate => ({ ...PUBLISHED, withdraw_effective_at: new Date(Date.now() - DAY).toISOString() });
+
+  it('T-1 Withdraw… opens the dialog; the reason is required; no browser confirm', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    const loadTemplate = vi.fn(async () => PUBLISHED);
+    const ds = source({ loadTemplate, view: vi.fn(async () => publishedView()), withdraw: vi.fn(async () => undefined), cancelWithdrawal: vi.fn(async () => undefined) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    expect(await screen.findByTestId('ffs-withdrawal-line')).toHaveTextContent('Available to tenants');
+    expect(screen.queryByRole('button', { name: 'Cancel withdrawal…' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw…' }));
+    const commit = await screen.findByRole('button', { name: 'Withdraw template' });
+    expect(commit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Notice period/), { target: { value: '14' } });
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'A new edition replaces it.' } });
+    expect(commit).not.toBeDisabled();
+    fireEvent.click(commit);
+    await waitFor(() => expect(ds.withdraw).toHaveBeenCalledWith('t1', { notice_days: 14, reason: 'A new edition replaces it.' }));
+    await waitFor(() => expect(loadTemplate).toHaveBeenCalledTimes(2));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it('T-1 Withdraw is not in the top bar any more', async () => {
+    const ds = source({ loadTemplate: vi.fn(async () => PUBLISHED), view: vi.fn(async () => publishedView()), withdraw: vi.fn(async () => undefined) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    const btn = await screen.findByRole('button', { name: 'Withdraw…' });
+    expect(btn.closest('header')).toBeNull();
+    expect(screen.getByTestId('ffs-withdrawal')).toContainElement(btn);
+  });
+
+  it('T-2 a pending withdrawal can be cancelled; Withdraw… is hidden', async () => {
+    const loadTemplate = vi.fn(async () => pending());
+    const ds = source({ loadTemplate, view: vi.fn(async () => publishedView()), withdraw: vi.fn(async () => undefined), cancelWithdrawal: vi.fn(async () => undefined) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    expect(await screen.findByTestId('ffs-withdrawal-bar')).toHaveTextContent('Withdrawal pending.');
+    expect(screen.getByTestId('ffs-withdrawal-line')).toHaveTextContent('Withdrawal pending · takes effect');
+    expect(screen.queryByRole('button', { name: 'Withdraw…' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel withdrawal…' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel withdrawal' }));
+    await waitFor(() => expect(ds.cancelWithdrawal).toHaveBeenCalledWith('t1'));
+    await waitFor(() => expect(loadTemplate).toHaveBeenCalledTimes(2));
+  });
+
+  it('T-2 a refused cancel shows the server reason in the dialog', async () => {
+    const ds = source({ loadTemplate: vi.fn(async () => pending()), view: vi.fn(async () => publishedView()), cancelWithdrawal: vi.fn(async () => Promise.reject(new Error('A replacement default is live.'))) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel withdrawal…' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel withdrawal' }));
+    expect(await within(dialog).findByText('A replacement default is live.')).toBeInTheDocument();
+  });
+
+  it('T-3 New version stays available while a withdrawal is pending', async () => {
+    const ds = source({ loadTemplate: vi.fn(async () => pending()), view: vi.fn(async () => publishedView()), cancelWithdrawal: vi.fn(async () => undefined) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New version' }));
+    await waitFor(() => expect(ds.createDraft).toHaveBeenCalledWith('t1'));
+  });
+
+  it('T-4 once the withdrawal has taken effect: no Cancel, no New version, no Withdraw', async () => {
+    const ds = source({ loadTemplate: vi.fn(async () => inEffect()), view: vi.fn(async () => publishedView()), withdraw: vi.fn(async () => undefined), cancelWithdrawal: vi.fn(async () => undefined) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage loadPdfFn={fakeLoad} />);
+    expect(await screen.findByTestId('ffs-withdrawal-line')).toHaveTextContent('Withdrawn');
+    expect(screen.queryByTestId('ffs-withdrawal-bar')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cancel withdrawal/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New version' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw…' })).toBeNull();
+  });
+
+  it('T-5 read-only: no Withdraw, Cancel or New version', async () => {
+    const ds = source({ loadTemplate: vi.fn(async () => pending()), view: vi.fn(async () => publishedView()) });
+    render(<FixedFormStudio dataSource={ds} templateId="t1" canManage={false} loadPdfFn={fakeLoad} />);
+    expect(await screen.findByTestId('ffs-withdrawal-bar')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel withdrawal/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New version' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw…' })).toBeNull();
   });
 });
