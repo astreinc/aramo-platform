@@ -108,6 +108,13 @@ const ISSUER = 'Aramo Core Auth';
 const AUDIENCE = 'aramo-outreach-send-consent-revoked-integration';
 const ALG = 'RS256';
 
+// Consent dates are relative to now: the send-gate treats a contacting grant older than the
+// 12-month staleness window as not granted, so fixed calendar dates stop working a year later.
+// The revoke stays after the grant so it remains the latest consent event.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const GRANT_AT = new Date(Date.now() - 180 * DAY_MS);
+const REVOKE_AT = new Date(Date.now() - 90 * DAY_MS);
+
 const TENANT_A = '11111111-1111-7111-8111-111111111111';
 const TENANT_B = '22222222-2222-7222-8222-222222222222';
 const TALENT_A = 'aaaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaaa';
@@ -453,10 +460,10 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     it('revoked-at-send: DRAFT succeeds (consent does NOT block at draft) but SEND → 403 + no new events', { timeout: 60_000 }, async () => {
       // Grant first so the selection can be created.
-      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
       // Now revoke — BEFORE the outreach attempt.
-      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-04-01T00:00:00.000Z'));
+      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, REVOKE_AT);
 
       // The relocation made explicit: DRAFT is NOT blocked by consent —
       // it succeeds (200) and surfaces a non-blocking consent_warning.
@@ -497,7 +504,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
          ON CONFLICT (id) DO UPDATE SET record_status = 'live', superseded_by_record_id = NULL, superseded_at = NULL`,
         [supersededTalent, TENANT_A],
       );
-      await seedContactingGrant(supersededTalent, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(supersededTalent, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, supersededTalent, REQ_A);
 
       // Supersede the record AFTER the selection exists (a late merge retired it).
@@ -539,7 +546,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // passes; the requested-scope check fails → resolver returns
       // result='denied' → the binding consent-at-send check converts to
       // 403 CONSENT_NOT_GRANTED_AT_SEND.
-      await seedPrerequisiteChainOnly(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedPrerequisiteChainOnly(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
 
       const draft = await draftOutreach(recruiterAJwt, id);
@@ -566,7 +573,7 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       expect(CORE_DISTINCT).not.toBe(TALENT_A);
       // Full chain keyed to TALENT_A — the selection's talent_id IS a
       // TalentRecord.id (post-#349) and consent is now TalentRecord-keyed.
-      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
       const draft = await draftOutreach(recruiterAJwt, id);
       expect(draft.status).toBe(200);
@@ -579,8 +586,8 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
       // TalentRecord.id); prerequisites granted under TALENT_A so the resolver
       // reaches the contacting decision for TALENT_A rather than 422-ing on a
       // missing dependency.
-      await seedContactingGrant(CORE_DISTINCT, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
-      await seedPrerequisiteChainOnly(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(CORE_DISTINCT, TENANT_A, RECRUITER_A, GRANT_AT);
+      await seedPrerequisiteChainOnly(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
       const draft = await draftOutreach(recruiterAJwt, id);
       expect(draft.status).toBe(200);
@@ -594,11 +601,11 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
 
     it('tenant isolation: revoke in tenant A does not affect tenant B', { timeout: 60_000 }, async () => {
       // Tenant A — revoked.
-      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const idA = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
-      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-04-01T00:00:00.000Z'));
+      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, REVOKE_AT);
       // Tenant B — independently granted.
-      await seedContactingGrant(TALENT_B, TENANT_B, RECRUITER_B, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(TALENT_B, TENANT_B, RECRUITER_B, GRANT_AT);
       const idB = await createSelectionAdvanceToEngaged(recruiterBJwt, TALENT_B, REQ_B);
 
       const draftA = await draftOutreach(recruiterAJwt, idA);
@@ -613,9 +620,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('idempotency replay stability: same SEND key + same body returns 403 again (stable refusal)', { timeout: 60_000 }, async () => {
-      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
-      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-04-01T00:00:00.000Z'));
+      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, REVOKE_AT);
 
       const draft = await draftOutreach(recruiterAJwt, id);
       expect(draft.status).toBe(200);
@@ -636,9 +643,9 @@ describe.skipIf(process.env['ARAMO_RUN_INTEGRATION'] !== '1')(
     });
 
     it('SEND consumes NO AI draft (generation is at DRAFT; consent-denied send delivers nothing)', { timeout: 60_000 }, async () => {
-      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-01-01T00:00:00.000Z'));
+      await seedContactingGrant(TALENT_A, TENANT_A, RECRUITER_A, GRANT_AT);
       const id = await createSelectionAdvanceToEngaged(recruiterAJwt, TALENT_A, REQ_A);
-      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, new Date('2026-04-01T00:00:00.000Z'));
+      await seedContactingRevoke(TALENT_A, TENANT_A, RECRUITER_A, REVOKE_AT);
 
       // Draft first (this DOES consume one AI call — consent is a warning
       // at draft, not a block).

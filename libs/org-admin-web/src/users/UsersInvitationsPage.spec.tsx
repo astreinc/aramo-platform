@@ -1,6 +1,6 @@
 import { ToastProvider } from '@aramo/fe-foundation';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { stubFetch, type StubCall } from '../tests/fetch-stub';
 
@@ -37,6 +37,17 @@ const tabCount = (key: string) => within(screen.getByTestId(`tab-${key}`)).getBy
 const posts = (calls: StubCall[], suffix: string) => calls.filter((c) => c.method === 'POST' && c.url.endsWith(suffix)).map((c) => c.url.split('/')[4]);
 
 describe('UsersInvitationsPage', () => {
+  // Pin the clock inside the fixture year: dates outside the current year render with the year
+  // ("Invited Oct 18, 2026"), so an unpinned clock breaks this spec every January. Only Date is
+  // faked, so waitFor and other timers keep running.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-01T12:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows the five lifecycle tabs (H9) with counts and distinguishable pills', async () => {
     setup();
     await screen.findByText('Olive Owner');
