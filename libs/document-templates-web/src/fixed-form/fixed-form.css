@@ -82,6 +82,9 @@
 .ffs-ok { background: var(--ffs-ok-bg); color: var(--ffs-ok-ink); border-radius: 6px; padding: 6px 8px; }
 .ffs-error { color: var(--ffs-danger); margin: 6px 0; }
 .ffs-note { color: var(--ffs-muted); margin: 6px 0; }
+/* FIXED-FORM-WITHDRAW-1 — the setup panel's Withdrawal section and the pending bar. */
+.ffs-wd { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ffs-line); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ffs-wd-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--ffs-warn-bg); color: var(--ffs-warn-ink); border-bottom: 1px solid var(--ffs-line); }
 .ffs-empty { padding: 40px; text-align: center; color: var(--ffs-muted); border: 1px dashed var(--ffs-line); border-radius: 8px; background: var(--ffs-surface); }
 
 /* FIELD-PARITY-1 P1-5 — the palette, page column and field panel are the shared placement editor
